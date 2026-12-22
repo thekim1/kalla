@@ -216,7 +216,10 @@ shows the proposal, headed with its version number, with *Learned*, *Why it wait
 *Pages that end empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the
 proposal has it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve
 proposal* asks "Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to
-use; *Reject proposal* asks "Reject version 3? The version in use stays."
+use; *Reject proposal* asks "Reject version 3? The version in use stays." A rejected profile is not proposed again when
+the website is learned again with the same result, as long as the version in use is the one it was checked against. Once
+another version is in use, it can be proposed again. To use a rejected profile after all, put it back by its number with
+*Restore to version*.
 A version that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
 

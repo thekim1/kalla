@@ -45,6 +45,7 @@ function learned(e: SiteProfileReportEntry): string[] {
     if (!text) return [e.outcome]
     const version = typeof e.version === 'number' ? e.version : null
     if (e.outcome === 'applied' || e.outcome === 'proposed') return [text(RUN_SITE_PROFILE.newVersion(version))]
+    if (e.outcome === 'rejectedBefore') return [text(version === null ? '' : RUN_SITE_PROFILE.rejectedAs(version))]
     // After a failure the version can be one an admin put to use during the learning: it did not stay.
     const inUse = e.outcome === 'failed' ? RUN_SITE_PROFILE.inUse : RUN_SITE_PROFILE.stayed
     return [text(version === null ? '' : inUse(version))]

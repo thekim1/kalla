@@ -266,6 +266,8 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
         { ...entry, host: 'g', relearn: 'scheduled', relearnAfter: '2026-12-29T13:32:00Z' },
         { ...entry, host: 'h', relearn: 'scheduled' },
         { ...entry, ...steady, host: 'i' },
+        { ...entry, host: 'j', outcome: 'rejectedBefore', version: 2 },
+        { ...entry, host: 'k', outcome: 'rejectedBefore', version: null },
       ])
       const learned = text.map((t) => t.slice(t.indexOf('Learned again') + 'Learned again'.length).trim())
       expect(learned).toEqual([
@@ -278,6 +280,8 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
         'Put off until 29 Dec 2026, 14:32 at the earliest: a website is learned at most once a week. No result is recorded for this run. When another run has already asked for the same website, the result is shown on that run.',
         'Put off: a website is learned at most once a week. No result is recorded for this run. When another run has already asked for the same website, the result is shown on that run.',
         'No',
+        'Yes, with a result that was already rejected as version 2. Nothing was proposed.',
+        'Yes, with a result that was already rejected. Nothing was proposed.',
       ])
       expect(text[8]).toContain('No change large enough to learn the profile again.')
     })

@@ -177,4 +177,7 @@ public enum SiteProfileLearnOutcome
 
     /// <summary>A re-learning derived the applied profile again: no version stored.</summary>
     Unchanged,
+
+    /// <summary>A re-learning derived a profile that an admin had rejected against the version applied now: no version stored.</summary>
+    RejectedBefore,
 }

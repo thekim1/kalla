@@ -1285,8 +1285,8 @@ export interface SiteProfileReportEntry {
   relearn: 'none' | 'enqueued' | 'scheduled' | string
   /** With `scheduled`: the earliest time. */
   relearnAfter?: IsoDateTime
-  outcome?: 'applied' | 'proposed' | 'unchanged' | 'failed' | string
-  /** The new version's number, or the one in use then (`unchanged`, `failed`); null when there was none. */
+  outcome?: 'applied' | 'proposed' | 'unchanged' | 'rejectedBefore' | 'failed' | string
+  /** The new version's number, the one in use then (`unchanged`, `failed`) or the rejected one (`rejectedBefore`); null when there was none. */
   version?: number | null
 }
 

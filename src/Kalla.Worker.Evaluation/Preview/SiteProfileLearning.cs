@@ -16,7 +16,8 @@ namespace Kalla.Worker.Preview;
 /// (<see cref="PreviewProfileLearning"/>). A host that already has a profile is reported as it is (outcome <c>exists</c>), unless
 /// the payload asks for a <b>re-learning</b> (§5.6 <i>Re-learning</i>, set off by a run report's quality drop): then, once the
 /// host is due (<c>NextLearnAfter</c>), the host is sampled the same way, the new version is checked against the applied one
-/// on the sample (<see cref="SiteProfileLearner.Check"/>) and stored applied or proposed (<see cref="LearnedSiteProfiles.RelearnAsync"/>);
+/// on the sample (<see cref="SiteProfileLearner.Check"/>) and stored applied or proposed, or not at all when it equals the applied one or one an
+/// admin rejected against it (<see cref="LearnedSiteProfiles.RelearnAsync"/>);
 /// before then nothing runs (outcome <c>notDue</c>). What the sample cannot tell is kept from the applied version first
 /// (<see cref="SiteProfileLearner.KeepFrom"/>). A sample under <see cref="SiteProfileLearner.MinPages"/> HTML pages fails the
 /// learning (<see cref="NoSample"/>, <see cref="SmallSample"/>): the host stays on its preset or applied version and waits a week

@@ -26,7 +26,8 @@ namespace Kalla.Worker.Commands;
 /// applied version stores the new <c>learned</c> version <c>applied</c> (with the effects of a new version) when its check passed,
 /// the applied version was not edited by hand and neither identity nor scope change, else <c>proposed</c> with the reasons in its
 /// sample (<see cref="SiteProfileProposalReasons"/>; an older proposal of the host is superseded), sets <c>NextLearnAfter</c>
-/// either way, and writes the audit entry <c>site-profile.relearn</c>; a version equal to the applied one is not stored. A
+/// either way, and writes the audit entry <c>site-profile.relearn</c>; a version equal to the applied one, or to one an admin
+/// rejected against the applied one, is not stored. A
 /// learning that <b>fails</b> (<see cref="FailedAsync"/>) holds the next one off for a week, a host's first one with a row
 /// without an applied version. A re-learning set off by a run adds its outcome (<see cref="RelearnOutcomes"/>) and the version it
 /// is about to the host's entry of that run's report.
@@ -84,6 +85,13 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
 
     private const string SupersedeProposalsSql = """
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "SiteProfileId" = $1 AND "State" = 'proposed'
+        """;
+
+    // Not a rejected version without a check, or checked against another version than $2: that admin's decision was about another.
+    private const string RejectedSql = """
+        SELECT "Id", "Number", "Profile"::text FROM content."SiteProfileVersions"
+        WHERE "SiteProfileId" = $1 AND "State" = 'rejected' AND "Sample" #> '{check,againstVersion}' = to_jsonb($2::int)
+        ORDER BY "Number" DESC
         """;
 
     // The host's row waits until $5; a first learning that failed creates it, without an applied version. Not when the host's
@@ -180,7 +188,8 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
     /// <summary>
     /// Stores a re-learned version of a host with an applied one (see the type's summary) and completes the job with the
     /// result: <c>applied</c> when <paramref name="learned"/>'s check passed and nothing else asks for a decision, <c>proposed</c>
-    /// with the reasons when something does, <c>unchanged</c> when it equals the applied profile, <c>notDue</c> when the host's
+    /// with the reasons when something does, <c>unchanged</c> when it equals the applied profile, <c>rejectedBefore</c> with the
+    /// rejected version when it equals one an admin rejected against the applied one, <c>notDue</c> when the host's
     /// <c>NextLearnAfter</c> has not passed. Everything that decides it is read under the row lock, so a profile an admin edits
     /// while the host is sampled is never replaced: the re-learning then fails with <c>site_profile.version_conflict</c>.
     /// </summary>
@@ -228,6 +237,12 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
         {
             await OutcomeAsync(commit, runId, host, RelearnOutcomes.Unchanged, profile.AppliedNumber, cancellationToken);
             return await CommandCommit.CompleteAsync(commit, queue, job, Result(SiteProfileLearnOutcome.Unchanged, appliedId, profile.AppliedNumber), cancellationToken);
+        }
+
+        if (await RejectedAsync(commit, profile.Id, check.AgainstVersion, relearned, cancellationToken) is { } rejected)
+        {
+            await OutcomeAsync(commit, runId, host, RelearnOutcomes.RejectedBefore, rejected.Number, cancellationToken);
+            return await CommandCommit.CompleteAsync(commit, queue, job, Result(SiteProfileLearnOutcome.RejectedBefore, rejected.VersionId, rejected.Number), cancellationToken);
         }
 
         var reasons = new List<string>();
@@ -278,6 +293,28 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
             Db.P(AuditEntityType), Db.P(profile.Id.ToString("D")), Db.P(details), Db.P(ParseRuleRows.AuditService), Db.P(level));
         return await CommandCommit.CompleteAsync(commit, queue, job,
             Result(applies ? SiteProfileLearnOutcome.Applied : SiteProfileLearnOutcome.Proposed, versionId, number), cancellationToken);
+    }
+
+    /// <summary>
+    /// The newest version of the profile an admin rejected against version <paramref name="againstVersion"/> whose profile is
+    /// <paramref name="relearned"/> (compared as with the applied one), or null. Read after the row lock, in a statement of its
+    /// own, so a rejection that committed while the re-learning waited for the lock counts.
+    /// </summary>
+    private static async Task<(Guid VersionId, int Number)?> RejectedAsync(EngineCommit commit, Guid siteProfileId, int againstVersion, string relearned,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(RejectedSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(siteProfileId), Db.P(againstVersion) } };
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            using var profile = JsonDocument.Parse(reader.GetString(2));
+            if (ContractJson.Serialize(ContractJson.Deserialize<SiteProfile>(profile.RootElement)) == relearned)
+            {
+                return (reader.GetGuid(0), reader.GetInt32(1));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -340,13 +377,14 @@ public sealed record AppliedSiteProfile(Guid SiteProfileId, Guid VersionId, int 
 
 /// <summary>
 /// What a re-learning did, as <c>outcome</c> in its host's entry of the run report's <c>siteProfiles</c> (connectors design §5.6).
-/// The entry's <c>version</c> is the new version's number (<see cref="Applied"/>, <see cref="Proposed"/>) or the one that stays
-/// applied (<see cref="Unchanged"/>, <see cref="Failed"/>).
+/// The entry's <c>version</c> is the new version's number (<see cref="Applied"/>, <see cref="Proposed"/>), the one that stays
+/// applied (<see cref="Unchanged"/>, <see cref="Failed"/>) or the rejected one the result equals (<see cref="RejectedBefore"/>).
 /// </summary>
 internal static class RelearnOutcomes
 {
     public const string Applied = "applied";
     public const string Proposed = "proposed";
     public const string Unchanged = "unchanged";
+    public const string RejectedBefore = "rejectedBefore";
     public const string Failed = "failed";
 }

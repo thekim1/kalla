@@ -20,7 +20,8 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// The writes of site-profile learning against what other writers do meanwhile (connectors design §5.6): a re-learning never
 /// replaces a version an admin edited while the host was sampled; a failed first learning's row, without an applied version, is
 /// no profile to the readers and takes a first manual version; and the outcome a re-learning adds to its run's report is fenced
-/// by the job's lease, survives another host's outcome written at the same time, and is nothing for a run that is gone.
+/// by the job's lease, survives another host's outcome written at the same time, and is nothing for a run that is gone. A
+/// profile an admin rejected against the version applied now is not stored again.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
 public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
@@ -346,6 +347,207 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
         }
     }
 
+    [Fact]
+    public async Task A_profile_learned_again_after_its_rejection_is_not_stored_or_proposed_and_the_run_names_the_rejected_version()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            await RejectedAsync(seed, host, profileId, Proposal("besok", 1), 2);
+            var runId = await ReportedRunAsync(database, seed, host);
+
+            // A lost lease writes neither the outcome nor the wait.
+            var lost = await LeaseAsync(seed);
+            await _runner.StealLeaseAsync(lost.Id);
+            (await Store.RelearnAsync(lost, seed.Classification, host, Proposal("besok", 1), runId, Ct)).ShouldBeOfType<JobResult.Success>();
+            (await EntryAsync(runId, host)).ShouldBe("-|-");
+            (await WaitsAsync(seed, host)).ShouldBeFalse();
+
+            var job = await LeaseAsync(seed);
+            (await Store.RelearnAsync(job, seed.Classification, host, Proposal("besok", 1), runId, Ct)).ShouldBeOfType<JobResult.Committed>();
+
+            // No version, so nothing waits as proposed, which is what Home's item is made of.
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected|1");
+            (await EntryAsync(runId, host)).ShouldBe("rejectedBefore|2");
+            (await WaitsAsync(seed, host)).ShouldBeTrue("the next learning is a week away, as after any outcome");
+            var result = await CommandSeeds.ResultAsync(database, job.Id);
+            (result.GetProperty("outcome").GetString(), result.GetProperty("version").GetInt32()).ShouldBe(("rejected-before", 2));
+            result.GetProperty("versionId").GetGuid().ShouldBe(await Sql.ScalarAsync<Guid>(database.Connection(null),
+                """SELECT "Id" FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1 AND "Number" = 2""", profileId));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM audit."AuditLog" WHERE "EntityId" = $1 AND "Action" = 'site-profile.relearn'
+                """, profileId.ToString("D"))).ShouldBe(1, "the proposal's own");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_rejected_profile_is_not_put_to_use_by_itself_when_its_check_passes_the_next_time()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+
+            // Only the check kept it from being applied; an open proposal beside it stays open.
+            var passed = Learned("article", 1);
+            await RejectedAsync(seed, host, profileId, passed with { Sample = passed.Sample with { Check = passed.Sample.Check! with { Passed = false } } }, 2);
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("proposed|3");
+
+            (await RelearnedAsync(seed, host, profileId, passed)).ShouldBe("rejectedBefore|2");
+
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected,3:learned:proposed|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_profile_that_differs_from_the_rejected_one_is_proposed_also_when_a_newer_proposal_replaced_it_before()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            await RejectedAsync(seed, host, profileId, Proposal("besok", 1), 2);
+
+            (await RelearnedAsync(seed, host, profileId, Proposal("annat", 1))).ShouldBe("proposed|3");
+
+            // A proposal that a newer one replaced was not rejected: learned again, it is proposed again.
+            (await RelearnedAsync(seed, host, profileId, Proposal("tredje", 1))).ShouldBe("proposed|4");
+            (await RelearnedAsync(seed, host, profileId, Proposal("annat", 1))).ShouldBe("proposed|5");
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected,3:learned:superseded,4:learned:superseded,5:learned:proposed|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_rejected_profile_is_proposed_again_once_another_version_is_applied_and_not_after_a_rollback_to_the_one_it_was_rejected_against()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            await RejectedAsync(seed, host, profileId, Proposal("besok", 1), 2);
+            (await _runner.RunAsync(Edit(host, profileId, 1), seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 3))).ShouldBe("proposed|4");
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:superseded,2:learned:rejected,3:manual:applied,4:learned:proposed|3");
+
+            (await _runner.RunAsync(new RollbackSiteProfileCommand { SiteProfileId = profileId, ToVersion = 1, DecidedBy = "admin-oid" }, seed.DepartmentId)).Result
+                .ShouldBeOfType<JobResult.Committed>();
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("rejectedBefore|2");
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected,3:manual:superseded,4:learned:superseded|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task Of_two_rejected_profiles_the_older_one_learned_again_is_not_proposed_either()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            await RejectedAsync(seed, host, profileId, Proposal("besok", 1), 2);
+            await RejectedAsync(seed, host, profileId, Proposal("annat", 1), 3);
+
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("rejectedBefore|2");
+            (await RelearnedAsync(seed, host, profileId, Proposal("annat", 1))).ShouldBe("rejectedBefore|3");
+
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected,3:learned:rejected|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Theory]
+    [InlineData("""NULL""")]
+    [InlineData(""" "Sample" - 'check' """)]
+    [InlineData("""jsonb_set("Sample", '{check,againstVersion}', '7')""")]
+    public async Task A_rejected_version_without_a_check_or_checked_against_another_version_does_not_count(string sample)
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            await RejectedAsync(seed, host, profileId, Proposal("besok", 1), 2);
+            await Sql.ExecuteAsync(database.Connection(null), $"""
+                UPDATE content."SiteProfileVersions" SET "Sample" = {sample} WHERE "SiteProfileId" = $1 AND "Number" = 2
+                """, profileId);
+
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("proposed|3");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_rejection_that_commits_while_the_re_learning_waits_for_the_profile_counts()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("proposed|2");
+            await DueAsync(profileId);
+            var runId = await ReportedRunAsync(database, seed, host);
+            var job = await LeaseAsync(seed);
+
+            Task<JobResult> waiting;
+            await using (var connection = new NpgsqlConnection(database.Connection(null)))
+            {
+                await connection.OpenAsync(Ct);
+                await using var transaction = await connection.BeginTransactionAsync(Ct);
+                // As reject-site-profile does it: the profile's row locked, then the version rejected.
+                foreach (var sql in new[]
+                {
+                    """SELECT 1 FROM content."SiteProfiles" WHERE "Id" = $1 FOR UPDATE""",
+                    """UPDATE content."SiteProfileVersions" SET "State" = 'rejected' WHERE "SiteProfileId" = $1 AND "Number" = 2""",
+                })
+                {
+                    await using var command = new NpgsqlCommand(sql, connection, transaction) { Parameters = { new NpgsqlParameter { Value = profileId } } };
+                    await command.ExecuteNonQueryAsync(Ct);
+                }
+
+                waiting = Store.RelearnAsync(job, seed.Classification, host, Proposal("besok", 1), runId, Ct);
+                await WaitForBlockedAsync(1, "SiteProfiles");
+                await transaction.CommitAsync(Ct);
+            }
+
+            (await waiting).ShouldBeOfType<JobResult.Committed>();
+            (await EntryAsync(runId, host)).ShouldBe("rejectedBefore|2");
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
     /// <summary>A finished run of the source whose report compares <paramref name="hosts"/>, each with a re-learning enqueued.</summary>
     internal static async Task<Guid> ReportedRunAsync(RagDatabaseFixture database, SourceSeed seed, params string[] hosts)
     {
@@ -382,6 +584,34 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
         (await Store.ApplyNewAsync(await LeaseAsync(seed), seed.Classification, host, Learned("main", 1), null, Ct)).ShouldBeOfType<JobResult.Committed>();
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "NextLearnAfter" = NULL WHERE "Host" = $1""", host);
         return await Sql.ScalarAsync<Guid>(database.Connection(null), """SELECT "Id" FROM content."SiteProfiles" WHERE "Host" = $1""", host);
+    }
+
+    /// <summary>A learned profile that ignores <paramref name="parameter"/>: it changes identity, so it is proposed and never applied by itself.</summary>
+    private static LearnedSiteProfile Proposal(string parameter, int against)
+    {
+        var learned = Learned("main", against);
+        return learned with { Profile = learned.Profile with { IgnoreQueryParams = [parameter] } };
+    }
+
+    private Task DueAsync(Guid profileId) =>
+        Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "NextLearnAfter" = NULL WHERE "Id" = $1""", profileId);
+
+    /// <summary>The <c>outcome|version</c> a re-learning of the host, made due, adds to a run of its own.</summary>
+    private async Task<string> RelearnedAsync(SourceSeed seed, string host, Guid profileId, LearnedSiteProfile learned)
+    {
+        await DueAsync(profileId);
+        var runId = await ReportedRunAsync(database, seed, host);
+        (await Store.RelearnAsync(await LeaseAsync(seed), seed.Classification, host, learned, runId, Ct)).ShouldBeOfType<JobResult.Committed>();
+        return await EntryAsync(runId, host);
+    }
+
+    /// <summary><paramref name="learned"/> proposed as version <paramref name="number"/> and rejected by an admin; the host is due again.</summary>
+    private async Task RejectedAsync(SourceSeed seed, string host, Guid profileId, LearnedSiteProfile learned, int number)
+    {
+        (await RelearnedAsync(seed, host, profileId, learned)).ShouldBe($"proposed|{number}");
+        (await _runner.RunAsync(new RejectSiteProfileCommand { SiteProfileId = profileId, Version = number, DecidedBy = "admin-oid" }, seed.DepartmentId)).Result
+            .ShouldBeOfType<JobResult.Committed>();
+        await DueAsync(profileId);
     }
 
     private async Task<LeasedJob> LeaseAsync(SourceSeed seed)

@@ -18,6 +18,7 @@
   "Commands.LearnedSiteProfiles.DueSql": ["?column? boolean"],
   "Commands.LearnedSiteProfiles.ExistingSql": ["Id uuid", "AppliedVersionId uuid", "Number integer"],
   "Commands.LearnedSiteProfiles.OriginSql": ["Origin character varying"],
+  "Commands.LearnedSiteProfiles.RejectedSql": ["Id uuid", "Number integer", "Profile text"],
   "Commands.LearnedSiteProfiles.RelearnedVersionSql": ["Number integer"],
   "Commands.LearnedSiteProfiles.VersionSql": ["Number integer"],
   "Commands.ParseRuleFollowUp.DocumentsSql": ["SourceId uuid", "Classification character varying", "DepartmentId uuid", "Url text", "MediaType character varying"],

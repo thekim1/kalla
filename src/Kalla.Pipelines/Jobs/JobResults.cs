@@ -101,7 +101,7 @@ public sealed record SiteProfileCommandResult
 }
 
 /// <summary>Result of a <c>preview</c> <c>site-profile</c> (connectors design §5.6).</summary>
-[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, or unchanged.")]
+[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, unchanged, or rejected before.")]
 public sealed record SiteProfileLearnResult
 {
     [Description("The profile key: the canonical host without a port.")]
@@ -112,7 +112,7 @@ public sealed record SiteProfileLearnResult
 
     public required Guid SiteProfileId { get; init; }
 
-    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), or of the host's applied version when nothing was stored.")]
+    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), of the rejected version it equals (rejected-before), or of the host's applied version otherwise.")]
     public Guid? VersionId { get; init; }
 
     [Range(1, int.MaxValue)]
