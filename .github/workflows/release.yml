@@ -73,9 +73,9 @@ env:
   GH_CLI_SHA256: 4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d
   # Microsoft.Sbom.DotNetTool 4.1.13 (NuGet, 2026-09-22), the gateway's.
   SBOM_TOOL: Microsoft.Sbom.DotNetTool@4.1.13
-  # The oldest release an upgrade in one step is tested from (deploy/tests/portainer-upgrade-boot.sh). 0.6.0: v0.5.1's
-  # stack asset pins an admin image digest ghcr.io no longer has, and 0.5.0's asset does not pin the gateway's images.
-  UPGRADE_FROM: 0.6.0
+  # The oldest release an upgrade in one step is tested from (deploy/tests/portainer-upgrade-boot.sh). 0.9.2, like
+  # 0.9.1, is on Fors 0.12.2, the oldest one Fors 0.16.0 upgrades; an older stack goes to 0.14.1 first.
+  UPGRADE_FROM: 0.9.2
   # The release an odd Compose host is upgraded from in the dry run (deploy/tests/compose-upgrade-odd.sh; #1101 D7): the
   # last one before the state directory, so the run also moves deploy/.env. Compose hosts from before 0.9.0 go through
   # upgrade-to-0.9.sh first, and from before 0.7.0 through 0.7.0's steps by hand: not one upgrade.
@@ -174,10 +174,8 @@ jobs:
         run: |
           [[ "$FROM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$FROM' is not X.Y.Z"; exit 1; }
           bash scripts/ci/release-asset.sh "v$FROM" compose.portainer.yaml "dist/from-$FROM/compose.portainer.yaml"
-          # Before 0.9.0, the upgrade is 0.9.0's steps (the upgrade job below).
-          rename=(); [ "$(printf '%s\n' "$FROM" 0.9.0 | sort -V | head -n1)" = 0.9.0 ] || rename=(--rename-0.9)
           bash deploy/tests/portainer-upgrade-boot.sh "dist/from-$FROM/compose.portainer.yaml" dist/compose.portainer.yaml \
-            --from-env "deploy/tests/fixtures/stack-$FROM.env" --version "$VERSION" ${rename[@]+"${rename[@]}"}
+            --from-env "deploy/tests/fixtures/stack-$FROM.env" --version "$VERSION"
       - name: Remove the boot test's stack
         # As in build (#1140): for a step that timed out or was cancelled before its own clean-up.
         if: always()
@@ -499,11 +497,7 @@ jobs:
         run: bash deploy/tests/portainer-restore.sh dist/compose.portainer.yaml
       - name: Upgrade the oldest supported release's Portainer stack
         # docs/portainer.md, "Upgrade": the UPGRADE_FROM stack (its release asset, its variables) is booted, then this
-        # release's file is applied over it. From before 0.9.0 that is the rename's steps (--rename-0.9: the variables
-        # renamed, the stack updated once; kalla-roles renames Källa's roles, and the gateway's are renamed by hand until
-        # the stack is built on Fors 0.12.2), so nothing is fenced, the new database being a copy; the one-step upgrade
-        # with nothing added, changed or stopped by hand (and --expect-fenced kalla_api --expect-fenced kalla_admin, as
-        # from 0.6.0 across DropMessageParentId) applies again once UPGRADE_FROM is 0.9.0 or later.
+        # release's file is applied over it once, with no variable added or changed and nothing stopped by hand.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -523,7 +517,7 @@ jobs:
             bash scripts/ci/release-asset.sh "v$UPGRADE_FROM" compose.portainer.yaml "dist-from/$UPGRADE_FROM/compose.portainer.yaml"
           bash deploy/tests/portainer-upgrade-boot.sh "dist-from/$UPGRADE_FROM/compose.portainer.yaml" dist/compose.portainer.yaml \
             --from-env "deploy/tests/fixtures/stack-$UPGRADE_FROM.env" \
-            --version "${{ steps.version.outputs.version }}" --rename-0.9
+            --version "${{ steps.version.outputs.version }}"
           if [ "$GITHUB_EVENT_NAME" != push ]; then docker logout ghcr.io; fi
       - name: Upgrade an odd Compose host (the dry run only)
         # Decisions "Compose host layout and upgrades" (#1101 D7): COMPOSE_UPGRADE_FROM's bundle with a project, published

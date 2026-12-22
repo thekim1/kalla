@@ -17,13 +17,8 @@
 #     version can't run beside (data-model §10), so the operator stops nothing
 #   - the end of kalla-bootstrap's log (its checklist) is printed, as the upgrade guide tells the operator to read it
 #
-# With --rename-0.9 (an earlier release before 0.9.0, the rename to Källa and Fors 0.12) the upgrade is the steps of
-# docs/portainer.md at v0.12.0, "Upgrade": the stack's variables are renamed (rename-0.9.sh; the test's ports and binds
-# too) and the new file applied once over the running stack, with the old containers pruned. Nothing is stopped and no role is
-# renamed by hand: the gateway's one-shot roles (Fors 0.12.2) renames ume_* to fors_* in its postgres before its
-# migrations, kalla-bootstrap copies the old volumes, and kalla-roles renames the roles ume_rag_* in the copy before
-# kalla-migrate signs in (both logs must name the rename). The checks after the upgrade are the same; nothing is fenced,
-# as the new database is a copy the old services never used.
+# The earlier release is 0.9.1 or later: the gateway (Fors 0.16.0) no longer converts a stack from before the rename
+# (docs/portainer.md, "Upgrade").
 #
 #   deploy/tests/portainer-upgrade-boot.sh OLD-STACK.yaml NEW-STACK.yaml --from-env FILE [options]
 #
@@ -34,7 +29,6 @@
 # Options:
 #   --version X.Y.Z         kalla-api's /version must report it after the upgrade
 #   --expect-fenced ROLE    a service role kalla-migrate must report as stopped (repeatable), e.g. kalla_admin
-#   --rename-0.9            the earlier release is from before 0.9.0: upgrade by 0.9.0's steps (above)
 #   --port-offset N         added to every default port [12000]
 #   --compose-file FILE     an extra Compose file after either stack (repeatable), e.g. fixed subnets
 #   --project NAME          the Compose project, which is the stack's name [kalla-portainer-upgrade]
@@ -48,14 +42,13 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 old=""; new=""; from_env=""; version=""; offset=12000; project=kalla-portainer-upgrade
-wait_timeout=900; keep=0; files=(); fenced=(); rename=0
+wait_timeout=900; keep=0; files=(); fenced=()
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --from-env) from_env="$2"; shift 2;;
     --version) version="$2"; shift 2;;
     --expect-fenced) fenced+=("$2"); shift 2;;
-    --rename-0.9) rename=1; shift;;
     --port-offset) offset="$2"; shift 2;;
     --compose-file) files+=(-f "$2"); shift 2;;
     --project) project="$2"; shift 2;;
@@ -92,13 +85,7 @@ KALLA_ADMIN_BIND=127.0.0.1
 KALLA_OPENWEBUI_BIND=127.0.0.1
 KALLA_MCP_SUBNET=10.216.18.0/24
 EOF
-# The variables the stack runs with: the earlier release's until the upgrade renames them (--rename-0.9). Before 0.9.0
-# the test's own are UME_* and UME_RAG_*, and Källa's services and volumes are rag-*.
-env_file="$from_env"; test_env="$work/test.env"; pg=kalla-postgres; migrate=kalla-migrate; volume_prefix=kalla
-if [ "$rename" = 1 ]; then
-  sed -E -e 's/^KALLA_/UME_RAG_/' -e 's/^FORS_/UME_/' "$work/test.env" > "$work/test-old.env"
-  test_env="$work/test-old.env"; pg=rag-postgres; migrate=rag-migrate; volume_prefix=rag
-fi
+env_file="$from_env"; test_env="$work/test.env"
 
 stack="$old"
 dc() { docker compose -p "$project" -f "$stack" ${files[@]+"${files[@]}"} --env-file "$env_file" --env-file "$test_env" "$@"; }
@@ -139,9 +126,9 @@ completed() {
   local name state exit_code restarts
   while read -r name state exit_code restarts; do
     case "$name" in
-      *-bootstrap-1|*-roles-1|*-migrations-1|*-rag-migrate-1|*-kalla-migrate-1)
+      *-bootstrap-1|*-roles-1|*-migrations-1|*-kalla-migrate-1)
         [ "$state $exit_code" = "exited 0" ] || fail "$name is $state (exit $exit_code), expected to have completed";;
-      *-rag-openwebui-setup-1|*-kalla-openwebui-setup-1)
+      *-kalla-openwebui-setup-1)
         [ "$state" = running ] || [ "$state $exit_code" = "exited 0" ] || fail "$name is $state (exit $exit_code)";;
       *)
         [ "$state" = running ] || fail "$name is $state (exit $exit_code), expected running"
@@ -149,22 +136,22 @@ completed() {
     esac
   done < <(dc ps -a -q | xargs docker inspect --format '{{.Name}} {{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}')
 }
-sql() { dc exec -T "$pg" psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d ragdb -c "$1"; }
+sql() { dc exec -T kalla-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d ragdb -c "$1"; }
 # kept_files: checksums of what kalla-bootstrap generates once and must keep (the CA, the pepper, the Data Protection
-# certificate), read from the volumes (rag-* before 0.9.0) through a container; names and checksums only.
+# certificate), read from the volumes through a container; names and checksums only.
 kept_files() {
-  docker run --rm --network none -v "${project}_${volume_prefix}-certs:/c:ro" \
-    -v "${project}_${volume_prefix}-secrets:/s:ro" --entrypoint sh \
+  docker run --rm --network none -v "${project}_kalla-certs:/c:ro" \
+    -v "${project}_kalla-secrets:/s:ro" --entrypoint sh \
     docker.io/alpine/openssl@sha256:59c5cb51e536d40587667229468b007a2a6cae1705397e59e5f7774c08b74029 -c \
     'for f in /c/ca.pem /c/data-protection.pfx /s/.pepper; do [ -e "$f" ] && sha256sum "$f"; done; true'
 }
 # migration: the migration kalla-migrate's last "Database schema is at migration ..." line names (a JSON log line).
-migration() { dc logs --no-color --no-log-prefix "$migrate" 2>/dev/null | grep -F 'Database schema is at migration' | grep -o '"Migration":"[^"]*"' | tail -n 1 | cut -d'"' -f4; }
+migration() { dc logs --no-color --no-log-prefix kalla-migrate 2>/dev/null | grep -F 'Database schema is at migration' | grep -o '"Migration":"[^"]*"' | tail -n 1 | cut -d'"' -f4; }
 
 dc down -v --remove-orphans >/dev/null 2>&1 || true
 
 echo "== the earlier release"
-dc config --images | grep -E 'kalla/|ume-rag' | sort -u | sed 's/^/  /'
+dc config --images | grep kalla/ | sort -u | sed 's/^/  /'
 start "the earlier release"
 completed
 ok "the earlier release: both bootstraps and both migrations completed, nothing restarted"
@@ -177,36 +164,14 @@ files_before="$(kept_files)"
 [ "$(wc -l <<< "$files_before")" -eq 3 ] || fail "the earlier release's volumes lack the CA, the pepper or the Data Protection certificate"
 echo "  schema at $migration_before ($history_before migrations), embedding profiles: $profiles_before"
 
-if [ "$rename" = 1 ]; then
-  echo "== the upgrade to 0.9: rename the stack's variables, update it once over the running stack"
-  # docs/portainer.md at v0.12.0, "Upgrade": the variables renamed and the new file applied once with "Prune services", nothing
-  # stopped first.
-  "$here/rename-0.9.sh" "$from_env" "$work/renamed.env"
-  env_file="$work/renamed.env"; test_env="$work/test.env"; pg=kalla-postgres; migrate=kalla-migrate; volume_prefix=kalla
-  stack="$new"
-  dc pull --quiet || fail "could not pull the images of the new release"
-else
-  echo "== the upgrade: the new stack file over the same stack, variables unchanged"
-  stack="$new"
-fi
+echo "== the upgrade: the new stack file over the same stack, variables unchanged"
+stack="$new"
 unpinned="$(dc config --images | grep -vE '@sha256:[0-9a-f]{64}$' || true)"
 [ -z "$unpinned" ] || fail "images not pinned by digest: $unpinned"
 dc config --images | grep kalla/ | sort -u | sed 's/^/  /'
 start "the new release"
 completed
 ok "the new release: both bootstraps and both migrations completed, every other container runs and none restarted"
-if [ "$rename" = 1 ]; then
-  dc logs --no-color --no-log-prefix kalla-bootstrap 2>/dev/null | grep -F 'copied the database' >/dev/null \
-    || fail "kalla-bootstrap did not copy the old volumes (no 'copied the database' line)"
-  ok "kalla-bootstrap copied the rag-* volumes into the kalla-* volumes, in one update"
-  dc logs --no-color --no-log-prefix kalla-roles 2>/dev/null | grep -F 'renamed role ume_rag_migrator to kalla_migrator' >/dev/null \
-    || fail "kalla-roles did not rename the roles of the copied database (no 'renamed role ume_rag_migrator' line)"
-  [ "$(sql "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'ume\\_rag\\_%'")" = 0 ] || fail "roles ume_rag_* are left in kalla-postgres"
-  ok "kalla-roles renamed the roles ume_rag_* to kalla_* in the copied database, with nothing done by hand"
-  dc logs --no-color --no-log-prefix roles 2>/dev/null | grep -F 'renamed role ume_migrator to fors_migrator' >/dev/null \
-    || fail "the gateway's roles did not rename its roles (no 'renamed role ume_migrator' line)"
-  ok "the gateway's roles renamed ume_* to fors_* in its postgres, with nothing done by hand"
-fi
 
 # Every service's container runs the image the new file names.
 while read -r svc want; do

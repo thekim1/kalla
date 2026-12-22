@@ -316,6 +316,14 @@ public sealed class GatewayChatClientTests
     });
 
     [Fact]
+    public void A_model_may_be_as_slow_to_its_first_event_as_between_two_events()
+    {
+        // The gateway sends a stream's headers with its first event (Fors 0.16.0), so the headers limit is the first event's.
+        var options = new ChatOptions();
+        options.GatewayHeadersTimeoutSeconds.ShouldBeGreaterThanOrEqualTo(options.StreamIdleTimeoutSeconds);
+    }
+
+    [Fact]
     public async Task A_json_answer_slower_than_the_headers_timeout_is_bounded_by_the_answer_duration_instead()
     {
         // #695: 1.5 s is past the 1 s headers timeout; a JSON answer still arrives, a stream that slow is upstream_unavailable.
