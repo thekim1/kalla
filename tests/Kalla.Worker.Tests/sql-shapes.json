@@ -135,7 +135,7 @@
   "Engine.SourceReruns.FailedSql": ["Identity text", "DocumentId uuid", "Reason character varying", "coalesce character varying"],
   "Engine.StageManifestRegistrar.PublishedSql": ["Id uuid", "Definition text"],
   "Engine.StageManifestRegistrar.ReadManifestSql": ["NodeType character varying", "TypeVersion integer", "Metadata text"],
-  "Engine.SyncJobHandler.ExplicitSql": ["DocumentId uuid", "Reason character varying"],
+  "Engine.SyncJobHandler.ExplicitSql": ["DocumentId uuid", "case character varying"],
   "Engine.SyncJobHandler.LockRunSql": ["?column? integer"],
   "Engine.SyncJobHandler.OtherRunSql": ["exists boolean"],
   "Engine.SyncScheduler.SourcesSql": ["Id uuid", "Type character varying", "Classification character varying", "DepartmentId uuid", "Schedule character varying", "CreatedAt timestamp with time zone", "max timestamp with time zone", "exists boolean"],
