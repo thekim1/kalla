@@ -1,6 +1,6 @@
 ---
 id: K-60
-status: waiting
+status: ready
 order: 813
 waits-on: [K-59]
 area: knowledge

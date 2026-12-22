@@ -112,8 +112,8 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-22",
-  "commit": "36405243",
-  "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
+  "commit": "552616eb",
+  "release": "v0.15.0 (2026-12-23, on Fors v0.16.0)"
  },
  "releases": [
   [
@@ -205,6 +205,11 @@ const DATA = {
    "v0.14.1",
    "2026-12-13",
    "One crawl releaser across sources, database image kept, parser and renderer OS fixes"
+  ],
+  [
+   "v0.15.0",
+   "2026-12-23",
+   "Personal-data decisions, the self-learning crawl, Platform → Health, pgvector 1.0.0 and Fors 0.16.0"
   ]
  ],
  "testChatbot": [
@@ -655,266 +660,6 @@ const DATA = {
    "waits": []
   },
   {
-   "id": "K-22",
-   "status": "done",
-   "order": 520,
-   "area": "ci",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "Tests of a host whose start must fail read the start's own error (#1201)",
-   "file": "k-22-failed-start-tests-disposed-provider.md",
-   "waits": []
-  },
-  {
-   "id": "K-23",
-   "status": "done",
-   "order": 530,
-   "area": "worker",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "A URL list's given-up page is a failed item of its document (#1482)",
-   "file": "k-23-url-list-give-up-document.md",
-   "waits": []
-  },
-  {
-   "id": "K-24",
-   "status": "done",
-   "order": 540,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "The admin assistant's answers may link to Help (#1403)",
-   "file": "k-24-assistant-help-link.md",
-   "waits": []
-  },
-  {
-   "id": "K-25",
-   "status": "done",
-   "order": 550,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "The admin assistant knows the page's tab, names the UI as it is written, and says when a search was weak (#1314)",
-   "file": "k-25-assistant-frame-tab-labels-weak-search.md",
-   "waits": []
-  },
-  {
-   "id": "K-30",
-   "status": "done",
-   "order": 560,
-   "area": "worker",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "A reclaimed job's first execution loses its lease: a lease number per job (#1434)",
-   "file": "k-30-job-lease-number.md",
-   "waits": []
-  },
-  {
-   "id": "K-1",
-   "status": "done",
-   "order": 600,
-   "area": "admin",
-   "wave": "Health page (user, 2026-12-04; #1366)",
-   "title": "Platform → Health: every deployed part, its state and its version (#1366)",
-   "file": "k-1-health-page.md",
-   "waits": []
-  },
-  {
-   "id": "K-26",
-   "status": "done",
-   "order": 610,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "The admin pages' faults found while the handbook was written (#1260, #1271)",
-   "file": "k-26-admin-ui-faults-from-the-handbook-read.md",
-   "waits": []
-  },
-  {
-   "id": "K-27",
-   "status": "done",
-   "order": 620,
-   "area": "deploy",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "A rolling update also moves the profile services to the new images (#1380)",
-   "file": "k-27-rolling-update-profile-services.md",
-   "waits": []
-  },
-  {
-   "id": "K-28",
-   "status": "done",
-   "order": 630,
-   "area": "worker",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "The frontier releaser's queries measured on a large frontier (#1476)",
-   "file": "k-28-frontier-releaser-query-cost.md",
-   "waits": []
-  },
-  {
-   "id": "K-29",
-   "status": "done",
-   "order": 640,
-   "area": "parser",
-   "wave": "Issue triage (user, 2026-12-12)",
-   "title": "Docling after 2.151.1: evaluate the table headers and the OCR text, then bump or pin (#1373)",
-   "file": "k-29-docling-2-153-evaluation.md",
-   "waits": []
-  },
-  {
-   "id": "K-31",
-   "status": "done",
-   "order": 650,
-   "area": "deploy",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "Monitoring over OTLP: Källa's own variables, the queue and backup gauges, an alert list (#1374)",
-   "file": "k-31-monitoring-over-otlp.md",
-   "waits": []
-  },
-  {
-   "id": "K-32",
-   "status": "done",
-   "order": 660,
-   "area": "deploy",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "A tested backup and restore for the Portainer stack (#1379)",
-   "file": "k-32-portainer-backup-restore.md",
-   "waits": []
-  },
-  {
-   "id": "K-33",
-   "status": "done",
-   "order": 670,
-   "area": "admin",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "Personal-data review: approve and false positive, the decision on the report and Home (#1376 step 2)",
-   "file": "k-33-personal-data-verdicts.md",
-   "waits": []
-  },
-  {
-   "id": "K-34",
-   "status": "done",
-   "order": 680,
-   "area": "admin",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "Personal-data review: reject a document, in every collection (#1376 step 3)",
-   "file": "k-34-personal-data-reject.md",
-   "waits": ["K-33"]
-  },
-  {
-   "id": "K-35",
-   "status": "done",
-   "order": 690,
-   "area": "admin",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "Personal-data review: the false positives per type for platform admins (#1376 step 4)",
-   "file": "k-35-personal-data-false-positive-summary.md",
-   "waits": ["K-33"]
-  },
-  {
-   "id": "K-36",
-   "status": "done",
-   "order": 700,
-   "area": "worker",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "The adaptive embedding limit compares like with like: a baseline per batch size (#1421)",
-   "file": "k-36-embedding-limit-baseline-bands.md",
-   "waits": []
-  },
-  {
-   "id": "K-37",
-   "status": "done",
-   "order": 710,
-   "area": "worker",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "A crawled page that fails for good counts towards persistent-failure, as a URL list's does (#1505)",
-   "file": "k-37-crawl-counts-persistent-failures.md",
-   "waits": ["K-30"]
-  },
-  {
-   "id": "K-38",
-   "status": "done",
-   "order": 720,
-   "area": "admin",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "Uploads take the `.markdown` extension (SA-13)",
-   "file": "k-38-markdown-extension-upload.md",
-   "waits": []
-  },
-  {
-   "id": "K-39",
-   "status": "done",
-   "order": 730,
-   "area": "worker",
-   "wave": "Triage proposals (user, 2026-12-13)",
-   "title": "A stale execution's failure-count reset and abandon write nothing (#1519)",
-   "file": "k-39-lease-guarded-crawl-writes.md",
-   "waits": []
-  },
-  {
-   "id": "K-40",
-   "status": "done",
-   "order": 740,
-   "area": "worker",
-   "wave": "Crawl run report (user, 2026-12-14)",
-   "title": "The crawl report's failures, traps and deletions, from what is stored",
-   "file": "k-40-crawl-report-stored-sections.md",
-   "waits": []
-  },
-  {
-   "id": "K-41",
-   "status": "done",
-   "order": 750,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-15)",
-   "title": "The admin assistant's page context sends the tab shown, the default one too (#1542)",
-   "file": "k-41-page-context-shown-tab.md",
-   "waits": ["K-25"]
-  },
-  {
-   "id": "K-42",
-   "status": "done",
-   "order": 760,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-18)",
-   "title": "`search_handbook` puts the open tab's file first (#1551)",
-   "file": "k-42-handbook-search-open-tab-first.md",
-   "waits": []
-  },
-  {
-   "id": "K-43",
-   "status": "done",
-   "order": 770,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-20)",
-   "title": "The audit log and quarantined files are kept as their settings say; the preview budget leaves the page (#1601)",
-   "file": "k-43-audit-and-quarantine-retention.md",
-   "waits": []
-  },
-  {
-   "id": "K-44",
-   "status": "done",
-   "order": 780,
-   "area": "admin",
-   "wave": "Issue triage (user, 2026-12-20)",
-   "title": "Admin follow-ups from K-26's reviews: model lists, prices, data protection, target sizes (#1605, #1602, #1597)",
-   "file": "k-44-admin-follow-ups-k26.md",
-   "waits": []
-  },
-  {
-   "id": "K-52",
-   "status": "done",
-   "order": 782,
-   "area": "deploy",
-   "wave": "User decisions (user, 2026-12-21)",
-   "title": "pgvector 1.0.0, and the deployment updates the extension itself (#1626)",
-   "file": "k-52-pgvector-1-0.md",
-   "waits": []
-  },
-  {
-   "id": "K-53",
-   "status": "done",
-   "order": 784,
-   "area": "admin",
-   "wave": "User decisions (user, 2026-12-21)",
-   "title": "*Reject* on a document already approved or marked a false positive (#1639)",
-   "file": "k-53-reject-decided-document.md",
-   "waits": []
-  },
-  {
    "id": "K-66",
    "status": "ready",
    "order": 786,
@@ -923,56 +668,6 @@ const DATA = {
    "title": "A second personal-data decision is refused, not audited and dropped (#1617)",
    "file": "k-66-decision-not-dropped.md",
    "waits": []
-  },
-  {
-   "id": "K-45",
-   "status": "done",
-   "order": 790,
-   "area": "connectors",
-   "wave": "Self-learning crawl (user, 2026-12-20)",
-   "title": "Re-learning proposes instead of replacing a hand-checked profile; a sample floor; the outcome reported",
-   "file": "k-45-relearn-proposes-not-replaces.md",
-   "waits": []
-  },
-  {
-   "id": "K-46",
-   "status": "done",
-   "order": 800,
-   "area": "connectors",
-   "wave": "Self-learning crawl (user, 2026-12-20)",
-   "title": "The source preview learns a new host's profile and shows it, storing nothing (#160)",
-   "file": "k-46-preview-learns-profile.md",
-   "waits": ["K-45"]
-  },
-  {
-   "id": "K-47",
-   "status": "done",
-   "order": 810,
-   "area": "worker",
-   "wave": "Self-learning crawl (user, 2026-12-20)",
-   "title": "Parse observations record the rule, the build and the full type, and show on the document page",
-   "file": "k-47-parse-observations-complete.md",
-   "waits": []
-  },
-  {
-   "id": "K-48",
-   "status": "done",
-   "order": 820,
-   "area": "admin",
-   "wave": "Self-learning crawl (user, 2026-12-20)",
-   "title": "What learning did, shown: the run page's site-profile card, the profile's history, one-click rollback",
-   "file": "k-48-learning-shown.md",
-   "waits": ["K-45"]
-  },
-  {
-   "id": "K-67",
-   "status": "ready",
-   "order": 822,
-   "area": "connectors",
-   "wave": "Self-learning crawl (user, 2026-12-20)",
-   "title": "A rejected site profile is not proposed again (#1650)",
-   "file": "k-67-rejected-profile-stays-rejected.md",
-   "waits": ["K-48"]
   },
   {
    "id": "K-49",
@@ -1005,24 +700,16 @@ const DATA = {
    "waits": []
   },
   {
-   "id": "K-59",
-   "status": "ready",
-   "order": 801,
-   "area": "connectors",
-   "wave": "Sources that need a sign-in (user, 2026-12-22)",
-   "title": "A site that starts to need a sign-in loses no content (#1660)",
-   "file": "k-59-sign-in-wall.md",
-   "waits": []
-  },
-  {
    "id": "K-60",
-   "status": "waiting",
+   "status": "ready",
    "order": 813,
    "area": "knowledge",
    "wave": "Sources that need a sign-in (user, 2026-12-22)",
    "title": "Closed sources: who can read them, and rules that follow the content (#1658)",
    "file": "k-60-closed-sources.md",
-   "waits": ["K-59"]
+   "waits": [
+    "K-59"
+   ]
   },
   {
    "id": "K-61",
@@ -1032,7 +719,9 @@ const DATA = {
    "wave": "Sources that need a sign-in (user, 2026-12-22)",
    "title": "The connection is approved for a year, and its hosts are reserved (#1658)",
    "file": "k-61-closed-source-approval.md",
-   "waits": ["K-60"]
+   "waits": [
+    "K-60"
+   ]
   },
   {
    "id": "K-62",
@@ -1042,7 +731,9 @@ const DATA = {
    "wave": "Sources that need a sign-in (user, 2026-12-22)",
    "title": "A closed source has its own frontier and raw content (#1658)",
    "file": "k-62-closed-source-partition.md",
-   "waits": ["K-60"]
+   "waits": [
+    "K-60"
+   ]
   },
   {
    "id": "K-63",
@@ -1052,7 +743,10 @@ const DATA = {
    "wave": "Sources that need a sign-in (user, 2026-12-22)",
    "title": "The first credentials: a header and HTTP Basic (#1658)",
    "file": "k-63-header-and-basic.md",
-   "waits": ["K-61", "K-62"]
+   "waits": [
+    "K-61",
+    "K-62"
+   ]
   },
   {
    "id": "K-64",
@@ -1062,7 +756,9 @@ const DATA = {
    "wave": "Sources that need a sign-in (user, 2026-12-22)",
    "title": "A closed source notices that it is signed out (#1658)",
    "file": "k-64-signed-out.md",
-   "waits": ["K-63"]
+   "waits": [
+    "K-63"
+   ]
   },
   {
    "id": "K-65",
@@ -1075,16 +771,6 @@ const DATA = {
    "waits": []
   },
   {
-   "id": "K-54",
-   "status": "done",
-   "order": 802,
-   "area": "tools",
-   "wave": "Events tool (user, 2026-12-22)",
-   "title": "The server `kalla-mcp-evenemang` and its tool `search_events`, on a fixture",
-   "file": "k-54-events-server-and-tool.md",
-   "waits": []
-  },
-  {
    "id": "K-55",
    "status": "ready",
    "order": 804,
@@ -1092,7 +778,9 @@ const DATA = {
    "wave": "Events tool (user, 2026-12-22)",
    "title": "The calendar fetched from the page every hour, with the last good copy and an alarm",
    "file": "k-55-events-page-fetch.md",
-   "waits": ["K-54"]
+   "waits": [
+    "K-54"
+   ]
   },
   {
    "id": "K-56",
@@ -1102,7 +790,9 @@ const DATA = {
    "wave": "Events tool (user, 2026-12-22)",
    "title": "`kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default",
    "file": "k-56-events-server-deployment.md",
-   "waits": ["K-55"]
+   "waits": [
+    "K-55"
+   ]
   },
   {
    "id": "K-57",
@@ -1112,7 +802,9 @@ const DATA = {
    "wave": "Events tool (user, 2026-12-22)",
    "title": "A link from a tool's result reaches the reader",
    "file": "k-57-tool-result-links.md",
-   "waits": ["K-54"]
+   "waits": [
+    "K-54"
+   ]
   },
   {
    "id": "K-58",
@@ -1122,7 +814,12 @@ const DATA = {
    "wave": "Events tool (user, 2026-12-22)",
    "title": "Live: the events tool with a real model and the real calendar",
    "file": "k-58-events-tool-live.md",
-   "waits": ["K-56", "K-57", "a tool-capable model through the gateway", "the user: the test assistant and the system owner"]
+   "waits": [
+    "K-56",
+    "K-57",
+    "a tool-capable model through the gateway",
+    "the user: the test assistant and the system owner"
+   ]
   }
  ]
 };
@@ -1146,7 +843,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), K-66 (a personal-data decision dropped), the rest of the
-     self-learning crawl (K-49 to K-51, K-67), the events tool (K-55 to K-58), sources that need a sign-in (K-59 to K-65), the held A-55 and the live checks.</p></div>`,
+     self-learning crawl (K-49 to K-51), the events tool (K-55 to K-58), sources that need a sign-in (K-60 to K-65), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 
