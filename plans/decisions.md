@@ -739,7 +739,7 @@ stores nothing, and the crawl's first sync learns it again and applies it at onc
 queues a re-learning, at most weekly per host. A re-learned version applies itself only when its check on the sample
 passes, it replaces no `manual` version and it changes neither `identityRule` nor `ignoreQueryParams` (`excludedTypes`
 and `lastmodReliable` are kept from the applied version); otherwise it is a proposal a platform admin approves or
-rejects. Platform admins edit a profile (a `manual` version, the umea.se Sitevision preset hand-checked) and roll back
+rejects. A re-learned profile equal to one already rejected against the version in use is not proposed again. Platform admins edit a profile (a `manual` version, the umea.se Sitevision preset hand-checked) and roll back
 in one click. `lastmodReliable` is set by hand, only after a 500-URL sample passes. Parse rules are built in or made by
 platform admins on a page of their own, with a preview of an unsaved rule; rule proposals from the parse observations
 are designed once the pilot crawl has stored real ones, and are never applied by themselves. Editors' read access to
@@ -747,7 +747,7 @@ their hosts' profiles is later. Detail: `ingestion-worker/design-connectors.md` 
 `ingestion-worker/design-processing.md` §3.5; `proposals/self-learning-crawl.md`.
 
 *From:* log rows 55, 56, 62, 64, 119; decided by user, 2026-11-07; the re-learning's limits, the preview's learning and
-the parse-rule page by user, 2026-12-20.
+the parse-rule page by user, 2026-12-20; a rejected profile not proposed again, 2026-12-22 (#1650).
 *Also:* "Learning"
 
 ## Crawler and connectors

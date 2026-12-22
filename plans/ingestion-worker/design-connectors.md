@@ -509,7 +509,9 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
   version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
   application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
-  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  open proposals, and a newer proposal supersedes an older one. **A rejected profile stays rejected** (user, 2026-12-22,
+  #1650): a re-learning whose profile equals one that was rejected against the version applied now is not stored, and its
+  outcome is `rejectedBefore` with that version's number; once another version is applied it can be proposed again. Approving a proposal that was checked against another
   version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
   jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
   `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
