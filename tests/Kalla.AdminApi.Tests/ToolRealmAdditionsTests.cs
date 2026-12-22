@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Kalla.TestKit;
 
@@ -133,15 +134,26 @@ public sealed partial class ToolRealmAdditionsTests(AdminKeycloak keycloak) : IA
 }
 
 /// <summary>
-/// The dev realm (<c>dev/keycloak/fors-realm.json</c>) has the tools file's rows. A comparison of two files, kept apart from
+/// The dev realm (<c>dev/keycloak/fors-realm.json</c>) has the tools file's rows, and beside them those of
+/// <c>kalla-mcp-evenemang</c>, which only the development stack runs so far. A comparison of two files, kept apart from
 /// the class above so it does not wait for that class's Keycloak container (#1456).
 /// </summary>
 public sealed class ToolRealmFileTests
 {
+    private const string DevOnly = "kalla-mcp-evenemang";
+
+    private static JsonNode DevRealm() =>
+        JsonNode.Parse(File.ReadAllText(TestPostgres.RepositoryFile(Path.Combine("dev", "keycloak", "fors-realm.json"))))!;
+
     [Fact]
     public void The_dev_realm_has_the_same_tool_rows()
     {
-        using var dev = JsonDocument.Parse(File.ReadAllText(TestPostgres.RepositoryFile(Path.Combine("dev", "keycloak", "fors-realm.json"))));
+        var realm = DevRealm();
+        realm["roles"]!["client"]!.AsObject().Remove(DevOnly).ShouldBeTrue();
+        realm["clientScopeMappings"]!.AsObject().Remove(DevOnly).ShouldBeTrue();
+        realm["clients"]!.AsArray().Single(c => (string?)c!["clientId"] == "kalla-tools")!["optionalClientScopes"]!.AsArray()
+            .RemoveAll(s => (string?)s == DevOnly).ShouldBe(1);
+        using var dev = JsonDocument.Parse(realm.ToJsonString());
         using var tools = JsonDocument.Parse(File.ReadAllText(TestPostgres.RepositoryFile(Path.Combine("deploy", "keycloak", "rag-additions.tools.json"))));
 
         foreach (var client in tools.RootElement.GetProperty("clients").EnumerateArray())
@@ -161,6 +173,25 @@ public sealed class ToolRealmFileTests
         var scope = tools.RootElement.GetProperty("clientScopes").EnumerateArray().Single();
         Compact(dev.RootElement.GetProperty("clientScopes").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "kalla-mcp-kommun"))
             .ShouldBe(Compact(scope));
+    }
+
+    /// <summary>The events server's rows are the fee server's with its own name, so a token is good for one of them only.</summary>
+    [Fact]
+    public void The_dev_realms_events_server_has_the_fee_servers_rows()
+    {
+        var realm = DevRealm();
+        static string Renamed(JsonNode? node) => node!.ToJsonString().Replace("kalla-mcp-kommun", DevOnly, StringComparison.Ordinal);
+        JsonNode? Named(string list, string key, string name) => realm[list]!.AsArray().Single(n => (string?)n![key] == name);
+
+        foreach (var (list, key) in new[] { ("clients", "clientId"), ("clientScopes", "name") })
+        {
+            Named(list, key, DevOnly)!.ToJsonString().ShouldBe(Renamed(Named(list, key, "kalla-mcp-kommun")), list);
+        }
+
+        foreach (var rows in new[] { realm["roles"]!["client"]!, realm["clientScopeMappings"]!, Named("users", "username", "service-account-kalla-tools")!["clientRoles"]! })
+        {
+            rows[DevOnly]!.ToJsonString().ShouldBe(Renamed(rows["kalla-mcp-kommun"]));
+        }
     }
 
     private static string Compact(JsonElement element) => JsonSerializer.Serialize(element);

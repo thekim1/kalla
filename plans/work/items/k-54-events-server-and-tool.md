@@ -1,13 +1,13 @@
 ---
 id: K-54
-status: ready
+status: done
 order: 802
 waits-on: []
 area: tools
 wave: "Events tool (user, 2026-12-22)"
 ---
 
-# K-54 The server `kalla-mcp-evenemang` and its tool `search_events`, on a fixture
+# K-54 The server `kalla-mcp-evenemang` and its tool `search_events`, on a fixture (#1657)
 
 - **Do:** tools design §8.6 and the contract in `plans/proposals/events-tool.md` §3 and §5. A new project beside
   `src/Kalla.Mcp.Kommun`, by the same conventions (§8.1), which reads a file and makes no outbound request but the token
