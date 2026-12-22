@@ -1393,7 +1393,8 @@ definitions at least every 5 minutes, and a pre-registered definition is pinned 
 planned rollout has no 15-minute window. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25);
 the cost limit keeps a floor of 2,000 output tokens for the final answer, and every step's answer length is what the
 limit leaves, at most the model's (user, 2026-12-02). Tool calls
-raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); an MCP
+raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); Källa answers questions about the events in
+the municipality's holiday calendar (*Händer på lovet*) through a tool (user, 2026-12-22); an MCP
 client's ceiling is `public`, raisable to `internal`, never `sensitive`. `/mcp` takes OAuth only; a client-key path,
 capped at `public`, is designed as M1's fallback and built only if the real clients fail our OAuth (#187, #54). Outbound,
 P2 uses `client-credentials` only. Hosted servers share the projects `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` of
@@ -1401,7 +1402,7 @@ this repository, which the template copies; a package feed is decided when a sec
 `tools/design.md` §1, §4.3, §4.4, §5–§8; `identity/design.md` §8.
 
 *From:* log rows 19, 20, 26, 48, 49, 55; decided by user, 2026-10-30; drift timing, `/mcp` fallback and the hosting
-projects by user, 2026-11-30.
+projects by user, 2026-11-30; the holiday calendar by user, 2026-12-22 (#1655).
 
 ### Ask-a-file workspaces
 

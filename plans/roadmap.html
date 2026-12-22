@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-22",
-  "commit": "13fd0894",
+  "commit": "0f151a43",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -936,7 +936,7 @@ const DATA = {
   },
   {
    "id": "K-47",
-   "status": "ready",
+   "status": "done",
    "order": 810,
    "area": "worker",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -983,6 +983,56 @@ const DATA = {
    "title": "Live: learning on umea.se from a local crawl of at most 300 pages (#137, a first #159)",
    "file": "k-51-live-learning-umea.md",
    "waits": []
+  },
+  {
+   "id": "K-54",
+   "status": "ready",
+   "order": 802,
+   "area": "tools",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "The server `kalla-mcp-evenemang` and its tool `search_events`, on a fixture",
+   "file": "k-54-events-server-and-tool.md",
+   "waits": []
+  },
+  {
+   "id": "K-55",
+   "status": "waiting",
+   "order": 804,
+   "area": "tools",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "The calendar fetched from the page every hour, with the last good copy and an alarm",
+   "file": "k-55-events-page-fetch.md",
+   "waits": ["K-54"]
+  },
+  {
+   "id": "K-56",
+   "status": "waiting",
+   "order": 806,
+   "area": "deploy",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "`kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default",
+   "file": "k-56-events-server-deployment.md",
+   "waits": ["K-55"]
+  },
+  {
+   "id": "K-57",
+   "status": "waiting",
+   "order": 808,
+   "area": "chat",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "A link from a tool's result reaches the reader",
+   "file": "k-57-tool-result-links.md",
+   "waits": ["K-54", "its lines in tools design §6 and chat design §9.4"]
+  },
+  {
+   "id": "K-58",
+   "status": "waiting",
+   "order": 812,
+   "area": "live",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "Live: the events tool with a real model and the real calendar",
+   "file": "k-58-events-tool-live.md",
+   "waits": ["K-56", "K-57", "a tool-capable model through the gateway", "the user: the test assistant and the system owner"]
   }
  ]
 };
@@ -1006,7 +1056,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
-     self-learning crawl (K-46 to K-51), the held A-55 and the live checks.</p></div>`,
+     self-learning crawl (K-46 to K-51), the events tool (K-54 to K-58), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 
