@@ -6,19 +6,24 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Worker.Parsing;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
+using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Preview;
 using Kalla.Worker.Processing;
+using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Html;
+using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Engine;
@@ -156,7 +161,7 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
         {
             // Not even the listing is begun when the host's pace cannot give the smallest sample.
             requests.ShouldNotContain(r => r.Path == "/sitemap.xml");
-            took.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(25));
+            took.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60), "shorter than the 75 s the learning may take");
         }
 
         await NothingStoredAsync(before, jobId);
@@ -191,11 +196,13 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
     [Fact]
     public async Task A_page_that_never_answers_leaves_the_stages_of_the_others_their_time()
     {
+        var clock = new ShiftedTime();
         var requests = new ConcurrentQueue<SiteRequest>();
         await using var site = await PagesSiteAsync(requests, 12, page: async context =>
         {
             if (context.Request.Path == "/vidare")
             {
+                clock.EndFetching();
                 await Task.Delay(TimeSpan.FromMinutes(2), context.RequestAborted);
             }
 
@@ -204,8 +211,8 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
         var seed = await SeedAsync(site.Url("/"));
         await using var worker = await StartAsync(site);
 
-        // Ten times as fast: fetching ends after 9 s and the preview after 12 s.
-        var (_, result) = await RunAsync(worker, new FastTime(10), seed, Unsaved(seed, [], site.Url("/"), site.Url("/vidare")), Ct);
+        // The time for fetching is over once the hanging request has come; the preview's own deadline stays two real minutes away.
+        var (_, result) = await RunAsync(worker, clock, seed, Unsaved(seed, [], site.Url("/"), site.Url("/vidare")), Ct);
 
         result.Documents.Count.ShouldBe(2);
         result.Documents[0].Stages.ShouldAllBe(s => s.State == PreviewStageState.Succeeded);
@@ -221,13 +228,17 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
     [InlineData(11, true)]
     public async Task Learning_ends_when_its_time_is_up_also_in_the_middle_of_a_request(int answering, bool learns)
     {
+        var clock = new FakeTimeProvider();
         var requests = new ConcurrentQueue<SiteRequest>();
-        var answered = 0;
+        var (answered, timeUp) = (0, 0L);
         await using var site = await PagesSiteAsync(requests, 30, page: async context =>
         {
             if (Interlocked.Increment(ref answered) > answering)
             {
-                await Task.Delay(TimeSpan.FromMinutes(1), context.RequestAborted);
+                // The time runs out now, however long the pages before took.
+                timeUp = Stopwatch.GetTimestamp();
+                clock.Advance(TimeSpan.FromSeconds(76));
+                await Task.Delay(TimeSpan.FromMinutes(5), context.RequestAborted);
             }
 
             return null;
@@ -236,13 +247,12 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
         await using var worker = await StartAsync(site);
         var before = await StateAsync();
         var jobId = Guid.CreateVersion7();
-        var left = TimeSpan.FromSeconds(6);
+        var left = TimeSpan.FromSeconds(75);
 
-        var took = Stopwatch.StartNew();
-        var found = await worker.Services.GetRequiredService<PreviewProfileLearning>().LearnAsync(jobId, StoreOf(worker, seed, jobId), null, Unsaved(seed, [], site.Url("/")),
+        var found = await ActivatorUtilities.CreateInstance<PreviewProfileLearning>(worker.Services, clock).LearnAsync(jobId, StoreOf(worker, seed, jobId), null, Unsaved(seed, [], site.Url("/")),
             seed.Classification, [Content(site.Url("/"))], left, Ct);
 
-        took.Elapsed.ShouldBeLessThan(left + TimeSpan.FromSeconds(5));
+        Stopwatch.GetElapsedTime(timeUp).ShouldBeLessThan(HttpFetcher.HeaderTimeout, "the request in progress was ended, not left to its own timeout");
         var profile = found["site.test"];
         (profile.Fallback, profile.Pages).ShouldBe(learns ? (null, answering) : (SiteProfileFallback.Time, null));
         await NothingStoredAsync(before, jobId);
@@ -290,6 +300,7 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
     [Fact]
     public async Task A_preview_cancelled_while_it_samples_leaves_nothing_behind()
     {
+        var jobId = Guid.CreateVersion7();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var requests = new ConcurrentQueue<SiteRequest>();
         await using var site = await PagesSiteAsync(requests, 30, page: async _ =>
@@ -305,10 +316,81 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
         await using var worker = await StartAsync(site);
         var before = await StateAsync();
 
-        await Should.ThrowAsync<OperationCanceledException>(() => RunAsync(worker, TimeProvider.System, seed, Unsaved(seed, [], site.Url("/")), cancel.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => RunAsync(worker, TimeProvider.System, seed, Unsaved(seed, [], site.Url("/")), cancel.Token, jobId));
 
-        requests.Count(r => r.Path.EndsWith("/sida", StringComparison.Ordinal)).ShouldBeInRange(12, 13, "cancelled halfway");
-        await NothingStoredAsync(before);
+        var sampled = Sampled(requests);
+        sampled.ShouldBeInRange(12, 13, "cancelled halfway");
+        await NothingStoredAsync(before, jobId);
+
+        // The same preview runs again (a stopped worker hands its job back): it does not sample the host a second time. A new one does.
+        var (_, again) = await RunAsync(worker, TimeProvider.System, seed, Unsaved(seed, [], site.Url("/")), Ct, jobId);
+        Preset(again.Documents.ShouldHaveSingleItem().SiteProfile, SiteProfileFallback.Error);
+        Sampled(requests).ShouldBe(sampled);
+        var (next, fresh) = await RunAsync(worker, TimeProvider.System, seed, Unsaved(seed, [], site.Url("/")) with { BasePreviewJobId = jobId }, Ct);
+        Learned(fresh.Documents.ShouldHaveSingleItem().SiteProfile, 30);
+        await NothingStoredAsync(before, jobId, next);
+    }
+
+    /// <summary>A refusal without an attempt (the parser is busy) runs the preview again: the host is not sampled again, whether it was learned or not.</summary>
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(12, true)]
+    public async Task A_preview_that_the_parser_refuses_twice_samples_the_host_once(int pages, bool learns)
+    {
+        var requests = new ConcurrentQueue<SiteRequest>();
+        await using var site = await PagesSiteAsync(requests, pages, page: context => Task.FromResult(
+            context.Request.Path == "/vidare" ? Results.Bytes("%PDF-1.7\n% vidare\n%%EOF\n"u8.ToArray(), "application/pdf") : null));
+        var seed = await SeedAsync(site.Url("/"));
+        var converter = new BusyConverter(2);
+        await using var worker = await StartAsync(site, services => services
+            .AddSingleton<IParserConverter>(converter)
+            .AddSingleton<IParserBuild>(new FixedBuild("sha256:preview-learns"))
+            .AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }]))));
+        var before = await StateAsync();
+
+        var (jobId, result) = await PreviewAsync(seed, Unsaved(seed, [], site.Url("/"), site.Url("/vidare")));
+
+        converter.Refused.ShouldBe(2);
+        result.Documents.ShouldAllBe(d => d.Stages.All(s => s.State == PreviewStageState.Succeeded));
+        if (learns)
+        {
+            Learned(result.Documents[0].SiteProfile, pages);
+        }
+        else
+        {
+            Preset(result.Documents[0].SiteProfile, SiteProfileFallback.Pages);
+        }
+
+        requests.Count(r => r.Path == "/sitemap.xml").ShouldBe(1);
+        requests.Where(r => r.Path.EndsWith("/sida", StringComparison.Ordinal)).GroupBy(r => r.Path).Count().ShouldBe(pages - 1);
+        requests.Count(r => r.Path == "/s5/sida").ShouldBe(1);
+        await NothingStoredAsync(before, jobId);
+    }
+
+    /// <summary>The form lets a source be below its knowledge base: the preview then looks up and learns the profile, and keeps its outputs, at the source's level.</summary>
+    [Fact]
+    public async Task An_unsaved_source_below_its_knowledge_base_is_previewed_at_its_own_level()
+    {
+        var requests = new ConcurrentQueue<SiteRequest>();
+        await using var site = await PagesSiteAsync(requests, 12);
+        var seed = await SeedAsync(site.Url("/"));
+        seed.Classification.ShouldBe(Kalla.Domain.Classification.Internal);
+        await RowAsync(seed, UmeaCorpusTests.UmeaProfile);
+        await using var worker = await StartAsync(site);
+        var before = await StateAsync();
+
+        var (jobId, result) = await PreviewAsync(seed, Unsaved(seed, [], site.Url("/")), Kalla.Domain.Classification.Public);
+
+        var document = result.Documents.ShouldHaveSingleItem();
+        document.Stages.ShouldAllBe(s => s.State == PreviewStageState.Succeeded);
+        Learned(document.SiteProfile, 12);
+        var shown = worker.Services.GetRequiredService<IBlobStore>().ForLevel(Kalla.Domain.Classification.Public);
+        (await shown.OpenReadAsync(new BlobKey(document.SiteProfile!.After), null, Ct)).ShouldNotBeNull().Dispose();
+        await NothingStoredAsync(before, jobId);
+
+        // At the knowledge base's own level the host has its profile.
+        var (_, above) = await PreviewAsync(seed, Unsaved(seed, [], site.Url("/")));
+        above.Documents.ShouldHaveSingleItem().SiteProfile!.Origin.ShouldBe(SiteProfileOrigin.Manual);
     }
 
     [Fact]
@@ -434,22 +516,24 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
     private static StagePreviewPayload Saved(SourceSeed seed, Uri url) =>
         new() { PipelineVersionId = seed.VersionId, CollectionId = seed.CollectionId, SourceId = seed.SourceId, Urls = [url.AbsoluteUri] };
 
-    private async Task<(Guid JobId, StagePreviewResult Result)> PreviewAsync(SourceSeed seed, StagePreviewPayload payload)
+    /// <summary>The preview as a queued job at <paramref name="level"/> (null: the collection's), as the admin enqueues it.</summary>
+    private async Task<(Guid JobId, StagePreviewResult Result)> PreviewAsync(SourceSeed seed, StagePreviewPayload payload, string? level = null)
     {
-        var job = new JobRequest(JobClasses.Preview, seed.DepartmentId, seed.Classification, ContractJson.Serialize(payload));
+        var job = new JobRequest(JobClasses.Preview, seed.DepartmentId, level ?? seed.Classification, ContractJson.Serialize(payload));
         (await database.Queue(RagDatabase.Admin).EnqueueAsync([job], null, Ct)).ShouldContain(job.Id);
         var row = await Sql.JobAsync(database.Connection(null), job.Id);
         await UntilAsync(async () => (row = await Sql.JobAsync(database.Connection(null), job.Id)).State is JobStates.Succeeded or JobStates.Failed or JobStates.Dead);
-        (row.State, row.LastError).ShouldBe((JobStates.Succeeded, (string?)null));
+        // A job that was requeued keeps the refusal as its last error.
+        row.State.ShouldBe(JobStates.Succeeded, row.LastError);
         using var json = JsonDocument.Parse(row.Result!);
         return (job.Id, ContractJson.Deserialize<StagePreviewResult>(json.RootElement));
     }
 
     /// <summary>The preview run directly, without a job row, on <paramref name="clock"/>.</summary>
     private static async Task<(Guid JobId, StagePreviewResult Result)> RunAsync(WorkerHost worker, TimeProvider clock, SourceSeed seed, StagePreviewPayload payload,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? jobId = null)
     {
-        var job = new LeasedJob(Guid.CreateVersion7(), JobClasses.Preview, 0, seed.DepartmentId, null, seed.Classification, null, ContractJson.Serialize(payload), 1, 1, 0, null, null,
+        var job = new LeasedJob(jobId ?? Guid.CreateVersion7(), JobClasses.Preview, 0, seed.DepartmentId, null, seed.Classification, null, ContractJson.Serialize(payload), 1, 1, 0, null, null,
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(2), Guid.NewGuid(), 1);
         var preview = ActivatorUtilities.CreateInstance<StagePreview>(worker.Services, clock);
         var result = (await preview.RunAsync(job, payload, new JobUsage(new FixedModelPrices(), clock), cancellationToken)).ShouldBeOfType<JobResult.Success>();
@@ -489,6 +573,9 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
 
     private static byte[] Page(string path) =>
         File.ReadAllBytes(Path.Combine(UmeaCorpusTests.Pages, UmeaCorpusTests.Manifest.Single(p => new Uri(p.Url).AbsolutePath == path).File));
+
+    /// <summary>The sample's page requests; the start page is the preview's own too.</summary>
+    private static int Sampled(ConcurrentQueue<SiteRequest> requests) => requests.Count(r => r.Path.EndsWith("/sida", StringComparison.Ordinal));
 
     private static async Task UntilAsync(Func<Task<bool>> done)
     {
@@ -545,22 +632,44 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
         return (string.Join('\n', lines), jobs.ToHashSet(), blobs.ToHashSet(StringComparer.Ordinal));
     }
 
-    /// <summary>The system clock, with its elapsed time moved on by <see cref="Shift"/>.</summary>
+    /// <summary>The system clock, with its elapsed time moved on by <see cref="Shift"/>; <see cref="EndFetching"/> ends the preview's time for fetching at once.</summary>
     private sealed class ShiftedTime : TimeProvider
     {
+        private static readonly TimeSpan Fetching = StagePreview.Deadline - StagePreview.StagesReserve;
+        private ITimer? _fetching;
+
         public TimeSpan Shift { get; set; }
 
+        public void EndFetching()
+        {
+            Shift = Fetching;
+            _fetching.ShouldNotBeNull().Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        }
+
         public override long GetTimestamp() => base.GetTimestamp() + (long)(Shift.TotalSeconds * TimestampFrequency);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            if (dueTime == Fetching)
+            {
+                _fetching = timer;
+            }
+
+            return timer;
+        }
     }
 
-    /// <summary>The system clock running <paramref name="factor"/> times as fast, its timers with it.</summary>
-    private sealed class FastTime(int factor) : TimeProvider
+    /// <summary>A parser that refuses its first <paramref name="refusals"/> calls as busy, then converts.</summary>
+    private sealed class BusyConverter(int refusals) : IParserConverter
     {
-        private readonly long _started = System.GetTimestamp();
+        private int _calls;
 
-        public override long GetTimestamp() => _started + ((System.GetTimestamp() - _started) * factor);
+        public int Refused => Math.Min(_calls, refusals);
 
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            System.CreateTimer(callback, state, dueTime > TimeSpan.Zero ? dueTime / factor : dueTime, period > TimeSpan.Zero ? period / factor : period);
+        public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref _calls) <= refusals
+                ? throw new StageTransientException("parser.busy", TimeSpan.FromMilliseconds(100), countsAttempt: false)
+                : Task.FromResult(FakeConverter.Pages(options.Pages!.From, options.Pages.To));
     }
 }

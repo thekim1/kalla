@@ -1112,7 +1112,7 @@ export const SOURCE = {
     report: 'Make it searchable and show it in the report (personal identity numbers are always kept out)',
   } as Record<'hold' | 'report', string>,
   preview: 'Preview',
-  previewCrawlHint: 'For a new website it also reads about 45 more of its pages to learn which parts are the content, which can take up to two minutes.',
+  previewCrawlHint: 'For a new website it also reads up to about 60 more of its pages to learn which parts are the content, which can take up to two minutes.',
   previewFirst: 'Only the first 5 addresses are previewed.',
   previewHint: 'Fetches up to 5 of the addresses and shows what is left of the pages. Nothing is saved.',
   previewResult: 'Result of the preview',

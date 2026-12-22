@@ -68,7 +68,7 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
 
         var collection = new Collection
         {
-            Slug = "pub-" + code.ToLowerInvariant(), Name = "Publicering " + code, DepartmentId = department.Id, Classification = Classification.Public,
+            Slug = "pub-" + code.ToLowerInvariant(), Name = "Publicering " + code, DepartmentId = department.Id, Classification = Classification.Internal,
             EmbeddingProfileId = profile, UpdatedAt = DateTimeOffset.UtcNow,
         };
         var platform = new Pipeline { Name = template.Name + "-" + code.ToLowerInvariant(), TemplateId = template.Name, UpdatedAt = DateTimeOffset.UtcNow };
@@ -229,7 +229,7 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
 
         var collection = new Collection
         {
-            Slug = "prv-" + code.ToLowerInvariant(), Name = "Förhandsgranskning " + code, DepartmentId = department.Id, Classification = Classification.Public,
+            Slug = "prv-" + code.ToLowerInvariant(), Name = "Förhandsgranskning " + code, DepartmentId = department.Id, Classification = Classification.Internal,
             EmbeddingProfileId = profile.Value, UpdatedAt = DateTimeOffset.UtcNow,
         };
         var pipeline = new Pipeline { Name = template.Name + "-" + code.ToLowerInvariant(), TemplateId = template.Name, DepartmentId = department.Id, UpdatedAt = DateTimeOffset.UtcNow };
@@ -281,6 +281,37 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
             Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.StagePreviewPayload)).Validate(sent.RootElement).ShouldBeEmpty();
             sent.RootElement.GetProperty("sitemaps").EnumerateArray().Select(s => s.GetString()).ShouldBe(sitemaps);
         }
+
+        // The level chosen in the source's form is the job's: at most the knowledge base's, which is used when none is sent.
+        job.Classification.ShouldBe(collection.Classification);
+        foreach (var bad in new object[]
+        {
+            new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" }, classification = "sensitive" },
+            new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" }, classification = "secret" },
+        })
+        {
+            (await editor.PostAsJsonAsync(path, bad, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        using var below = await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" }, classification = "public" }, Ct);
+        below.StatusCode.ShouldBe(HttpStatusCode.Accepted, await below.Content.ReadAsStringAsync(Ct));
+        var belowId = (await Json(below)).GetProperty("jobId").GetGuid();
+        (await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == belowId, Ct)).Classification.ShouldBe("public");
+
+        // A saved source is previewed at its own level, which is not the caller's to choose.
+        var source = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Below", Classification = "public", PipelineId = pipeline.Id,
+            Settings = """{"urls":["https://www.umea.se/a"]}""", UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(source);
+        await db.SaveChangesAsync(Ct);
+        (await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, sourceId = source.Id, urls = new[] { "https://www.umea.se/a" }, classification = "public" }, Ct))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var ofSource = await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, sourceId = source.Id, urls = new[] { "https://www.umea.se/a" } }, Ct);
+        ofSource.StatusCode.ShouldBe(HttpStatusCode.Accepted, await ofSource.Content.ReadAsStringAsync(Ct));
+        var ofSourceId = (await Json(ofSource)).GetProperty("jobId").GetGuid();
+        (await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == ofSourceId, Ct)).Classification.ShouldBe("public");
 
         // The pipelines a new source of the type can use (the drawer's preview runs on the default): the department's own
         // is listed; the default, when there is one, is a platform pipeline and comes first.

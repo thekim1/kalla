@@ -114,12 +114,12 @@ watch(
     form.clear()
   },
 )
-// A changed address or scope makes the last check stale; a changed address, sitemap or type the last preview.
+// A changed address or scope makes the last check stale; a changed address, sitemap, type or level the last preview.
 watch([type, urls, sitemaps, include, exclude, maxPages, maxDepth], () => {
   preflight.stop()
   preflight.job.value = null
 })
-watch([type, urls, sitemaps], resetPreview)
+watch([type, urls, sitemaps, level], resetPreview)
 
 function resetPreview(): void {
   preview.stop()
@@ -183,9 +183,10 @@ async function runPreview(): Promise<void> {
       previewError.value = SOURCE.noPipeline
       return
     }
-    // A crawl's sitemaps, also none: the preview learns the site profile of a new website from the pages they list.
+    // The level chosen here decides whose site profile applies. A crawl's sitemaps, also none: the preview learns the site profile of a new website from the pages they list.
     const started = await api.pipelines.preview(pipeline.id, {
-      collectionId: props.collection.id, urls: lines(urls.value).slice(0, PREVIEW_URLS), ...(type.value === 'crawl' ? { sitemaps: lines(sitemaps.value) } : {}),
+      collectionId: props.collection.id, classification: level.value, urls: lines(urls.value).slice(0, PREVIEW_URLS),
+      ...(type.value === 'crawl' ? { sitemaps: lines(sitemaps.value) } : {}),
     })
     preview.start(started.jobId)
   } catch (e) {

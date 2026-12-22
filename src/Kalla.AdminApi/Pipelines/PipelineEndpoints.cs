@@ -112,12 +112,18 @@ public static class PipelineEndpoints
                         SourceRules.Settings(SourceTypes.Crawl, JsonSerializer.SerializeToElement(new { startUrls = AnyStartUrl, sitemaps }));
                     }
 
+                    // The job's level: a saved source's own, or the one an unsaved source's form has chosen (V1). The worker looks
+                    // up and learns site profiles at it and encrypts the outputs by it, and GetPreviewOutput reads them by it.
+                    var level = request.Classification ?? collection.Classification;
                     if (request.SourceId is { } sid)
                     {
-                        if (!await admin.Db.Sources.AsNoTracking().AnyAsync(s => s.Id == sid && s.CollectionId == collection.Id && s.DeletedAt == null, attempt))
+                        if (request.Classification is not null)
                         {
-                            throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                            throw AdminFaults.Field("classification", AdminErrorCodes.InvalidValue);
                         }
+
+                        level = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == sid && s.CollectionId == collection.Id && s.DeletedAt == null)
+                            .Select(s => s.Classification).SingleOrDefaultAsync(attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
 
                         if (documents.Count > 0 && await admin.Db.Documents.AsNoTracking().CountAsync(d => documents.Contains(d.Id) && d.SourceId == sid, attempt) != documents.Count)
                         {
@@ -129,6 +135,8 @@ public static class PipelineEndpoints
                         throw AdminFaults.Field("sourceId", AdminErrorCodes.InvalidValue);
                     }
 
+                    SourceRules.CheckLevel(collection, level);
+
                     var versionId = await admin.Db.PipelineVersions.AsNoTracking().Where(v => v.PipelineId == id && v.State == PipelineVersionStates.Draft)
                         .Select(v => (Guid?)v.Id).SingleOrDefaultAsync(attempt) ?? pipeline.PublishedVersionId ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                     var payload = new StagePreviewPayload
@@ -137,7 +145,7 @@ public static class PipelineEndpoints
                         DocumentIds = documents.Count > 0 ? documents : null, Urls = urls.Count > 0 ? urls : null,
                         Sitemaps = sitemaps,
                     };
-                    var job = new JobRequest(JobClasses.Preview, collection.DepartmentId, collection.Classification, ContractJson.Serialize(payload)) { TeamId = collection.OwnerTeamId };
+                    var job = new JobRequest(JobClasses.Preview, collection.DepartmentId, level, ContractJson.Serialize(payload)) { TeamId = collection.OwnerTeamId };
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "preview", AuditEntityTypes.Pipeline, id, null,
                         new { versionId, collectionId = collection.Id, request.SourceId, documents = documents.Count, urls = urls.Count })
                     {
@@ -469,6 +477,10 @@ public sealed record PipelinePreviewRequest : AdminRequest
 
     /// <summary>The source whose documents are previewed; absent for a new source's form (URLs only).</summary>
     public Guid? SourceId { get; init; }
+
+    /// <summary>The level a new source's form has chosen, at most the knowledge base's (its level when absent); not with a <see cref="SourceId"/>, whose source has its own.</summary>
+    [AllowedValues(null, Domain.Classification.Public, Domain.Classification.Internal, Domain.Classification.Sensitive)]
+    public string? Classification { get; init; }
 
     [MaxLength(5)]
     public IReadOnlyList<Guid> DocumentIds { get; init; } = [];

@@ -40,8 +40,10 @@ internal sealed record PreviewProfile
 /// The site-profile learning of a source preview (connectors design §5.6 <i>Learning</i>; admin design §6.4): for each host of
 /// the previewed pages that is a start-URL host of the crawl and has no applied profile at the level, the host is sampled and
 /// its profile derived as the <c>site-profile</c> job does it (<see cref="SiteProfileSampling"/>). It has no profile store, so
-/// it cannot write one: the crawl's first <c>sync</c> learns the host again. Only the preview's own prefix gets a copy, which a
-/// requeued preview, or one on top of this one, reads instead of asking the site again. Several hosts are learned side by
+/// it cannot write one: the crawl's first <c>sync</c> learns the host again. A preview samples a host at most once, also when
+/// it runs again after a requeue: its own prefix gets a copy of the profile, which a preview on top of this one reads too, or
+/// the reason there is none, which stays this preview's own. A run that was stopped while it sampled leaves only the mark that
+/// it began, and the next one reports <see cref="SiteProfileFallback.Error"/>. Several hosts are learned side by
 /// side, each paced by its own host budget, in the same time.
 /// </summary>
 internal sealed partial class PreviewProfileLearning(
@@ -54,6 +56,8 @@ internal sealed partial class PreviewProfileLearning(
     ILogger<PreviewProfileLearning> logger)
 {
     private const string CopyStage = "site-profile";
+    private const string Begun = "begun";
+    private const string Ended = "ended";
 
     /// <summary>
     /// The learned profile, or the reason there is none, per host of <paramref name="contents"/> that would be learned; nothing
@@ -135,17 +139,25 @@ internal sealed partial class PreviewProfileLearning(
                 return PreviewProfile.Learned(host, ContractJson.Deserialize<SiteProfile>(json.RootElement), copy.Pages);
             }
 
+            // By this preview's id: another one, also on top of this one, samples the host for itself.
+            if (await OutcomeAsync(store, jobId, host, cancellationToken) is { } earlier)
+            {
+                return PreviewProfile.None(earlier);
+            }
+
             if (limit.Reached || await TooSlowAsync(new Uri(start), limit, cancellationToken))
             {
                 LogNotLearned(logger, jobId, host, SiteProfileFallback.Time, 0, 0, 0);
                 return PreviewProfile.None(SiteProfileFallback.Time);
             }
 
+            await store.PutAsync(CopyStage, OwnKey(jobId, host, Begun), new Kept(SiteProfileFallback.Error), cancellationToken);
             var sampled = await sampling.RunAsync(jobId, level, host, start, sitemaps, limit, cancellationToken);
             if (sampled.Learned is not { } learned)
             {
                 var reason = limit.Reached ? SiteProfileFallback.Time : sampled.ListingFailure is not null ? SiteProfileFallback.Listing : SiteProfileFallback.Pages;
                 LogNotLearned(logger, jobId, host, reason, sampled.Pages.Count, sampled.Listed, sampled.Fetched);
+                await store.PutAsync(CopyStage, OwnKey(jobId, host, Ended), new Kept(reason), cancellationToken);
                 return PreviewProfile.None(reason);
             }
 
@@ -161,6 +173,14 @@ internal sealed partial class PreviewProfileLearning(
             return PreviewProfile.None(SiteProfileFallback.Error);
         }
     }
+
+    /// <summary>What an earlier run of this preview ended the host's sampling with, or <see cref="SiteProfileFallback.Error"/> when it only began it; null when it has not sampled the host.</summary>
+    private static async Task<SiteProfileFallback?> OutcomeAsync(PreviewStore store, Guid jobId, string host, CancellationToken cancellationToken) =>
+        (await store.GetAsync<Kept>(CopyStage, OwnKey(jobId, host, Ended), cancellationToken)
+            ?? await store.GetAsync<Kept>(CopyStage, OwnKey(jobId, host, Begun), cancellationToken))?.Value.Reason;
+
+    // Two keys, since a stored blob is never written over.
+    private static byte[] OwnKey(Guid jobId, string host, string step) => SHA256.HashData(Encoding.UTF8.GetBytes($"{CopyStage}\n{jobId:D}\n{host}\n{step}"));
 
     /// <summary>
     /// Whether the host's pace, its robots.txt <c>Crawl-delay</c> included, leaves no room for the smallest sample, so that none
@@ -182,6 +202,9 @@ internal sealed partial class PreviewProfileLearning(
 
     /// <summary>The preview's copy of a learned profile (contract JSON) and the pages it was learned from.</summary>
     private sealed record Copy(string Profile, int Pages);
+
+    /// <summary>Why this preview has no profile of the host.</summary>
+    private sealed record Kept(SiteProfileFallback Reason);
 
     [LoggerMessage(LogLevel.Information, "Preview {JobId}: site profile of {Host} learned from {Pages} pages ({Fetched} fetched), not stored")]
     private static partial void LogLearned(ILogger logger, Guid jobId, string host, int pages, int fetched);

@@ -107,7 +107,8 @@ internal sealed partial class StagePreview(
             return new JobResult.FatalError(refused.Reason);
         }
 
-        var level = source?.Classification ?? collection.Classification;
+        // An unsaved source's level is the job's: the one chosen in its form, at most the collection's. The admin reads the outputs by it too.
+        var level = source?.Classification ?? job.Classification;
         // The preview's own outputs name no level in their keys; they are encrypted by this one (data-model §7, §9).
         var store = new PreviewStore(new PreviewBlobs(blobs.ForLevel(level), job.Id), nodeOutputs, payload.BasePreviewJobId);
         var run = new PreviewRun(job.Id, pipeline, collection, Stages(pipeline.Pipeline, payload.UntilStage), store, usage)
@@ -329,7 +330,7 @@ internal sealed partial class StagePreview(
         }
     }
 
-    /// <summary>A render slot for a page of <paramref name="host"/>, waited for within the preview's deadline; no renderer fails the fetch stage.</summary>
+    /// <summary>A render slot for a page of <paramref name="host"/>, waited for within the time for fetching (the deadline less <see cref="StagesReserve"/>); no renderer fails the fetch stage.</summary>
     private async Task<RenderLease> RenderSlotAsync(string host, CancellationToken cancellationToken)
     {
         var (lease, refusal) = await PreviewHosts.RenderSlotAsync(renders, host, time, cancellationToken);
