@@ -113,7 +113,7 @@ Kalendern gäller bara lovaktiviteter, inte alla evenemang i Umeå. Åldrar stå
 - `query`: lower case, Swedish letters kept, split into words. Every word must begin a word in the name, the text or a
   category. There is no stemming; a miss is handled by the answer for `no_match`.
 - **Grouping:** rows with the same name, text, categories and `isFree` are one event with its occurrences in the range,
-  in order. At most 14 occurrences, then `more_occurrences`. Its link is the first shown occurrence's. Events are in order
+  in order. At most 14 occurrences, then `more_occurrences`. Its link is that of the first shown occurrence that has one. Events are in order
   of first occurrence, then name.
 - **Size:** at most 12,000 characters, below the hub's cut at 16,000: the last events are left out and `more` is true.
   The text is written without escaping å, ä and ö. `ToolResults.Structured` escapes them today, at six characters each
@@ -137,12 +137,13 @@ Kalendern gäller bara lovaktiviteter, inte alla evenemang i Umeå. Åldrar stå
   "note": "Vissa aktiviteter kräver anmälan; det står på aktivitetens sida." }
 ```
 
-An occurrence that ends on another day also has `end_date`.
+An occurrence that ends on another day also has `end_date`. One whose row has the same `from` and `to` has no known end: it
+stays until its day is over, and `end` is left out.
 
 | `status` | When | `note` |
 |---|---|---|
 | `ok` | At least one event | The sign-up line above |
-| `no_match` | None in a range the calendar covers | "Inget i kalendern passar sökningen." `other_titles` has up to 10 names in the range without `query`, `category` and `only_free` |
+| `no_match` | None in a range the calendar covers | "Inget i kalendern passar sökningen." `other_titles` has up to 10 names in the range without `query`, `category` and `only_free`. When only ended activities matched *idag*: "Dagens aktiviteter är slut." or, when others remain, "De av dagens aktiviteter som passar sökningen är slut." |
 | `outside_data` | The whole range is after the last day or before today | "Kalendern sträcker sig till 10 januari 2027. Inget är publicerat för de dagarna ännu." or "Dagarna har passerat." |
 | `empty` | The calendar was read and has no coming events | "Det finns inga kommande lovaktiviteter i kalendern just nu." |
 
@@ -166,7 +167,8 @@ An occurrence that ends on another day also has `end_date`.
 
 **Validation, all or nothing.** Find the marker once, read one JSON value after it, and check: `categories` is not empty;
 `events` is a list; at least 95 % of the rows have a name, a readable `from` and `to` with `from` ≤ `to`, `isFree` and an
-address on an allowed host. Bad rows under 5 % are left out and counted. Otherwise the copy is refused and the old one
+address on an allowed host. Bad rows under 5 % are left out and counted; a row whose only fault is its address's host counts, but is kept
+without its link. Otherwise the copy is refused and the old one
 stays. A list that goes from coming events to none is taken only when the next fetch says the same.
 
 **The alarm.** Each outcome is counted in `rag.mcp.events.fetch{outcome}` (`ok`, `http`, `timeout`, `too_large`,
@@ -179,7 +181,7 @@ answers, not how old its data is; the operator's alarm is the metric or the log.
 
 - **It is data.** `ContainsThirdPartyText` is true, so the hub wraps the result as `untrusted` and neutralises reserved
   tags [C]. The server also turns the text into plain text, drops control characters, and cuts at 500 and 120 characters.
-- **Contact details:** the server masks e-mail addresses and phone numbers ("[kontaktuppgift, se länken]") and removes web
+- **Contact details:** the server masks e-mail addresses and phone numbers ("[kontaktuppgift, se länken]", or "[kontaktuppgift borttagen]" when the event has no link) and removes web
   addresses from names and texts. Names of performers are part of a public programme and stay.
 - **Links** only as `https` and to the hosts in `Events:LinkHosts` (`alltomvasterbotten.se`). An event with another host
   is kept without a link.

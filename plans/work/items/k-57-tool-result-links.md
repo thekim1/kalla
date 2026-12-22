@@ -1,8 +1,8 @@
 ---
 id: K-57
-status: waiting
+status: ready
 order: 808
-waits-on: [K-54, "its lines in tools design §6 and chat design §9.4"]
+waits-on: [K-54]
 area: chat
 wave: "Events tool (user, 2026-12-22)"
 ---
@@ -24,5 +24,6 @@ wave: "Events tool (user, 2026-12-22)"
   query or an address from an earlier turn removed; an address in a result's text removed; `javascript:` and `http:`
   removed; a link split over stream chunks. The RAG path's output is unchanged. Shown in the test panel on the
   FakeGateway stack. The changed test classes pass 10 repeats.
-- **Waits on:** K-54, and the design lines, which a design session writes when it sets this item to `ready`.
+- **Waits on:** nothing any more: K-54 is merged (#1657) and the design lines are written (tools design §6.2 and §6.8, chat
+  design §9.4).
 - **Read:** tools design §6.2, §6.8; chat design §9.4; `plans/proposals/events-tool.md` §6.
