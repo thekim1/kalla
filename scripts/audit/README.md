@@ -57,12 +57,12 @@ python3 -I ../../scripts/audit/audit.py npm-production /tmp/prod.json --modules 
 `pip-audit-exceptions.txt` holds the parser's, one line each: `<advisory id> <package> <last day, YYYY-MM-DD> <reason>`
 (the id or an alias). Only for an advisory with **no fixed version** whose vulnerable code the parser cannot reach, by the
 user's decision for each, with a test in `src/parser/tests/test_audit_exceptions.py` that fails when it can. It stops
-applying after its last day, and at once when a fixed version exists. The first is Pillow's CVE-2026-137940 (#1648).
+applying after its last day, and as soon as the advisory names a fixed version. The first is Pillow's CVE-2026-137940 (#1648).
 
 ```bash
 cd src/parser && uv export --frozen --no-emit-project --format requirements.txt -o /tmp/requirements.txt
-uv run pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --format json -o /tmp/pip.json || true
-python3 -I ../../scripts/audit/audit.py pip /tmp/pip.json
+uv run pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --format json -o /tmp/pip.json; status=$?
+python3 -I ../../scripts/audit/audit.py pip /tmp/pip.json --status $status
 ```
 
 ## Image scan exceptions

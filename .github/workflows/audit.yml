@@ -106,9 +106,10 @@ jobs:
       - name: pip-audit against the locked export
         run: |
           uv export --frozen --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
+          rm -f "$RUNNER_TEMP/pip-audit.json"; status=0
           uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
-            --format json -o "$RUNNER_TEMP/pip-audit.json" || true
-          python3 -I ../../scripts/audit/audit.py pip "$RUNNER_TEMP/pip-audit.json" --summary "$GITHUB_STEP_SUMMARY"
+            --format json -o "$RUNNER_TEMP/pip-audit.json" || status=$?
+          python3 -I ../../scripts/audit/audit.py pip "$RUNNER_TEMP/pip-audit.json" --status "$status" --summary "$GITHUB_STEP_SUMMARY"
 
   images:
     # The last release's images on ghcr.io (nine from 0.13.0, with kalla-mcp-kommun), scanned for known vulnerabilities in their OS and language packages
