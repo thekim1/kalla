@@ -281,5 +281,102 @@ class NpmProductionTests(Temp):
         self.assertNotIn("expected", result.stderr)
 
 
+class PipTests(Temp):
+    EXCEPTION = "CVE-2026-1 pillow {day} not reached\n"
+
+    def pip(
+        self, exceptions: str, fixed: tuple[str, ...] = (), report: dict | None = None, status: int = 1
+    ) -> subprocess.CompletedProcess[str]:
+        vuln = {"id": "GHSA-aaaa-bbbb-cccc", "aliases": ["CVE-2026-1"], "fix_versions": list(fixed), "description": "x"}
+        packages = [
+            {"name": "Pillow", "version": "13.0.0", "vulns": [vuln]},
+            {"name": "numpy", "version": "2.0.0", "vulns": []},
+            {"name": "torch", "skip_reason": "not found on PyPI"},
+        ]
+        path = self.write("pip.json", json.dumps(report if report is not None else {"dependencies": packages}))
+        args = ["--status", str(status), "--exceptions", self.write("e.txt", exceptions), "--today", "2026-12-22"]
+        return run("pip", path, *args)
+
+    def test_advisory_without_exception_fails(self) -> None:
+        result = self.pip("")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("GHSA-aaaa-bbbb-cccc: pillow 13.0.0 (fixed in: none): FAILS", result.stdout)
+        self.assertIn("torch: not audited", result.stdout)
+
+    def test_current_exception_by_an_alias_passes(self) -> None:
+        result = self.pip(self.EXCEPTION.format(day="2026-12-22"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("excepted until 2026-12-22, no fixed version", result.stdout)
+
+    def test_expired_exception_fails(self) -> None:
+        result = self.pip(self.EXCEPTION.format(day="2026-12-21"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAILS: its exception ended 2026-12-21", result.stdout)
+
+    def test_exception_ends_when_there_is_a_fixed_version(self) -> None:
+        result = self.pip(self.EXCEPTION.format(day="2027-01-31"), fixed=("13.0.1",))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAILS: excepted, but there is a fixed version", result.stdout)
+
+    def test_exception_for_another_package_does_not_apply_and_warns(self) -> None:
+        result = self.pip("CVE-2026-1 numpy 2027-01-31 x\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("::warning::pip exception CVE-2026-1 (numpy) matched no advisory", result.stdout)
+
+    def test_no_report_fails(self) -> None:
+        for status in (0, 1):
+            self.assertEqual(self.pip("", report={"dependencies": []}, status=status).returncode, 1)
+            self.assertEqual(self.pip("", report={}, status=status).returncode, 1)
+            result = run("pip", str(self.dir / "missing.json"), "--status", str(status))
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("gave no report", result.stderr)
+
+    def test_exit_code_that_disagrees_with_the_report_fails(self) -> None:
+        clean = {"dependencies": [{"name": "a", "version": "1", "vulns": []}]}
+        self.assertEqual(self.pip("", report=clean, status=0).returncode, 0)
+        self.assertEqual(self.pip("", report=clean, status=1).returncode, 1)
+        self.assertEqual(self.pip("", report=clean, status=2).returncode, 1)
+        self.assertEqual(self.pip(self.EXCEPTION.format(day="2027-01-31"), status=0).returncode, 1)
+
+    def test_changed_schema_fails(self) -> None:
+        no_vulns = {"dependencies": [{"name": "pillow", "version": "1", "vulnerabilities": [{"id": "CVE-2026-1"}]}]}
+        no_fixes = {
+            "dependencies": [{"name": "pillow", "version": "1", "vulns": [{"id": "CVE-2026-1", "aliases": []}]}]
+        }
+        for report in (no_vulns, no_fixes):
+            result = self.pip(self.EXCEPTION.format(day="2027-01-31"), report=report)
+            self.assertEqual(result.returncode, 1)
+
+    def test_skipped_package_fails_unless_it_is_not_on_pypi(self) -> None:
+        clean = {"name": "a", "version": "1", "vulns": []}
+        for name, code in (("torch", 0), ("pillow", 1)):
+            report = {"dependencies": [clean, {"name": name, "skip_reason": "x"}]}
+            self.assertEqual(self.pip("", report=report, status=0).returncode, code, name)
+
+    def test_day_in_another_iso_form_is_refused(self) -> None:
+        # Compared as text, 20270131 would hold for all of 2027.
+        for command, line in (
+            ("pip", "CVE-2026-1 pillow 20270131 x\n"),
+            ("npm", f"{GHSA} 20270131 x\n"),
+            ("npm-production", f"{GHSA} minimist 20270131 x\n"),
+            ("grype", "CVE-2026-1 parser pillow 2027-W05-7 x\n"),
+        ):
+            path = self.write("e.txt", line)
+            report = self.write("r.json", '{"vulnerabilities": {}, "dependencies": [], "matches": []}')
+            extra = {"pip": ["--status", "0"], "npm-production": ["--modules", str(self.dir)]}.get(command, [])
+            result = run(command, f"parser={report}" if command == "grype" else report, "--exceptions", path, *extra)
+            self.assertEqual(result.returncode, 1, command)
+            self.assertIn("YYYY-MM-DD", result.stderr, command)
+
+    def test_malformed_exception_fails(self) -> None:
+        result = self.pip("CVE-2026-1 pillow soon x\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("expected '<advisory id>", result.stderr)
+
+    def test_repository_exceptions_file_parses(self) -> None:
+        path = self.write("pip.json", json.dumps({"dependencies": [{"name": "a", "version": "1", "vulns": []}]}))
+        self.assertEqual(run("pip", path, "--status", "0").returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
