@@ -75,6 +75,7 @@
   "Engine.CrawlSourceRunner.HasProfileSql": ["exists boolean"],
   "Engine.CrawlSourceRunner.IncompleteRunsSql": ["coalesce integer"],
   "Engine.CrawlSourceRunner.MediaTypesSql": ["Id uuid", "MediaType character varying"],
+  "Engine.CrawlSourceRunner.RedirectFailuresSql": ["Id uuid"],
   "Engine.CrawlSourceRunner.ReleasedSql": ["UrlHash bytea", "failed boolean"],
   "Engine.CrawlSourceRunner.RemovalSql": ["Outcome character varying", "Reason character varying"],
   "Engine.CrawlSourceRunner.RenderSql": ["count integer", "count integer", "count integer", "count integer"],
