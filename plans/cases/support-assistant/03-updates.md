@@ -15,6 +15,10 @@ on a schedule. For uploaded files it follows an admin's action. Nothing reacts t
 
 ## 2. Crawled pages
 
+This case's intranet needs a sign-in (user, 2026-12-22): this section applies to it once SA-8 is built, and before that
+only to an export or a page set the server can read ([`02-knowledge-base.md`](02-knowledge-base.md) §2). Uploaded copies
+of pages follow §3: someone replaces them when the page changes.
+
 **Schedule.** `Sources.Schedule` (cron, Europe/Stockholm) or the platform default by type: crawl weekly, Saturday
 01:00; URL list nightly, 02:00; both with a per-source jitter of up to 90 minutes
 (`EngineSettings.DefaultSchedules` and `ScheduleJitterMinutes` in `src/Kalla.Worker.Engine/Engine/EngineSettings.cs`;
@@ -97,6 +101,6 @@ a 404 and leaves the index through the guard. This also gives citations a real p
 | SA-10 Git/Markdown or file-share connector | M–L | no (crawl route) |
 | SA-11 replace by file name | S | no |
 | SA-14 push-triggered refresh (webhook or API "sync now") | M | no |
-| SA-8 authenticated intranet crawl | L | yes, if the intranet needs a login |
+| SA-8 authenticated intranet crawl | L | **yes, for automatic updates of intranet pages**: the intranet needs a sign-in (user, 2026-12-22) |
 
 Details in [`06-gaps.md`](06-gaps.md).

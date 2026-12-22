@@ -39,17 +39,18 @@ the other team's, in its own repository; a gap that needs a UI there is a change
 
 ## Where it stands (2026-12-04)
 
-**No platform code is missing for the pilot.** Every gap chosen before the pilot is built and released since `v0.2.0`:
-related documents and the outcome (#433), follow-up suggestions (#434), long tickets (#431), the key's own rate limit
-(#430) and IP allow-list (#432). Since the first draft the platform also gained what this case can use: JavaScript
-rendering for intranet pages built in the browser (connectors §8), politeness profiles per host (#461), topics on
-uploads (#481), restoring a deleted file (#489), legacy Office uploads (connectors §9.2), test questions per assistant
-(B-57, #956), and three of the support chatbot features
-([`../../proposals/support-chatbot-features.md`](../../proposals/support-chatbot-features.md)), released in `v0.9.0`:
-the escalation hand-off `kalla.escalation` (F3), the dates on citations and related documents (F4) and narrowing by
-topic per request `kalla.topics` (F8). Released in `v0.11.0`: cost per outcome (F10, B-61), the content-gap report
-(F7, B-62), downvotes per document (F6, B-66), `kalla.progress`, `kalla.timings` and `kalla.nearest` (B-72, B-73), and
-replace an upload by name (SA-11, B-83).
+**No platform code is missing for a pilot on uploaded files.** The intranet needs a sign-in (user, 2026-12-22), so its
+crawl waits for SA-8 ([`../../proposals/signed-in-sources.md`](../../proposals/signed-in-sources.md)). Every other gap
+chosen before the pilot is built and released since `v0.2.0`: related documents and the outcome (#433), follow-up
+suggestions (#434), long tickets (#431), the key's own rate limit (#430) and IP allow-list (#432). Since the first
+draft the platform also gained what this case can use: JavaScript rendering for intranet pages built in the browser
+(connectors §8), politeness profiles per host (#461), topics on uploads (#481), restoring a deleted file (#489),
+legacy Office uploads (connectors §9.2), test questions per assistant (B-57, #956), and three of the support chatbot
+features ([`../../proposals/support-chatbot-features.md`](../../proposals/support-chatbot-features.md)), released in
+`v0.9.0`: the escalation hand-off `kalla.escalation` (F3), the dates on citations and related documents (F4) and
+narrowing by topic per request `kalla.topics` (F8). Released in `v0.11.0`: cost per outcome (F10, B-61), the
+content-gap report (F7, B-62), downvotes per document (F6, B-66), `kalla.progress`, `kalla.timings` and
+`kalla.nearest` (B-72, B-73), and replace an upload by name (SA-11, B-83).
 
 Every assistant and knowledge base runs on an **assigned gateway key** of its department (Decisions "Cost
 attribution", "Gateway keys"): this case runs on DoIT's ([`01-gateway-setup.md`](01-gateway-setup.md) §2).
@@ -63,7 +64,7 @@ tickets ([`07-rollout.md`](07-rollout.md) §0b).
 
 | # | Need | Today | What it takes | Where |
 |---|---|---|---|---|
-| 1 | Ingest by crawl or upload | **Works.** Crawl and URL-list sources, upload sources with PDF, DOCX/PPTX/XLSX, legacy `.doc`/`.xls`/`.ppt`/`.rtf` (converted by LibreOffice), ODF, images, TXT/**MD**/CSV, HTML, macro-enabled Office and e-mail `.eml`/`.msg` with their attachments (`UploadEndpoints.Allowed` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`) | Configuration. The crawler fetches intranet hosts only inside the `KALLA_CRAWL_ALLOW` ranges and never sends cookies or credentials (`UseCookies = false` in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`), so an intranet behind a login cannot be crawled (gap SA-8). Pages built in JavaScript: `fetchMode` `browser` (connectors §8) | [`02`](02-knowledge-base.md) |
+| 1 | Ingest by crawl or upload | **Works.** Crawl and URL-list sources, upload sources with PDF, DOCX/PPTX/XLSX, legacy `.doc`/`.xls`/`.ppt`/`.rtf` (converted by LibreOffice), ODF, images, TXT/**MD**/CSV, HTML, macro-enabled Office and e-mail `.eml`/`.msg` with their attachments (`UploadEndpoints.Allowed` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`) | Configuration. The crawler fetches intranet hosts only inside the `KALLA_CRAWL_ALLOW` ranges and never sends cookies or credentials (`UseCookies = false` in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`), so this case's intranet, which needs a sign-in, cannot be crawled yet (gap SA-8). Pages built in JavaScript: `fetchMode` `browser` (connectors §8) | [`02`](02-knowledge-base.md) |
 | 2 | Own frontend app | **Works for a server-side caller.** OpenAI-compatible `GET /v1/models` and `POST /v1/chat/completions` accept a client of kind `integration` with a `kalla-sk-` key (`CredentialAllowed` in `src/Kalla.Domain/Access/AccessPolicy.cs`) | Configuration: client, key with its own rate limit and IP allow-list (*Connect an app*, admin §5.9.1), trusted proxies, proxy route. No CORS (by design: the key stays server-side). No per-user identity: every staff member is the same key subject (gap SA-5) | [`05`](05-frontend-integration.md) |
 | 3 | Citations link to real pages; open or download | **Works.** A crawled document's citation is its page URL; an uploaded one's is a signed download link, `#page=` added for PDFs (`Citations.Link` in `src/Kalla.Answering/Chat/Citations.cs`); each carries its `modified` and `checked` dates (Decisions "Source dates on citations") | Configuration: `Knowledge:PublicBaseUrl`, the proxy opens `/v1/documents/*` to the staff network. Uploaded Markdown and Word download as files; there is no rendered view (gap SA-12) | [`05`](05-frontend-integration.md) |
 | 4 | Top or related documents | **Built** (#433, SA-1). `kalla.related_documents` lists the documents the answer's own search found, cited and uncited, with links as for citations (chat §9.7; `src/Kalla.Answering/Chat/RelatedDocuments.cs`) | The frontend asks for them (`"kalla": {"related_documents": 5}`) | [`05`](05-frontend-integration.md) |
@@ -72,9 +73,10 @@ tickets ([`07-rollout.md`](07-rollout.md) §0b).
 | 7 | Automatic updates | **Works for crawled pages, manual for files.** Scheduled crawls with content-hash change detection; only changed content is re-parsed and re-embedded; guarded deletions (connectors §12, §13). Uploads change only by an admin's replace in the admin UI; a deleted file can be restored for 14 days (#489) | Configuration (daily schedule). No push trigger, scripted upload API or folder/Git sync (gaps SA-9, SA-10, SA-14) | [`03`](03-updates.md) |
 | – | Ticket text as the question | **Built** (#431, SA-4). The question may be 16,000 characters (`ChatRequestParser.MaxQuestionChars` in `src/Kalla.Answering/Chat/ChatRequest.cs`); over 2,000 the condense model writes the search query, and the answer model reads the whole ticket (chat §5.1) | None: staff paste the ticket | [`05`](05-frontend-integration.md) §6 |
 
-In short: points 1, 3 and 6 work with configuration, 2 and 7 work with configuration and known limits, 4 and 5 are built
-and the frontend asks for them with `kalla`, and long tickets are accepted as they are. The app's shared Källa key gets
-its own rate limit (SA-6, #430) and IP allow-list (SA-7, #432). The rest is configuration and people.
+In short: point 1 works for uploads, and for the intranet once SA-8 is built; 3 and 6 work with configuration, 2 and 7
+work with configuration and known limits, 4 and 5 are built and the frontend asks for them with `kalla`, and long
+tickets are accepted as they are. The app's shared Källa key gets its own rate limit (SA-6, #430) and IP allow-list
+(SA-7, #432). The rest is configuration and people.
 
 ## Reading order
 
@@ -88,12 +90,13 @@ its own rate limit (SA-6, #430) and IP allow-list (SA-7, #432). The rest is conf
 
 ## Decisions (user, 2026-11-06)
 
-The open questions of the first draft, answered; rows 4, 12 and 13 as the user changed or added them on 2026-11-23:
+The open questions of the first draft, answered; rows 4, 12 and 13 as the user changed or added them on 2026-11-23,
+row 2 as the user corrected it on 2026-12-22:
 
 | # | Question | Answer | Consequence |
 |---|---|---|---|
 | 1 | Owning department | **DoIT**, the pilot department | Runs inside P1b; no second department, no gateway release 2 needed |
-| 2 | Intranet readable without a login | **Yes** | The crawl works as is; SA-8 is not needed |
+| 2 | Intranet readable without a login | **No: it needs a sign-in** (user, 2026-12-22; replaces the *Yes* of 2026-11-06) | The intranet crawl waits for SA-8 ([`06-gaps.md`](06-gaps.md); proposal [`signed-in-sources.md`](../../proposals/signed-in-sources.md)). The test starts with uploads, an export or a page set the owner opens to the server ([`02-knowledge-base.md`](02-knowledge-base.md) §2) |
 | 3 | Level | **`internal`** | EU-hosted models; no on-prem requirement |
 | 4 | Personal data in pasted tickets | **Instructions and DPIA**: staff are told not to paste personal data; the DPIA (G1) covers the EU-hosted model. **Detect and log, no redaction** on DoIT's assigned gateway key (PII policy `Allow`), reviewed after the test chatbot's first weeks (user, 2026-11-23) | [`01-gateway-setup.md`](01-gateway-setup.md) §4; the frontend shows the instruction |
 | 5 | General-knowledge level | **`fallback`** | [`04-assistant.md`](04-assistant.md) §4 |
@@ -124,7 +127,7 @@ The gaps chosen before the pilot are built. What remains is configuration and pe
 ## Still open
 
 - **The source inventory** (rollout 0.5): which intranet sections, which folders of Word, PDF and Markdown files, and
-  whether the intranet is reachable from where the proof of concept runs.
+  which of the pages are uploaded, exported or opened to the server until the intranet can be crawled (SA-8).
 - **Suggestions before the pilot** (main session, 2026-11-08): SA-13 (`.markdown` uploads) only if the Markdown files
   use that extension. SA-15 is done (#552).
 - **Legacy Office files** (`.doc`, `.xls`, `.ppt`, `.rtf`) in the collection? Uploads and crawls both take them
