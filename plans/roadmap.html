@@ -111,8 +111,8 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 <script>
 const DATA = {
  "meta": {
-  "asOf": "2026-12-21",
-  "commit": "0fe5dc15",
+  "asOf": "2026-12-22",
+  "commit": "9cf809cf",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -896,7 +896,7 @@ const DATA = {
   },
   {
    "id": "K-52",
-   "status": "ready",
+   "status": "done",
    "order": 782,
    "area": "deploy",
    "wave": "User decisions (user, 2026-12-21)",
@@ -906,7 +906,7 @@ const DATA = {
   },
   {
    "id": "K-53",
-   "status": "ready",
+   "status": "done",
    "order": 784,
    "area": "admin",
    "wave": "User decisions (user, 2026-12-21)",
@@ -916,7 +916,7 @@ const DATA = {
   },
   {
    "id": "K-45",
-   "status": "ready",
+   "status": "done",
    "order": 790,
    "area": "connectors",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -926,7 +926,7 @@ const DATA = {
   },
   {
    "id": "K-46",
-   "status": "waiting",
+   "status": "done",
    "order": 800,
    "area": "connectors",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -936,7 +936,7 @@ const DATA = {
   },
   {
    "id": "K-47",
-   "status": "ready",
+   "status": "done",
    "order": 810,
    "area": "worker",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -946,13 +946,23 @@ const DATA = {
   },
   {
    "id": "K-48",
-   "status": "waiting",
+   "status": "ready",
    "order": 820,
    "area": "admin",
    "wave": "Self-learning crawl (user, 2026-12-20)",
    "title": "What learning did, shown: the run page's site-profile card, the profile's history, one-click rollback",
    "file": "k-48-learning-shown.md",
    "waits": ["K-45"]
+  },
+  {
+   "id": "K-67",
+   "status": "waiting",
+   "order": 822,
+   "area": "connectors",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "A rejected site profile is not proposed again (#1650)",
+   "file": "k-67-rejected-profile-stays-rejected.md",
+   "waits": ["K-48"]
   },
   {
    "id": "K-49",
@@ -983,6 +993,126 @@ const DATA = {
    "title": "Live: learning on umea.se from a local crawl of at most 300 pages (#137, a first #159)",
    "file": "k-51-live-learning-umea.md",
    "waits": []
+  },
+  {
+   "id": "K-59",
+   "status": "ready",
+   "order": 801,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A site that starts to need a sign-in loses no content (#1660)",
+   "file": "k-59-sign-in-wall.md",
+   "waits": []
+  },
+  {
+   "id": "K-60",
+   "status": "waiting",
+   "order": 813,
+   "area": "knowledge",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "Closed sources: who can read them, and rules that follow the content (#1658)",
+   "file": "k-60-closed-sources.md",
+   "waits": ["K-59"]
+  },
+  {
+   "id": "K-61",
+   "status": "waiting",
+   "order": 814,
+   "area": "admin",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "The connection is approved for a year, and its hosts are reserved (#1658)",
+   "file": "k-61-closed-source-approval.md",
+   "waits": ["K-60"]
+  },
+  {
+   "id": "K-62",
+   "status": "waiting",
+   "order": 815,
+   "area": "worker",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A closed source has its own frontier and raw content (#1658)",
+   "file": "k-62-closed-source-partition.md",
+   "waits": ["K-60"]
+  },
+  {
+   "id": "K-63",
+   "status": "waiting",
+   "order": 816,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "The first credentials: a header and HTTP Basic (#1658)",
+   "file": "k-63-header-and-basic.md",
+   "waits": ["K-61", "K-62"]
+  },
+  {
+   "id": "K-64",
+   "status": "waiting",
+   "order": 817,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A closed source notices that it is signed out (#1658)",
+   "file": "k-64-signed-out.md",
+   "waits": ["K-63"]
+  },
+  {
+   "id": "K-65",
+   "status": "ready",
+   "order": 818,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "Spike: a service account at single sign-on, against a Keycloak of our own (#1658)",
+   "file": "k-65-single-sign-on-spike.md",
+   "waits": []
+  },
+  {
+   "id": "K-54",
+   "status": "done",
+   "order": 802,
+   "area": "tools",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "The server `kalla-mcp-evenemang` and its tool `search_events`, on a fixture",
+   "file": "k-54-events-server-and-tool.md",
+   "waits": []
+  },
+  {
+   "id": "K-55",
+   "status": "ready",
+   "order": 804,
+   "area": "tools",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "The calendar fetched from the page every hour, with the last good copy and an alarm",
+   "file": "k-55-events-page-fetch.md",
+   "waits": ["K-54"]
+  },
+  {
+   "id": "K-56",
+   "status": "waiting",
+   "order": 806,
+   "area": "deploy",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "`kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default",
+   "file": "k-56-events-server-deployment.md",
+   "waits": ["K-55"]
+  },
+  {
+   "id": "K-57",
+   "status": "ready",
+   "order": 808,
+   "area": "chat",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "A link from a tool's result reaches the reader",
+   "file": "k-57-tool-result-links.md",
+   "waits": ["K-54"]
+  },
+  {
+   "id": "K-58",
+   "status": "waiting",
+   "order": 812,
+   "area": "live",
+   "wave": "Events tool (user, 2026-12-22)",
+   "title": "Live: the events tool with a real model and the real calendar",
+   "file": "k-58-events-tool-live.md",
+   "waits": ["K-56", "K-57", "a tool-capable model through the gateway", "the user: the test assistant and the system owner"]
   }
  ]
 };
@@ -1005,8 +1135,8 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), pgvector 1.0.0 (K-52),
-     reject after a decision (K-53), the self-learning crawl (K-45 to K-51), the held A-55 and the live checks.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
+     self-learning crawl (K-48 to K-51), the events tool (K-55 to K-58), sources that need a sign-in (K-59 to K-65), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

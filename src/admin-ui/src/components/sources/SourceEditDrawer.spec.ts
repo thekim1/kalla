@@ -88,7 +88,7 @@ describe('Edit source (admin design §5.5.3, V25)', () => {
     expect(impact).toHaveBeenCalledWith('s1', { settings })
     expect(update).not.toHaveBeenCalled()
     const text = document.body.querySelector('[data-test=impact]')!.textContent!.replace(/\u00a0/g, ' ')
-    expect(text).toContain('Of the source’s 840 searchable documents')
+    expect(text).toContain('Of the source’s 840 documents')
     expect(text).toContain('Bygglovsassistenten, Kundtjänst bygg (draft), GK check (archived)')
     expect(document.body.querySelector('[data-test=save-source]')!.textContent).toContain('Save anyway')
 

@@ -739,7 +739,7 @@ stores nothing, and the crawl's first sync learns it again and applies it at onc
 queues a re-learning, at most weekly per host. A re-learned version applies itself only when its check on the sample
 passes, it replaces no `manual` version and it changes neither `identityRule` nor `ignoreQueryParams` (`excludedTypes`
 and `lastmodReliable` are kept from the applied version); otherwise it is a proposal a platform admin approves or
-rejects. Platform admins edit a profile (a `manual` version, the umea.se Sitevision preset hand-checked) and roll back
+rejects. A re-learned profile equal to one already rejected against the version in use is not proposed again. Platform admins edit a profile (a `manual` version, the umea.se Sitevision preset hand-checked) and roll back
 in one click. `lastmodReliable` is set by hand, only after a 500-URL sample passes. Parse rules are built in or made by
 platform admins on a page of their own, with a preview of an unsaved rule; rule proposals from the parse observations
 are designed once the pilot crawl has stored real ones, and are never applied by themselves. Editors' read access to
@@ -747,7 +747,7 @@ their hosts' profiles is later. Detail: `ingestion-worker/design-connectors.md` 
 `ingestion-worker/design-processing.md` §3.5; `proposals/self-learning-crawl.md`.
 
 *From:* log rows 55, 56, 62, 64, 119; decided by user, 2026-11-07; the re-learning's limits, the preview's learning and
-the parse-rule page by user, 2026-12-20.
+the parse-rule page by user, 2026-12-20; a rejected profile not proposed again, 2026-12-22 (#1650).
 *Also:* "Learning"
 
 ## Crawler and connectors
@@ -811,6 +811,28 @@ keeps the last good content and links; `browser` pages render every traversal. T
 rendered text as a hint only. The renderer is no go-live gate for the server-rendered umea.se pilot. Detail: `ingestion-worker/design-connectors.md` §8.
 
 *From:* log rows 41, 55, 115; decided by user, 2026-11-07; render cap and ready rule by user, 2026-11-08.
+
+### Sources that need a sign-in
+
+A site that is not open to everyone is taken in as a **closed source**, also when it lets Källa in by server address.
+Källa has no permissions per document, so the rules follow the content. A closed source and its knowledge base are never
+`public`, without exception, and their level can't be lowered. The admin states who can read the pages today, and sharing
+and assistant audiences follow that; mixed or unknown access is refused. MCP is off for it until a platform admin allows
+it. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
+site owner's consent) for 12 months. When it is not renewed the crawl stops at once, and the content leaves the index
+after 90 days. An approved closed host is reserved for its sources, previews included, and each closed source has its own
+partition of the frontier and raw content.
+
+The preferred way in is a **door the site's owner opens for the robot**: server address, header, HTTP Basic, later client
+credentials or a client certificate; also for a site behind single sign-on. A service account signing in at single sign-on
+is tested in a spike first; if that works it is offered off by default, turned on per deployment and approved per source.
+**Never automated:** a person's own account, a copied session cookie, MFA codes, BankID, SITHS or other e-identification,
+CAPTCHAs. Secrets are write-only, in a table of their own, wrapped by a master key of their own, and go only to approved
+hosts over https. A crawl that finds itself signed out stops, stores nothing and deletes nothing. **Order:** today's faults
+at a sign-in wall first (for every source), then the access rules, then the first credentials, with the spike beside them.
+Detail: `proposals/signed-in-sources.md`.
+
+*From:* decided by user, 2026-12-22 (#1658, #1660).
 
 ### Crawlee review: ideas adopted
 
@@ -1393,7 +1415,8 @@ definitions at least every 5 minutes, and a pre-registered definition is pinned 
 planned rollout has no 15-minute window. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25);
 the cost limit keeps a floor of 2,000 output tokens for the final answer, and every step's answer length is what the
 limit leaves, at most the model's (user, 2026-12-02). Tool calls
-raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); an MCP
+raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); Källa answers questions about the events in
+the municipality's holiday calendar (*Händer på lovet*) through a tool (user, 2026-12-22); an MCP
 client's ceiling is `public`, raisable to `internal`, never `sensitive`. `/mcp` takes OAuth only; a client-key path,
 capped at `public`, is designed as M1's fallback and built only if the real clients fail our OAuth (#187, #54). Outbound,
 P2 uses `client-credentials` only. Hosted servers share the projects `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` of
@@ -1401,7 +1424,7 @@ this repository, which the template copies; a package feed is decided when a sec
 `tools/design.md` §1, §4.3, §4.4, §5–§8; `identity/design.md` §8.
 
 *From:* log rows 19, 20, 26, 48, 49, 55; decided by user, 2026-10-30; drift timing, `/mcp` fallback and the hosting
-projects by user, 2026-11-30.
+projects by user, 2026-11-30; the holiday calendar by user, 2026-12-22 (#1655).
 
 ### Ask-a-file workspaces
 

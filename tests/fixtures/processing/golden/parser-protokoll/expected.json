@@ -190,21 +190,24 @@
         "chars": 900,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "docling-ocr"
+        "strategy": "docling-ocr",
+        "tableCount": 0
       },
       {
         "page": 2,
         "chars": 900,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "docling-ocr"
+        "strategy": "docling-ocr",
+        "tableCount": 0
       },
       {
         "page": 3,
         "chars": 900,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "docling-ocr"
+        "strategy": "docling-ocr",
+        "tableCount": 0
       }
     ],
     "breadcrumb": [],

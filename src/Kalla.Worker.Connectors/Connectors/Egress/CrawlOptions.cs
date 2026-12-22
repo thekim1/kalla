@@ -21,8 +21,8 @@ public sealed class CrawlOptions
     public string? AllowedPrivateRanges { get; set; }
 
     /// <summary>
-    /// Whether a crawl's first sync on a (level, host) without a site profile enqueues its learning
-    /// (<c>Crawl:LearnSiteProfiles</c>, connectors design §5.6 <i>Learning</i>); the admin's preview path is not affected.
+    /// Whether a crawl's first sync on a (level, host) without a site profile enqueues its learning, and a source preview
+    /// learns one to show (<c>Crawl:LearnSiteProfiles</c>, connectors design §5.6 <i>Learning</i>).
     /// </summary>
     public bool LearnSiteProfiles { get; set; } = true;
 

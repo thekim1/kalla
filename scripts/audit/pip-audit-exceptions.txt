@@ -1,0 +1,6 @@
+# Dated pip-audit exceptions for src/parser, read by scripts/audit/audit.py (pip) in parser.yml and audit.yml. Only for an
+# advisory with no fixed version whose vulnerable code the parser cannot reach, by the user's decision for each, and with a
+# test that fails when it can (src/parser/tests/test_audit_exceptions.py). It stops applying after its last day, and as
+# soon as the advisory names a fixed version.
+# One line per exception: <advisory id> <package> <last day, YYYY-MM-DD> <reason>.
+CVE-2026-137940 pillow 2027-01-31 ImageMath divides INT32_MIN by -1; nothing in the parser's environment imports ImageMath (#1648; user, 2026-12-22)

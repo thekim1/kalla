@@ -494,7 +494,8 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   **source preview** learns for each crawl host it samples that has no profile and shows the learned profile's
   before/after (admin design §6.4), storing nothing; the crawl's first `sync` on that (level, host) enqueues a `preview`
   job of kind `site-profile` that learns again and stores the profile (user, 2026-12-20). Only a crawl source's
-  start-URL hosts are learned. A sample needs at least **10 HTML pages**: with fewer the learning fails
+  start-URL hosts are learned. A sample needs at least **10 HTML pages** of the host, counted by canonical final URL
+  (URLs that redirect to one page are one page, and a redirect to another host is not followed): with fewer the learning fails
   (`site_profile.small_sample`; none at all, `site_profile.no_sample`), the host's pages stay on the detected preset,
   and a failed first learning writes a `SiteProfiles` row with no applied version whose `NextLearnAfter` holds the next
   try off for a week. Built-in presets live in code next to `IPipelineNode` (Sitevision; WordPress and
@@ -508,7 +509,9 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
   version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
   application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
-  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  open proposals, and a newer proposal supersedes an older one. **A rejected profile stays rejected** (user, 2026-12-22,
+  #1650): a re-learning whose profile equals one that was rejected against the version applied now is not stored, and its
+  outcome is `rejectedBefore` with that version's number; once another version is applied it can be proposed again. Approving a proposal that was checked against another
   version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
   jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
   `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
@@ -521,7 +524,9 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   an empty-root rate up by 0.25, a mean boilerplate share up by 0.15, or a median text yield moved by half. A drop
   before the host's `NextLearnAfter` queues the re-learning for then. The run report's `siteProfiles` section lists each
   compared host; when the re-learning it queued finishes, its outcome (`applied`, `proposed`, `unchanged` or `failed`,
-  with the version) is added to that host's entry.
+  with the version) is added to that host's entry. `unchanged` and `failed` carry the version that stays applied; an
+  entry has no outcome when another run's re-learning of the host was already queued. A run that is finished again (its
+  deletions confirmed) keeps the entries that have an outcome.
 - **Effects of a new version** (§12.3): extraction fields re-process the host's HTML documents from stored raw content
   without fetching: every newly applied version (learned, re-learned, approved, edited or rolled back) enqueues a `sync`
   `reprocess`, trigger `site-profile`, dedup `sync:{sourceId}`, per source with live HTML documents on the (level,

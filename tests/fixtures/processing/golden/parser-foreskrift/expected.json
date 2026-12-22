@@ -379,35 +379,40 @@
         "chars": 1500,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "text-layer"
+        "strategy": "text-layer",
+        "tableCount": 0
       },
       {
         "page": 2,
         "chars": 1500,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "text-layer"
+        "strategy": "text-layer",
+        "tableCount": 0
       },
       {
         "page": 3,
         "chars": 1500,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "text-layer"
+        "strategy": "text-layer",
+        "tableCount": 0
       },
       {
         "page": 4,
         "chars": 1500,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "docling-tables"
+        "strategy": "docling-tables",
+        "tableCount": 0
       },
       {
         "page": 5,
         "chars": 1500,
         "garbledScore": 0.02,
         "blank": false,
-        "strategy": "text-layer"
+        "strategy": "text-layer",
+        "tableCount": 0
       }
     ],
     "breadcrumb": [],

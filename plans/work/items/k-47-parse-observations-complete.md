@@ -1,13 +1,13 @@
 ---
 id: K-47
-status: ready
+status: done
 order: 810
 waits-on: []
 area: worker
 wave: "Self-learning crawl (user, 2026-12-20)"
 ---
 
-# K-47 Parse observations record the rule, the build and the full type, and show on the document page
+# K-47 Parse observations record the rule, the build and the full type, and show on the document page (#1651)
 
 - **Do:** processing §3.5 *Observations*, data-model `ParseObservations` and admin design §4.5
   (`GET /api/documents/{id}`) as changed on 2026-12-20 (`proposals/self-learning-crawl.md`, finding 8).

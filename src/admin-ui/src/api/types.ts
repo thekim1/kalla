@@ -703,6 +703,8 @@ export interface UploadFile {
   deletedAt: IsoDateTime | null
   /** When its current bytes passed a malware scan; null when they were not scanned (the scan is off, #535). */
   scannedAt?: IsoDateTime | null
+  /** Its document is in the search; false for an `indexed` file whose document is held or rejected (processing §9.5). */
+  live: boolean
   /** An e-mail's attachments (connectors design §10), shown under its row; empty for other files and deleted ones. */
   attachments?: DocumentAttachment[]
 }
@@ -1003,6 +1005,20 @@ export interface DocumentDetail {
   piiDecidedAt: IsoDateTime | null
   piiDecidedBy: string | null
   piiFalsePositiveTypes: string[] | null
+  /** How its latest parses went (processing §3.5), newest first, at most five; empty before the first one. */
+  parseObservations: ParseObservation[]
+}
+
+/** One parse of a document: `parseRule` and `parserBuild` are null off the parser route (web pages, text files). */
+export interface ParseObservation {
+  observedAt: IsoDateTime
+  strategy: string | null
+  parseRule: string | null
+  parserBuild: string | null
+  /** 0 to 1. */
+  score: number
+  /** Numbers only: the quality facts, `tables`, and each strategy's share of the pages as `strategy.<name>`. */
+  metrics: Record<string, number>
 }
 
 /** `GET /api/documents/{id}/chunks`: the live chunk set's chunks (at most 1000; `truncated` when there are more). */
@@ -1084,11 +1100,18 @@ export interface PreviewStageResult {
   truncated?: boolean
 }
 
+export type PreviewProfileFallback = 'off' | 'time' | 'pages' | 'listing' | 'other-host' | 'error'
+
 export interface PreviewSiteProfile {
   host: string
-  origin: 'manual' | 'preset'
+  origin: 'manual' | 'preset' | 'learned'
   siteProfileVersionId?: string | null
   presetId?: string | null
+  /** The preview learned the profile, from `sampledPages` pages, and stored it nowhere. */
+  notStored?: boolean
+  sampledPages?: number | null
+  /** Why a crawl host without a profile shows a preset. */
+  fallback?: PreviewProfileFallback | null
   before: string
   after: string
 }

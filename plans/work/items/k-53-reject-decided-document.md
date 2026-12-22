@@ -1,13 +1,13 @@
 ---
 id: K-53
-status: ready
+status: done
 order: 784
 waits-on: []
 area: admin
 wave: "User decisions (user, 2026-12-21)"
 ---
 
-# K-53 *Reject* on a document already approved or marked a false positive (#1639)
+# K-53 *Reject* on a document already approved or marked a false positive (#1639) (#1644)
 
 - **Do:** admin design §5.5 (*Documents*) and processing §9.5 (user, 2026-12-21): a wrong approval is corrected directly.
   The API and the worker accept a reject on any document (K-34), so this is the admin UI.

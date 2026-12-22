@@ -456,9 +456,9 @@ export const ATTENTION = {
         ? 'Backups: there is no full backup of the database'
         : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
     /** The tool items (§5.5.1, B-98), for platform admins and the server's system owners. */
-    /** A re-learned site profile that failed its check (connectors design §5.6; B-101), platform admins only. */
+    /** A re-learned site profile that did not apply itself (connectors design §5.6), platform admins only. */
     site_profile_proposal: (d: Record<string, string>, name: string) =>
-      `A newly learned site profile for ${name} failed its check and waits for your decision (version ${d.version ?? '?'})`,
+      `A newly learned site profile for ${name} waits for your decision (version ${d.version ?? '?'})`,
     tool_drift: (d: Record<string, string>, name: string) =>
       d.state === 'removed'
         ? `The tool ${d.tool ?? ''} is no longer listed by ${name}, so it is turned off`
@@ -833,6 +833,44 @@ export const DOCUMENT = {
   openAttachment: (name: string) => `Show the attachment ${name}`,
   openEmail: (subject: string) => `Show the e-mail ${subject}`,
   outcome: 'Outcome',
+  /** How the document was read (processing §3.5): the latest parse, and the older ones behind a disclosure. */
+  parseQuality: {
+    title: 'Parse quality',
+    lead: 'How well the document could be read, the last time its text was read.',
+    none: 'Nothing is recorded about how this document was read.',
+    observed: 'Read',
+    method: 'Method',
+    /** One method's share of a document's pages: "Text recognition (OCR): 25%". */
+    share: (method: string, share: string) => `${method}: ${share} of the pages`,
+    rule: 'Rule',
+    score: 'Score',
+    /** Under the latest score: it reads right for a high one too. */
+    scoreHint: 'Counts the amount of text per page and how clean it is, so a short document scores low even when all of it was read.',
+    ocrConfidence: 'OCR confidence',
+    tables: 'Tables',
+    emptyPages: 'Empty pages',
+    older: (count: number) => (count === 1 ? '1 earlier reading' : `${count} earlier readings`),
+    olderScore: (score: string) => `Score ${score}`,
+    /** A page's method (the parser's strategy names). */
+    pageMethods: {
+      blank: 'Blank',
+      'docling-ocr': 'Layout, with text recognition (OCR) of images',
+      'docling-ocr-force': 'Text recognition (OCR) of the whole page',
+      'docling-ocr-force@3': 'Text recognition (OCR) of the enlarged page',
+      'docling-tables': 'Layout and tables',
+      'docling-text': 'Layout',
+      'text-layer': 'Text stored in the file',
+    } as Record<string, string>,
+    csv: 'Table file (CSV)',
+    text: 'Text file',
+    unknownMethod: 'Unknown',
+    webPage: 'Web page, with the standard rules',
+    webPageProfile: (version: string | undefined) => (version ? `Web page, with the site's profile, version ${version}` : 'Web page, with the site\'s profile'),
+    wholeFile: 'The whole file at once',
+    /** The built-in rules by name; any other is one an administrator made. */
+    rules: { default: 'Standard', protokoll: 'Minutes', regulations: 'Regulations' } as Record<string, string>,
+    adminRule: 'Made by an administrator',
+  },
   passages: 'Passages',
   processing: 'Processing',
   state: 'State',
@@ -1074,6 +1112,7 @@ export const SOURCE = {
     report: 'Make it searchable and show it in the report (personal identity numbers are always kept out)',
   } as Record<'hold' | 'report', string>,
   preview: 'Preview',
+  previewCrawlHint: 'For a new website it also reads up to about 60 more of its pages to learn which parts are the content, which can take up to two minutes.',
   previewFirst: 'Only the first 5 addresses are previewed.',
   previewHint: 'Fetches up to 5 of the addresses and shows what is left of the pages. Nothing is saved.',
   previewResult: 'Result of the preview',
@@ -1146,7 +1185,19 @@ export const PREVIEW = {
     personnummer: 'Personal identity numbers', samordningsnummer: 'Coordination numbers', email: 'Email addresses', emailExternal: 'External email addresses',
     phone: 'Phone numbers', name: 'Names',
   } as Record<string, string>,
+  /** Why a crawl's website without a profile shows the preset (`siteProfile.fallback`). */
+  profileFallbacks: {
+    off: 'No profile was learned for the website: learning is switched off here.',
+    time: 'No profile was learned for the website: there was too little time to read enough of its pages.',
+    pages: 'No profile was learned for the website: fewer than ten of its pages could be read.',
+    listing: 'No profile was learned for the website: its robots.txt or a sitemap could not be read, so too few pages were found.',
+    'other-host': 'No profile was learned for the website: the page is on a different website from the start addresses.',
+    error: 'No profile was learned for the website: something went wrong while learning. Run the preview again.',
+  } as Record<string, string>,
   profileGeneric: (host: string) => `Site profile for ${host}: none, general rules`,
+  profileLearned: (host: string) => `Site profile for ${host}: learned by Källa`,
+  profileLearnedNow: (host: string, pages: number) =>
+    `Site profile for ${host}: Learned from ${formatNumber(pages)} sampled ${pages === 1 ? 'page' : 'pages'}; saved when the source first fetches`,
   profileManual: (host: string) => `Site profile for ${host}: own profile`,
   profilePreset: (host: string, preset: string) => `Site profile for ${host}: the preset ${preset}`,
   reused: 'reused',
@@ -1240,7 +1291,7 @@ export const SOURCE_EDIT = {
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
-  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} searchable documents, those that end up outside are removed at the next fetch.`,
+  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',
   usedBy: (names: string) => `Affects the assistants: ${names}.`,
 } as const
@@ -1867,8 +1918,15 @@ export const PLATFORM = {
     largestLoss: 'Most text a page loses',
     emptyPages: 'Pages that end empty',
     boilerplate: 'Boilerplate share',
+    noVersion: 'None yet: learning did not succeed',
+    why: 'Why it waits',
+    reasons: {
+      check: 'it failed its check',
+      manual: 'the profile in use was edited by hand',
+      identity: 'it changes how pages are told apart or which files are fetched',
+    } as Record<string, string>,
     proposalNote:
-      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
+      'The profile was learned again and is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty, the boilerplate share does not rise, the profile in use was not edited by hand, and pages are told apart as before.',
     changes: 'What changes',
     change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
     notSet: '(not set)',

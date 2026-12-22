@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Pipelines.SiteProfiles;
 using Kalla.Worker.Connectors.Deletion;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
@@ -21,9 +23,13 @@ namespace Kalla.Worker.Commands;
 /// <c>LastLearnedAt</c> and <c>NextLearnAfter</c> (<see cref="RelearnAfter"/>) set, an audit entry
 /// (<c>site-profile.learn</c>, entity <c>siteprofile</c>), and the host's follow-up syncs (<see cref="SiteProfileFollowUp"/>)
 /// for documents another path stored on the host meanwhile. A <b>re-learning</b> (§5.6 <i>Re-learning</i>) of a host with an
-/// applied version stores the new <c>learned</c> version <c>applied</c> when its check passed (with the effects of a new version)
-/// or <c>proposed</c> when it did not (an older proposal of the host is superseded), sets <c>NextLearnAfter</c> either way,
-/// and writes the audit entry <c>site-profile.relearn</c>; a version equal to the applied one is not stored.
+/// applied version stores the new <c>learned</c> version <c>applied</c> (with the effects of a new version) when its check passed,
+/// the applied version was not edited by hand and neither identity nor scope change, else <c>proposed</c> with the reasons in its
+/// sample (<see cref="SiteProfileProposalReasons"/>; an older proposal of the host is superseded), sets <c>NextLearnAfter</c>
+/// either way, and writes the audit entry <c>site-profile.relearn</c>; a version equal to the applied one is not stored. A
+/// learning that <b>fails</b> (<see cref="FailedAsync"/>) holds the next one off for a week, a host's first one with a row
+/// without an applied version. A re-learning set off by a run adds its outcome (<see cref="RelearnOutcomes"/>) and the version it
+/// is about to the host's entry of that run's report.
 /// </summary>
 public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, TimeProvider time)
 {
@@ -80,8 +86,24 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "SiteProfileId" = $1 AND "State" = 'proposed'
         """;
 
+    // The host's row waits until $5; a first learning that failed creates it, without an applied version. Not when the host's
+    // applied version is no longer the one the learning started from ($6, null for none): an admin set a profile meanwhile.
     private const string DeferSql = """
-        UPDATE content."SiteProfiles" SET "NextLearnAfter" = $3 WHERE "Classification" = $1 AND "Host" = $2
+        INSERT INTO content."SiteProfiles" AS p ("Id", "Classification", "Host", "UpdatedAt", "NextLearnAfter") VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT ("Classification", "Host") DO UPDATE SET "NextLearnAfter" = excluded."NextLearnAfter"
+        WHERE p."AppliedVersionId" IS NOT DISTINCT FROM $6::uuid
+        """;
+
+    private const string OriginSql = """SELECT "Origin" FROM content."SiteProfileVersions" WHERE "Id" = $1""";
+
+    // Only the host's entry of the array changes, computed from the row as this statement locks it, so re-learnings of two hosts
+    // of one run that finish together both stay. A run that is gone, or whose report has no entry of the host, is left as it is.
+    private const string OutcomeSql = """
+        UPDATE content."Runs" r
+           SET "Report" = jsonb_set(r."Report", '{siteProfiles}', (
+               SELECT jsonb_agg(CASE WHEN e.entry ->> 'host' = $2 THEN e.entry || $3::jsonb ELSE e.entry END ORDER BY e.n)
+               FROM jsonb_array_elements(r."Report" -> 'siteProfiles') WITH ORDINALITY AS e(entry, n)))
+         WHERE r."Id" = $1 AND r."Report" @> jsonb_build_object('siteProfiles', jsonb_build_array(jsonb_build_object('host', $2::text)))
         """;
 
     private const string AuditSql = """
@@ -122,22 +144,45 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
             reader.GetBoolean(4));
     }
 
-    /// <summary>A re-learning that could not sample the host waits a week like one that ran (at most weekly per host).</summary>
-    public async Task DeferAsync(string level, string host, CancellationToken cancellationToken)
+    /// <summary>
+    /// A learning that failed (too small a sample, or its last attempt threw) waits a week like one that ran: the host's row
+    /// gets its <c>NextLearnAfter</c>, created without an applied version when the host had none, and a re-learning's run
+    /// (<paramref name="relearnedForRunId"/>) gets the outcome <c>failed</c> with the version applied now, which an admin may have
+    /// changed since the learning started. One transaction under the job's lease; the caller ends the job as failed afterwards.
+    /// When the job runs again in between, a re-learning finds the host not due and leaves the outcome, while a first learning
+    /// samples the host again: only a crawl's first-sync trigger reads a first learning's week.
+    /// </summary>
+    public async Task FailedAsync(LeasedJob job, string level, string host, AppliedSiteProfile? applied, Guid? relearnedForRunId, CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(DeferSql, connection)
+        ArgumentNullException.ThrowIfNull(job);
+        var now = time.GetUtcNow().ToUniversalTime();
+        await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
+        var current = await SiteProfileRows.LockAsync(commit, level, host, cancellationToken);
+        await CommandCommit.ExecuteAsync(commit, DeferSql, cancellationToken, Db.P(Guid.CreateVersion7()), Db.P(level), Db.P(host), Db.P(now),
+            Db.P(now + RelearnAfter), Db.P(applied?.VersionId));
+        await OutcomeAsync(commit, relearnedForRunId, host, RelearnOutcomes.Failed, current?.AppliedNumber, cancellationToken);
+        if (await commit.HoldJobAsync(job, cancellationToken))
         {
-            Parameters = { Db.P(level), Db.P(host), Db.P(time.GetUtcNow().ToUniversalTime() + RelearnAfter) },
-        };
-        await command.ExecuteNonQueryAsync(cancellationToken);
+            await commit.CommitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>The outcome of a re-learning in its host's entry of the report of the run that set it off, in <paramref name="commit"/>.</summary>
+    private static async Task OutcomeAsync(EngineCommit commit, Guid? runId, string host, string outcome, int? version, CancellationToken cancellationToken)
+    {
+        if (runId is { } run)
+        {
+            var entry = new JsonObject { ["outcome"] = outcome, ["version"] = version }.ToJsonString();
+            await CommandCommit.ExecuteAsync(commit, OutcomeSql, cancellationToken, Db.P(run), Db.P(host), Db.P(entry));
+        }
     }
 
     /// <summary>
     /// Stores a re-learned version of a host with an applied one (see the type's summary) and completes the job with the
-    /// result: <c>applied</c> when <paramref name="learned"/>'s check passed, <c>proposed</c> when not, <c>unchanged</c> when it
-    /// equals the applied profile, <c>notDue</c> when the host's <c>NextLearnAfter</c> has not passed (checked again under
-    /// the row lock).
+    /// result: <c>applied</c> when <paramref name="learned"/>'s check passed and nothing else asks for a decision, <c>proposed</c>
+    /// with the reasons when something does, <c>unchanged</c> when it equals the applied profile, <c>notDue</c> when the host's
+    /// <c>NextLearnAfter</c> has not passed. Everything that decides it is read under the row lock, so a profile an admin edits
+    /// while the host is sampled is never replaced: the re-learning then fails with <c>site_profile.version_conflict</c>.
     /// </summary>
     public async Task<JobResult> RelearnAsync(LeasedJob job, string level, string host, LearnedSiteProfile learned, Guid? runId, CancellationToken cancellationToken)
     {
@@ -167,6 +212,12 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
         if (profile.AppliedNumber != check.AgainstVersion)
         {
             // An admin applied another version while the host was sampled: the check is against a version no longer applied.
+            await OutcomeAsync(commit, runId, host, RelearnOutcomes.Failed, profile.AppliedNumber, cancellationToken);
+            if (await commit.HoldJobAsync(job, cancellationToken))
+            {
+                await commit.CommitAsync(cancellationToken);
+            }
+
             return new JobResult.FatalError(SiteProfileRows.ConflictCode);
         }
 
@@ -175,20 +226,41 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
         var relearned = ContractJson.Serialize(learned.Profile);
         if (applied is not null && ContractJson.Serialize(applied) == relearned)
         {
+            await OutcomeAsync(commit, runId, host, RelearnOutcomes.Unchanged, profile.AppliedNumber, cancellationToken);
             return await CommandCommit.CompleteAsync(commit, queue, job, Result(SiteProfileLearnOutcome.Unchanged, appliedId, profile.AppliedNumber), cancellationToken);
         }
 
-        var state = check.Passed ? "applied" : "proposed";
+        var reasons = new List<string>();
+        if (!check.Passed)
+        {
+            reasons.Add(SiteProfileProposalReasons.Check);
+        }
+
+        if (await CommandCommit.ScalarAsync(commit, OriginSql, cancellationToken, Db.P(appliedId)) is SiteProfileOrigins.Manual)
+        {
+            reasons.Add(SiteProfileProposalReasons.Manual);
+        }
+
+        if (SiteProfileFollowUp.ChangesCrawl(applied, learned.Profile))
+        {
+            reasons.Add(SiteProfileProposalReasons.Identity);
+        }
+
+        var applies = reasons.Count == 0;
+        var state = applies ? SiteProfileVersionStates.Applied : SiteProfileVersionStates.Proposed;
+        var sample = learned.Sample with { Reasons = applies ? null : reasons };
         // A newer proposal replaces an older one (an applied version supersedes it in SiteProfileRows.ApplyAsync too).
         await CommandCommit.ExecuteAsync(commit, SupersedeProposalsSql, cancellationToken, Db.P(profile.Id));
         var versionId = Guid.CreateVersion7();
         var number = (int)(await CommandCommit.ScalarAsync(commit, RelearnedVersionSql, cancellationToken,
             Db.P(versionId), Db.P(profile.Id), Db.P(relearned), Db.P(DeletionProposalLifecycle.System), Db.P(now), Db.P(runId),
-            Db.P(ContractJson.Serialize(learned.Sample)), Db.P(state)))!;
-        if (check.Passed)
+            Db.P(ContractJson.Serialize(sample)), Db.P(state)))!;
+        await OutcomeAsync(commit, runId, host, applies ? RelearnOutcomes.Applied : RelearnOutcomes.Proposed, number, cancellationToken);
+        if (applies)
         {
             await SiteProfileRows.ApplyAsync(commit, profile, versionId, learned.PresetId, now, cancellationToken);
-            await SiteProfileFollowUp.EnqueueAsync(commit, queue, level, host, SiteProfileFollowUp.ChangesCrawl(applied, learned.Profile), cancellationToken);
+            // Neither scope nor identity changes here (that is only proposed), so stored content is re-processed without a crawl.
+            await SiteProfileFollowUp.EnqueueAsync(commit, queue, level, host, crawlSync: false, cancellationToken);
         }
 
         var details = new JsonObject
@@ -199,12 +271,13 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
                 ["host"] = host, ["version"] = number, ["origin"] = "learned", ["state"] = state, ["sampled"] = learned.Sample.Count,
                 ["largestLoss"] = check.LargestLoss, ["emptyPages"] = check.EmptyPages,
                 ["boilerplateBefore"] = check.BoilerplateBefore, ["boilerplateAfter"] = check.BoilerplateAfter,
+                ["reasons"] = new JsonArray([.. reasons.Select(r => (JsonNode)r)]),
             },
         }.ToJsonString();
         await CommandCommit.ExecuteAsync(commit, AuditSql, cancellationToken, Db.P(now), Db.P(DeletionProposalLifecycle.System), Db.P(RelearnAuditAction),
             Db.P(AuditEntityType), Db.P(profile.Id.ToString("D")), Db.P(details), Db.P(ParseRuleRows.AuditService), Db.P(level));
         return await CommandCommit.CompleteAsync(commit, queue, job,
-            Result(check.Passed ? SiteProfileLearnOutcome.Applied : SiteProfileLearnOutcome.Proposed, versionId, number), cancellationToken);
+            Result(applies ? SiteProfileLearnOutcome.Applied : SiteProfileLearnOutcome.Proposed, versionId, number), cancellationToken);
     }
 
     /// <summary>
@@ -264,3 +337,16 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
 
 /// <summary>A host's applied site-profile version, as a re-learning reads it (<see cref="LearnedSiteProfiles.AppliedAsync"/>).</summary>
 public sealed record AppliedSiteProfile(Guid SiteProfileId, Guid VersionId, int Number, SiteProfile Profile, bool Due);
+
+/// <summary>
+/// What a re-learning did, as <c>outcome</c> in its host's entry of the run report's <c>siteProfiles</c> (connectors design §5.6).
+/// The entry's <c>version</c> is the new version's number (<see cref="Applied"/>, <see cref="Proposed"/>) or the one that stays
+/// applied (<see cref="Unchanged"/>, <see cref="Failed"/>).
+/// </summary>
+internal static class RelearnOutcomes
+{
+    public const string Applied = "applied";
+    public const string Proposed = "proposed";
+    public const string Unchanged = "unchanged";
+    public const string Failed = "failed";
+}

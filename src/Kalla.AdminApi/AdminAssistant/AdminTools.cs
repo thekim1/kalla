@@ -313,7 +313,7 @@ public sealed partial class AdminToolRegistry
         AttentionKinds.AnswersBelowMedian => "The assistant's nightly answer quality (details.metric, now details.value) is details.points points below its 28-day median.",
         AttentionKinds.DocumentDownvoted => "A document (details.documentTitle) was cited in details.downvotes downvoted answers in the last details.days days.",
         AttentionKinds.AssistantUnused => "The published assistant has had no message for details.days days (last used details.lastUsed).",
-        AttentionKinds.SiteProfileProposal => "A re-learned site profile for the host failed its check (pages that would lose text or end empty) and waits for a platform admin to approve or reject version details.version under Settings, Site profiles.",
+        AttentionKinds.SiteProfileProposal => "A re-learned site profile for the host was not applied by itself (its check failed, the profile in use was edited by hand, or it changes how pages are identified) and waits for a platform admin to approve or reject version details.version under Settings, Site profiles.",
         AttentionKinds.BackupStatusStale or AttentionKinds.BackupStanza or AttentionKinds.BackupWalBehind or AttentionKinds.BackupOld =>
             "The database backups need an operator's attention; the kind says what (the status cannot be read or is stale, the stanza, the WAL archive is behind, the last backup is old).",
         AttentionKinds.PlatformHealth => "details.parts parts of the platform are unhealthy, or silent (no heartbeat for 2 minutes and no newer instance of the same service): details.names; the first is details.state. Platform, Health shows each part's checks.",

@@ -61,6 +61,15 @@ public sealed class SiteProfileRelearnTriggerTests(RagDatabaseFixture database) 
             var delayed = (await AfterRunAsync(seed, runId)).ShouldHaveSingleItem();
             delayed.Delay.ShouldBeInRange(TimeSpan.FromDays(3) - TimeSpan.FromMinutes(5), TimeSpan.FromDays(3));
             (await SectionAsync(runId)).GetProperty("relearn").GetString().ShouldBe("scheduled");
+
+            // The run is finished again (its waiting deletions confirmed) after the re-learning: its outcome stays, and the
+            // same run sets off no second one.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Runs" SET "Report" = jsonb_set("Report", '{siteProfiles,0}', "Report" #> '{siteProfiles,0}' || '{"outcome":"proposed","version":2}') WHERE "Id" = $1
+                """, runId);
+            (await AfterRunAsync(seed, runId)).ShouldBeEmpty();
+            var kept = await SectionAsync(runId);
+            (kept.GetProperty("relearn").GetString(), kept.GetProperty("outcome").GetString(), kept.GetProperty("version").GetInt32()).ShouldBe(("scheduled", "proposed", 2));
         }
         finally
         {

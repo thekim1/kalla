@@ -202,16 +202,22 @@ one back. A change affects the next fetch of every source on that website. A pro
 refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
 Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages read
-worse than before, for example after the website is redesigned. A profile learned again is used at once only when no
-sample page loses more than 10 % of its text, no page ends up empty and the share of noise does not rise. Otherwise it
-waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
+worse than before, for example after the website is redesigned. Learning needs at least ten different pages of the
+website read within its time limit of two minutes; with fewer nothing is learned and the next try waits a week. A small
+website stays below that, and so does one whose robots.txt asks for a long wait between pages. It is then listed with
+"None yet: learning did not succeed" under *Made by*; set its profile by hand in the row's panel, which gives it its
+first version.
+
+A profile learned again is used at once only when no sample page loses more than 10 % of its text, no page ends up
+empty, the share of noise does not rise, the profile in use was not edited by hand, and pages are told apart as before.
+Otherwise it waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
 [site_profile_proposal](../reference/needs-attention.md#site_profile_proposal) to platform admins. The row's panel then
-shows the proposal, headed with its version number, with *Learned*, *Check*, *Most text a page loses*, *Pages that end
-empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the proposal has
-it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve proposal* asks
-"Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to use; *Reject
-proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them. A version
-that is no longer a proposal is refused with
+shows the proposal, headed with its version number, with *Learned*, *Why it waits*, *Check*, *Most text a page loses*,
+*Pages that end empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the
+proposal has it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve
+proposal* asks "Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to
+use; *Reject proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them.
+A version that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
 
 ### Processing

@@ -31,11 +31,14 @@ direct number is fine, a pasted ticket with a citizen's personnummer in an artic
   (`CrawlOptions.AllowedPrivateRanges` in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlOptions.cs`) and the host firewall
   ([`../../../docs/production-setup.md`](../../../docs/production-setup.md), "2. `init-deployment.sh`"; connectors §7).
   Without it every private address is refused.
-- The pages are readable **without signing in**. The crawler sends no cookies, credentials or proxy (`CrawlHttpClient`
+- The pages are readable by the server **without signing in**. **This case's intranet is not: it needs a sign-in**
+  (user, 2026-12-22), so this crawl waits for gap SA-8, or for the owner to open a page set to the server (*Until
+  then*, below). The crawler sends no cookies, credentials or proxy (`CrawlHttpClient`
   in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
   `src/Kalla.Worker.Connectors/Connectors/Http/HttpFetcher.cs`). A rendered page (`fetchMode` `browser`) keeps the cookies its own
   responses set, within that one page only (`SetCookies` in `HttpFetcher.cs`; connectors §8.3); that is no login either.
-  A login wall is gap SA-8 (question 2).
+  Look at the text in the first preview: a sign-in page can be read as content today
+  ([`../../proposals/signed-in-sources.md`](../../proposals/signed-in-sources.md), *What the code does today*).
 - robots.txt is honoured by default; page-level `noindex`/`nofollow` are ignored on allow-listed municipal hosts
   (Decisions "Crawler (step 6b questions)"). If the intranet's robots.txt disallows bots, the web team adds an
   allowance for `UmeaKommunBot`, or a platform admin sets `robots` `ignore` with a reason on the host's politeness
@@ -46,6 +49,15 @@ direct number is fine, a pasted ticket with a citizen's personnummer in an artic
   gets the `municipal` defaults (10 requests a second, 4 connections); others get `polite` (1 a second, 1 connection)
   until a profile says otherwise. With the web team's consent, `crawlWindow` `any` allows the daytime runs of
   [`03-updates.md`](03-updates.md) §2.
+
+**Until then** the knowledge base starts without the crawl
+([`../../proposals/signed-in-sources.md`](../../proposals/signed-in-sources.md), *Until then: the test chatbot*):
+
+1. **Upload** the files, and the most important pages saved as PDF or HTML, with the page's address in the text (§3).
+2. **An export** of the section, uploaded, or published on an internal server without a sign-in and crawled as below.
+3. **A page set the owner opens to the server's address**, only pages all staff may read, crawled as below with `include`
+   set to that path. The knowledge base stays `internal` and unshared; every editor in that installation can preview
+   the opened pages.
 
 **Source settings** (`contracts/sources/v1/crawl.schema.json`; the drawer shows them under "Advanced"):
 
@@ -121,7 +133,8 @@ order this plan recommends them:
    `rag-department-admin` in Keycloak realm `fors` (admin §3.1; identity §11.2).
 2. The department admin creates the knowledge base: name, contact, level `internal`, DoIT's gateway key (admin §5.4
    step 2; V39).
-3. Adds the crawl source; preflight checks reachability, robots and sitemap (admin §5.4 steps 3–4).
+3. Adds the crawl source, when the server can read the pages (§2; until then steps 6 to 9); preflight checks
+   reachability, robots and sitemap (admin §5.4 steps 3–4).
 4. Previews up to five pages and files and checks the extracted text, sections and chunks (admin §5.4 step 5); adds
    `noiseSelectors` or asks for a site profile if boilerplate shows.
 5. Saves; the first sync runs; the run page shows failures by reason (admin §5.4 step 6).

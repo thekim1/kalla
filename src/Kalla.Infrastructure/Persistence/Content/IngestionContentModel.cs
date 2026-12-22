@@ -353,12 +353,16 @@ internal static class IngestionContentModel
             e.Property(x => x.Classification).HasMaxLength(20);
             e.Property(x => x.Domain).HasMaxLength(253);
             e.Property(x => x.PathPattern).HasMaxLength(500);
-            e.Property(x => x.DocumentType).HasMaxLength(30);
-            e.Property(x => x.Strategy).HasMaxLength(30);
+            e.Property(x => x.DocumentType).HasMaxLength(255);
+            e.Property(x => x.Strategy).HasMaxLength(255);
+            e.Property(x => x.ParseRule).HasMaxLength(200);
+            e.Property(x => x.ParserBuild).HasMaxLength(100);
             e.Property(x => x.Score).HasPrecision(5, 4);
             e.Property(x => x.Metrics).HasColumnType("jsonb");
             e.Property(x => x.ObservedAt).HasDefaultValueSql("now()");
-            e.HasIndex(x => new { x.Domain, x.PathPattern, x.DocumentType });
+            e.HasIndex(x => new { x.Classification, x.Domain, x.PathPattern, x.DocumentType }).HasDatabaseName("IX_ParseObservations_Path");
+            // The document page's latest observations.
+            e.HasIndex(x => new { x.DocumentId, x.ObservedAt });
             // A-46: a run's parses (ObservedAt since it started; the 180-day retention deletes by it too) and a host's baseline.
             e.HasIndex(x => x.ObservedAt);
             e.HasIndex(x => new { x.Classification, x.Domain, x.ObservedAt });

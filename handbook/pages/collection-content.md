@@ -91,7 +91,8 @@ states.
 ### Documents
 
 The *Documents* column of the sources table on the *Content* tab counts each source's searchable documents: not deleted,
-and processed into the search. A source in its first fetch shows 0 until its documents are done.
+processed into the search, and not kept out of it because of personal data or a reject. A source in its first fetch
+shows 0 until its documents are done.
 
 ### State
 
@@ -200,10 +201,11 @@ ticked: *Show more* loads more.
 
 ### A file's row
 
-A row of the file list of the *Files* card shows the file's name, its size and when it was uploaded, an error reason when
-its processing failed, and its state: *Received*, *Checked*, *Not scanned*, *Searchable*, *Malware*, *Refused* or
-*Removed*. Select the name to open the file's details. The row's ⋯ menu, for the roles that may upload, has *Replace*,
-which picks a new file for the same document, and *Remove…*.
+A row of the file list of the *Files* card shows the file's name, its size and when it was uploaded, an error reason
+when its processing failed, and its state: *Received*, *Checked*, *Not scanned*, *Searchable*, *Not searchable*,
+*Malware*, *Refused* or *Removed*. *Not searchable* is a processed file that is kept out of the search because of
+personal data, or because its document was rejected. Select the name to open the file's details. The row's ⋯ menu, for
+the roles that may upload, has *Replace*, which picks a new file for the same document, and *Remove…*.
 
 ### Remove files
 
@@ -220,9 +222,10 @@ Fetching has started." shows. It is shown to the *Platform administrator*, *Depa
 ### A file's details
 
 A file's details, opened by selecting its name in the file list, show *Folder* ("No folder" for none), *Size*, *Type*,
-*Uploaded*, *Replaced* and *Removed* when they apply, *State* with any reason, and *Used by*: the assistants that use the
-knowledge base. For a searchable file, *Passages* counts the pieces of text the search uses and, for the roles that may
-upload and the *Processing editor*, shows the first three. The roles that may upload also get *Replace* and *Remove* at the bottom.
+*Uploaded*, *Replaced* and *Removed* when they apply, *State* with any reason, and *Used by*: the assistants that use
+the knowledge base. For a processed file, *Passages* counts the pieces of text it was cut into and, for the roles that
+may upload and the *Processing editor*, shows the first three. The roles that may upload also get *Replace* and *Remove*
+at the bottom.
 
 ### Show more
 

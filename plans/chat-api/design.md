@@ -832,8 +832,8 @@ open at the limit is flushed as plain text with its opener escaped):
 | Construct | Action |
 |---|---|
 | Markdown image `![alt](url)`, reference images, HTML `<img`, `<picture`, `<svg`, `<iframe`, `<object`, `<embed`, `<script`, `<style`, `<link`, `<meta`, `<video`, `<audio`, `<source`, `<form`, `<a` | removed (alt text of an image kept in brackets) |
-| Markdown link `[text](url)` / autolink `<https://…>` | kept if the host is a cited source host or on `Settings.Chat.AllowedLinkHosts` (default `umea.se`, `*.umea.se`); else `text` (link removed); `javascript:`, `data:` and `vbscript:` always removed |
-| Bare URL `https://…` | kept for allowed hosts; others wrapped in inline code so renderers do not auto-link them |
+| Markdown link `[text](url)` / autolink `<https://…>` | kept if the host is a cited source host or on `Settings.Chat.AllowedLinkHosts` (default `umea.se`, `*.umea.se`), or if the address is one of the run's links from tools, character for character (tools design §6.8); else `text` (link removed); `javascript:`, `data:` and `vbscript:` always removed |
+| Bare URL `https://…` | kept for allowed hosts and for the run's links from tools; others wrapped in inline code so renderers do not auto-link them |
 | `[n]` markers | §9.2 |
 
 Counted in `rag.chat.filtered{kind}`. The admin test panel shows the unfiltered model text next to the delivered one.

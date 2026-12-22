@@ -27,7 +27,9 @@ const base: Collection = collection({ usedBy: [collectionUser({ published: false
 function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   return {
     id: 'doc', sourceId: 's1', title: 'Altan', url: 'https://www.umea.se/altan', displayName: null, mediaType: 'text/html', parseOutcome: 'ok',
-    piiFlagged: false, piiCleared: false, piiHeld: false, held: false, live: true, sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
+    piiFlagged: false, piiCleared: false, piiHeld: false, held: false,
+    // A held set is not searchable: flagged and held, or a rejected document's (processing §9.5).
+    live: !overrides.piiHeld && overrides.piiDecision !== 'rejected', sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
     parentDocumentId: null, parentTitle: null, piiDecision: null, canonicalUrl: null, ...overrides,
   }
 }
@@ -147,6 +149,68 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     globalThis.document.body.innerHTML = ''
   })
 
+  // The states of the review (admin design §5.5.2, processing §9.5): a wrong decision is corrected with Reject (#1639).
+  it.each<[string, Partial<DocumentSummary>, string[]]>([
+    ['needing a decision', { piiFlagged: true, piiHeld: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    ['approved', { piiFlagged: true, piiCleared: true, piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive', { piiFlagged: true, piiCleared: true, piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
+    ['rejected', { piiFlagged: true, piiHeld: true, piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    // A later version without personal data keeps the decision.
+    ['approved, its current version not flagged', { piiCleared: true, piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive, its current version not flagged', { piiCleared: true, piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
+    // A re-flag clears the decision and keeps the clearance: approved once, not reviewed again.
+    ['approved but flagged anew', { piiFlagged: true, piiHeld: true, piiCleared: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    ['without a decision or a flag', {}, []],
+  ])('offers on a document %s the actions of its state, and an editor none', async (_, state, offered) => {
+    route.query = { tab: 'documents' }
+    const buttons = async (role: string) => {
+      signedInAs(role)
+      vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+      vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+      vi.spyOn(api.documents, 'list').mockResolvedValue({ items: [document({ title: 'Protokoll', ...state })], next: null })
+      const wrapper = mount(CollectionView, { props: { id: 'c1' } })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Protokoll')
+      const texts = wrapper.findAll('tbody button[data-test^=pii-]').map((b) => b.text())
+      wrapper.unmount()
+      return texts
+    }
+    expect(await buttons('rag-department-admin')).toEqual(offered)
+    expect(await buttons('rag-editor')).toEqual([])
+  })
+
+  it('rejects an approved document from its row, which then says Rejected and offers the undo', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+    const approved = document({ title: 'Protokoll', piiFlagged: true, piiCleared: true, piiDecision: 'approved' })
+    vi.spyOn(api.documents, 'list').mockResolvedValueOnce({ items: [approved], next: null })
+      .mockResolvedValue({ items: [{ ...approved, live: false, piiCleared: false, piiHeld: true, piiDecision: 'rejected' }], next: null })
+    const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ id: 'r1', state: 'succeeded' } as never)
+    route.query = { tab: 'documents' }
+    const wrapper = mount(CollectionView, { props: { id: 'c1' }, attachTo: globalThis.document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.approved)
+    expect(wrapper.get('tbody').text()).toContain(COLLECTION.live)
+
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    const reason = globalThis.document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Godkänt av misstag: en privatpersons nummer.'
+    reason.dispatchEvent(new Event('input'))
+    globalThis.document.body.querySelector('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(reject).toHaveBeenCalledWith('doc', 'Godkänt av misstag: en privatpersons nummer.')
+    expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.rejected)
+    expect(wrapper.get('tbody').text()).toContain(COLLECTION.notLive)
+    expect(wrapper.get('tbody').text()).not.toContain(COLLECTION.live)
+    expect(wrapper.findAll('tbody button[data-test^=pii-]').map((b) => b.text())).toEqual(['Show highlights', 'Approve', 'False positive'])
+    wrapper.unmount()
+    globalThis.document.body.innerHTML = ''
+  })
+
   it('says no document has personal data when the filter finds none, not that no document has arrived (#1271 point 2)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
@@ -198,7 +262,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       id: 'mail', sourceId: 's1', identityKind: 'upload', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml', mediaType: 'message/rfc822',
       parseOutcome: 'ok', fetchedAt: null, liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null,
       depth: 0, attachments: [{ id: 'pdf', ordinal: 1, displayName: 'Protokoll.pdf', mediaType: 'application/pdf', live: true, outcome: 'added', reason: null, outcomeAt: null }],
-      piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null,
+      piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, parseObservations: [],
     })
 
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: globalThis.document.body })

@@ -52,8 +52,8 @@ jobs:
           fi
           # The parser, its contract, the parser contract tests (the files at the top of tests/Kalla.ContractTests/,
           # its project file included; Blobs/ holds the blob store tests, which the backend job runs), the fixtures and
-          # goldens, the worker's parser client, or this workflow.
-          parser="$(git diff --name-only "$range" | grep -E '^(src/parser/|contracts/parser/|tests/Kalla\.ContractTests/[^/]+$|tests/fixtures/parser/|src/Kalla\.Worker\.Processing/Parsing/|\.github/workflows/parser\.yml$)' || true)"
+          # goldens, the worker's parser client, the audit's check and its Python exceptions, or this workflow.
+          parser="$(git diff --name-only "$range" | grep -E '^(src/parser/|contracts/parser/|tests/Kalla\.ContractTests/[^/]+$|tests/fixtures/parser/|src/Kalla\.Worker\.Processing/Parsing/|scripts/audit/(audit\.py|pip-audit-exceptions\.txt)$|\.github/workflows/parser\.yml$)' || true)"
           if [ -n "$parser" ]; then echo "parser=true"; else echo "parser=false"; fi >> "$GITHUB_OUTPUT"
 
   parser:
@@ -97,7 +97,11 @@ jobs:
         # torch and torchvision come from the PyTorch CPU index, which pip-audit cannot look up; it lists them as skipped.
         run: |
           uv export --frozen --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
-          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
+          # It exits 1 on any advisory; scripts/audit/audit.py decides, by pip-audit-exceptions.txt and with its exit code.
+          rm -f "$RUNNER_TEMP/pip-audit.json"; status=0
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
+            --format json -o "$RUNNER_TEMP/pip-audit.json" || status=$?
+          python3 -I ../../scripts/audit/audit.py pip "$RUNNER_TEMP/pip-audit.json" --status "$status"
 
   parser-image:
     # The image's test target: real Docling, models and Tesseract, test_offline.py included. The Dockerfile runs pytest

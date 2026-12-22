@@ -42,6 +42,7 @@ import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatDecimal, formatNumber, quietZero } from '@/utils/format'
 import { COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
+import { needsPiiDecision, piiActionsFor } from '@/utils/pii'
 import { problemMessage } from '@/utils/problem'
 import PiiActions from '@/components/documents/PiiActions.vue'
 import DocumentDrawer from '@/components/documents/DocumentDrawer.vue'
@@ -188,11 +189,8 @@ const moving = ref(false)
 const canDelete = computed(() => auth.can('manage') && !builtIn.value)
 // B-63: a flagged document's highlights and Clear are Manage's (V26; the API checks the source's department).
 const canManage = computed(() => auth.can('manage') && !shared.value && !builtIn.value)
-/** A document whose personal-data actions apply: flagged and not cleared, or held again after a clearance (processing §9.5). */
-/** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
-const needsPiiDecision = (row: DocumentSummary) => row.piiFlagged && !row.piiDecision
-/** The personal-data actions apply: a decision is needed, or the document is rejected and a clear is its undo (processing §9.5). */
-const piiActionable = (row: DocumentSummary) => needsPiiDecision(row) || row.piiDecision === 'rejected'
+/** The personal-data actions the row offers this user; none without Manage. */
+const piiActions = (row: DocumentSummary) => (canManage.value ? piiActionsFor(row.piiFlagged, row.piiDecision) : [])
 const sourceTypeOf = (row: DocumentSummary) => sources.data.value.find((s) => s.id === row.sourceId)?.type
 /**
  * A crawled page's reject offers exclude patterns for it, to those who may edit the source (connectors §5.2): by its
@@ -620,12 +618,12 @@ onMounted(load)
             <template #cell-state="{ row }">
               <span class="flex flex-wrap gap-1">
                 <UiBadge :tone="row.live ? 'ok' : 'neutral'" :label="row.live ? COLLECTION.live : COLLECTION.notLive" />
-                <UiBadge v-if="needsPiiDecision(row)" tone="warn" :label="COLLECTION.pii" data-test="pii" />
+                <UiBadge v-if="needsPiiDecision(row.piiFlagged, row.piiDecision)" tone="warn" :label="COLLECTION.pii" data-test="pii" />
                 <UiBadge v-if="row.piiDecision" tone="accent" :label="PII_DECISION[row.piiDecision] ?? row.piiDecision" data-test="pii-decision" />
                 <UiBadge v-if="row.held" tone="warn" :label="COLLECTION.held" />
               </span>
               <PiiActions
-                v-if="canManage && piiActionable(row)" class="mt-1" :document-id="row.id" :title="row.title ?? row.displayName ?? row.url ?? row.id"
+                v-if="piiActions(row).length" class="mt-1" :actions="piiActions(row)" :document-id="row.id" :title="row.title ?? row.displayName ?? row.url ?? row.id"
                 :rejected="row.piiDecision === 'rejected'" :exclude="piiExclude(row)" :upload="sourceTypeOf(row) === 'upload'"
                 @cleared="documents.reload()" @rejected="documents.reload()"
               />

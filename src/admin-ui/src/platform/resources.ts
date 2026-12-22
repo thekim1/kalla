@@ -121,6 +121,7 @@ interface SiteProfileProposal {
     boilerplateAfter: number
     pages: { url: string; wordsBefore: number; wordsAfter: number; lost: number }[]
   } | null
+  reasons?: string[]
   changes: { field: string; before: string | null; after: string | null }[]
 }
 
@@ -135,6 +136,7 @@ export function siteProfileProposalDetails(row: Row): Details[] {
       title: S.proposalTitle(p.number),
       items: [
         { label: S.learned, value: formatDateTime(p.createdAt) },
+        ...(p.reasons?.length ? [{ label: S.why, value: p.reasons.map((r) => S.reasons[r] ?? r).join('; ') }] : []),
         ...(check
           ? [
               { label: S.check, value: check.passed ? S.passed : S.failed },
@@ -229,7 +231,7 @@ export const platformResources: PlatformResource[] = [
       { key: 'presetId', label: PLATFORM.columns.preset },
       { key: 'appliedVersion', label: PLATFORM.columns.version },
       // Learned, edited by hand or a preset (connectors design §5.6; B-101).
-      { key: 'origin', label: PLATFORM.columns.origin, value: (row) => PLATFORM.siteProfiles.origins[String(row.origin)] ?? row.origin },
+      { key: 'origin', label: PLATFORM.columns.origin, value: (row) => (row.appliedVersion ? (PLATFORM.siteProfiles.origins[String(row.origin)] ?? row.origin) : PLATFORM.siteProfiles.noVersion) },
       { key: 'appliedAt', label: PLATFORM.columns.appliedAt },
       {
         key: 'proposal',
@@ -237,13 +239,15 @@ export const platformResources: PlatformResource[] = [
         value: (row) => ((row.proposal as SiteProfileProposal | null) ? PLATFORM.siteProfiles.proposalCell((row.proposal as SiteProfileProposal).number) : ''),
       },
     ],
-    // A re-learned version that failed its check waits for a platform admin (connectors design §5.6; B-101).
+    // A re-learned version that did not apply itself waits for a platform admin (connectors design §5.6).
     details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
     createTitle: L.siteProfiles.createTitle,
     update: { method: 'put', path: '/api/site-profiles/{id}' },
     // An edit is a new version on top of the applied one (admin design §4.5): the version's profile, the number as base.
+    // A host whose first learning failed has none: the form starts empty and its first version has no base.
     load: async (row) => {
+      if (!row.appliedVersion) return { presetId: row.presetId, version: null }
       const applied = await http.get<Row>(`/api/site-profiles/${String(row.id)}/versions/${String(row.appliedVersion)}`)
       return { presetId: row.presetId, profile: applied.profile, version: row.appliedVersion }
     },
@@ -264,7 +268,7 @@ export const platformResources: PlatformResource[] = [
         when: (row) => !!row.proposal,
         confirm: (row) => PLATFORM.siteProfiles.rejectConfirm((row.proposal as SiteProfileProposal).number),
       },
-      { id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback' },
+      { id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback', when: (row) => !!row.appliedVersion },
     ],
   },
   {

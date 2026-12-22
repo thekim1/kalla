@@ -96,6 +96,9 @@ public sealed record DocPage(int Page)
     public bool Blank { get; init; }
 
     public string? Strategy { get; init; }
+
+    /// <summary>The tables the parser found on the page; null in an output stored before it was kept.</summary>
+    public int? TableCount { get; init; }
 }
 
 /// <summary>
@@ -162,6 +165,14 @@ public sealed record ParsedDocument
 
     /// <summary>The matched rule's structure hints when it is admin-made (<see cref="Parse.ParseRules.Of"/>); null for built-in rules.</summary>
     public Parse.ParseRuleHints? RuleHints { get; init; }
+
+    /// <summary>
+    /// The build hash of the parser that converted the document (parser route only), for its observation (processing design
+    /// §3.5). Never serialized: it is no content, so a parser upgrade that changes nothing keeps the output hash; an output read
+    /// from the cache takes the build of its key instead.
+    /// </summary>
+    [JsonIgnore]
+    public string? ParserBuild { get; init; }
 
     /// <summary>Facts of the stages so far (<c>clean.*</c>, <c>quality.*</c>, <c>html.*</c>), numbers and short codes only.</summary>
     public IReadOnlyDictionary<string, double> Facts { get; init; } = new SortedDictionary<string, double>(StringComparer.Ordinal);

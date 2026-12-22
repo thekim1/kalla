@@ -42,6 +42,25 @@ public sealed record SiteProfileSample
 
     [Description("A re-learned version's check against the version applied when it was learned (connectors design §5.6 Applied automatically): absent for a host's first version.")]
     public SiteProfileCheck? Check { get; init; }
+
+    [Description("Why a re-learned version was stored proposed instead of applied: check (its check failed), manual (the applied version was edited by hand), identity (it changes identityRule, ignoreQueryParams or excludedTypes, so documents would change identity or scope). Absent for a version that applied itself.")]
+    [MinLength(1)]
+    [MaxLength(3)]
+    [SchemaItems(Pattern = "^(check|manual|identity)$")]
+    public IReadOnlyList<string>? Reasons { get; init; }
+}
+
+/// <summary>Why a re-learned version waits for a platform admin (<see cref="SiteProfileSample.Reasons"/>; connectors design §5.6).</summary>
+public static class SiteProfileProposalReasons
+{
+    /// <summary>The check failed.</summary>
+    public const string Check = "check";
+
+    /// <summary>The applied version was edited by hand: a re-learning never replaces it by itself.</summary>
+    public const string Manual = "manual";
+
+    /// <summary>The version changes the documents' identity or the crawl's scope on the host.</summary>
+    public const string Identity = "identity";
 }
 
 /// <summary>
@@ -57,7 +76,7 @@ public sealed record SiteProfileCheck
     /// <summary>The most main-text words a page may lose (10 %).</summary>
     public const double MaxLoss = 0.10;
 
-    [Description("True when the version was applied automatically: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise.")]
+    [Description("True when the version passed: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise.")]
     public required bool Passed { get; init; }
 
     [Description("SiteProfileVersions.Number of the version it was checked against (the applied one).")]

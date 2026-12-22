@@ -31,6 +31,8 @@ public static class PreviewExtensions
             sp.GetRequiredService<EmbeddingClient>(), sp.GetRequiredService<IEmbeddingProfileStore>(), sp.GetRequiredService<IEmbeddingCache>(),
             sp.GetRequiredService<EmbeddingConcurrency>(), sp.GetRequiredService<TimeProvider>(),
             sp.GetService<IParserConverter>(), sp.GetService<IParserBuild>(), sp.GetRequiredService<ParseRuleCatalog>()));
+        services.TryAddSingleton<SiteProfileSampling>();
+        services.TryAddSingleton<PreviewProfileLearning>();
         services.TryAddSingleton<StagePreview>();
         services.TryAddSingleton<Preflight>();
         services.TryAddSingleton<PublishPlan>();
