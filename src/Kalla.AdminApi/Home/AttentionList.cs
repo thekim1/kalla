@@ -82,7 +82,7 @@ public static class AttentionKinds
     /// <summary>No full backup, or no backup in the last 26 hours (#1134).</summary>
     public const string BackupOld = "backup_old";
 
-    /// <summary>A re-learned site profile stored <c>proposed</c> because its check failed (connectors design §5.6; B-101); platform admins.</summary>
+    /// <summary>A re-learned site profile stored <c>proposed</c> because its check failed, it would replace a hand-edited version or it changes how pages are identified (connectors design §5.6; B-101); platform admins.</summary>
     public const string SiteProfileProposal = "site_profile_proposal";
 
     /// <summary>A tool disabled after its server listed it at another definition, or not at all (tools design §4.4; B-98).</summary>

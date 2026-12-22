@@ -14,6 +14,7 @@ using Kalla.Worker.Connectors.Robots;
 using Kalla.Worker.Connectors.Urls;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Html;
+using AppliedSiteProfile = Kalla.Worker.Commands.AppliedSiteProfile;
 
 namespace Kalla.Worker.Preview;
 
@@ -29,7 +30,10 @@ namespace Kalla.Worker.Preview;
 /// the payload asks for a <b>re-learning</b> (§5.6 <i>Re-learning</i>, set off by a run report's quality drop): then, once the
 /// host is due (<c>NextLearnAfter</c>), the host is sampled the same way, the new version is checked against the applied one
 /// on the sample (<see cref="SiteProfileLearner.Check"/>) and stored applied or proposed (<see cref="LearnedSiteProfiles.RelearnAsync"/>);
-/// before then nothing runs (outcome <c>notDue</c>). Fetching stops <see cref="Margin"/> before the preview deadline.
+/// before then nothing runs (outcome <c>notDue</c>). What the sample cannot tell is kept from the applied version first
+/// (<see cref="SiteProfileLearner.KeepFrom"/>). A sample under <see cref="SiteProfileLearner.MinPages"/> HTML pages fails the
+/// learning (<see cref="NoSample"/>, <see cref="SmallSample"/>): the host stays on its preset or applied version and waits a week
+/// (<see cref="LearnedSiteProfiles.FailedAsync"/>), as after a job whose last attempt threw. Fetching stops <see cref="Margin"/> before the preview deadline.
 /// </summary>
 internal sealed partial class SiteProfileLearning(
     HttpFetcher fetcher,
@@ -43,6 +47,7 @@ internal sealed partial class SiteProfileLearning(
     ILogger<SiteProfileLearning> logger)
 {
     public const string NoSample = "site_profile.no_sample";
+    public const string SmallSample = "site_profile.small_sample";
 
     /// <summary>The listing reads at most this many sitemap URLs of the host.</summary>
     public const int ListingCap = 5000;
@@ -79,6 +84,22 @@ internal sealed partial class SiteProfileLearning(
             return new JobResult.Success(ContractJson.Serialize(existing));
         }
 
+        var relearnedForRunId = applied is null ? null : payload.RunId;
+        try
+        {
+            return await LearnAsync(job, level, host, payload, applied, relearnedForRunId, cancellationToken);
+        }
+        catch (Exception) when (job.Attempts >= job.MaxAttempts && !cancellationToken.IsCancellationRequested)
+        {
+            // The job dies with this attempt: the host waits a week like one that could not be sampled, not until its next sync.
+            await store.FailedAsync(job, level, host, applied, relearnedForRunId, cancellationToken);
+            throw;
+        }
+    }
+
+    private async Task<JobResult> LearnAsync(LeasedJob job, string level, string host, SiteProfileLearnPayload payload, AppliedSiteProfile? applied,
+        Guid? relearnedForRunId, CancellationToken cancellationToken)
+    {
         var started = time.GetTimestamp();
         var listed = await ListAsync(job.Id, level, host, payload, cancellationToken);
         var sample = new List<SiteProfileSampleInput>();
@@ -97,16 +118,12 @@ internal sealed partial class SiteProfileLearning(
             }
         }
 
-        if (sample.Count == 0)
+        if (sample.Count < SiteProfileLearner.MinPages)
         {
-            LogNoSample(logger, job.Id, host, listed.Count, fetched);
-            if (applied is not null)
-            {
-                // At most weekly per host, also when the host could not be sampled.
-                await store.DeferAsync(level, host, cancellationToken);
-            }
-
-            return new JobResult.FatalError(NoSample);
+            LogTooSmall(logger, job.Id, host, sample.Count, SiteProfileLearner.MinPages, listed.Count, fetched);
+            // At most weekly per host, also when the host could not be sampled.
+            await store.FailedAsync(job, level, host, applied, relearnedForRunId, cancellationToken);
+            return new JobResult.FatalError(sample.Count == 0 ? NoSample : SmallSample);
         }
 
         var learned = learner.Learn(host, sample, listed.Count);
@@ -115,9 +132,10 @@ internal sealed partial class SiteProfileLearning(
         LogLearned(logger, job.Id, host, sample.Count, fetched, learned.PresetId ?? "none", learned.Sample.FellToBody);
         if (applied is not null)
         {
+            learned = SiteProfileLearner.KeepFrom(applied.Profile, learned);
             var check = learner.Check(host, sample, applied.Profile, applied.Number, learned.Profile);
             LogChecked(logger, job.Id, host, applied.Number, check.Passed, check.LargestLoss, check.EmptyPages, check.BoilerplateBefore, check.BoilerplateAfter);
-            return await store.RelearnAsync(job, level, host, learned with { Sample = learned.Sample with { Check = check } }, payload.RunId, cancellationToken);
+            return await store.RelearnAsync(job, level, host, learned with { Sample = learned.Sample with { Check = check } }, relearnedForRunId, cancellationToken);
         }
 
         return await store.ApplyNewAsync(job, level, host, learned, payload.RunId, cancellationToken);
@@ -215,7 +233,7 @@ internal sealed partial class SiteProfileLearning(
             }
         }
 
-        var verified = answered >= 2 && matched == answered;
+        var verified = answered >= SiteProfileLearner.MinIdentityAnswers && matched == answered;
         return learned with
         {
             Profile = learned.Profile with { IdentityRule = verified ? rule with { Verified = true } : null },
@@ -243,8 +261,8 @@ internal sealed partial class SiteProfileLearning(
         return learned with { Profile = learned.Profile with { IgnoreQueryParams = [.. noisy.Take(50)] } };
     }
 
-    [LoggerMessage(LogLevel.Warning, "Site-profile learning {JobId}: no HTML page of {Host} answered ({Listed} listed, {Fetched} fetched)")]
-    private static partial void LogNoSample(ILogger logger, Guid jobId, string host, int listed, int fetched);
+    [LoggerMessage(LogLevel.Warning, "Site-profile learning {JobId}: {Pages} HTML pages of {Host} answered, {Needed} are needed ({Listed} listed, {Fetched} fetched)")]
+    private static partial void LogTooSmall(ILogger logger, Guid jobId, string host, int pages, int needed, int listed, int fetched);
 
     [LoggerMessage(LogLevel.Debug, "Site-profile learning: {Url} not sampled ({Outcome})")]
     private static partial void LogNotFetched(ILogger logger, Uri url, string outcome);

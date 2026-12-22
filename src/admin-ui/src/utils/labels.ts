@@ -456,9 +456,9 @@ export const ATTENTION = {
         ? 'Backups: there is no full backup of the database'
         : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
     /** The tool items (§5.5.1, B-98), for platform admins and the server's system owners. */
-    /** A re-learned site profile that failed its check (connectors design §5.6; B-101), platform admins only. */
+    /** A re-learned site profile that did not apply itself (connectors design §5.6; B-101), platform admins only. */
     site_profile_proposal: (d: Record<string, string>, name: string) =>
-      `A newly learned site profile for ${name} failed its check and waits for your decision (version ${d.version ?? '?'})`,
+      `A newly learned site profile for ${name} waits for your decision (version ${d.version ?? '?'})`,
     tool_drift: (d: Record<string, string>, name: string) =>
       d.state === 'removed'
         ? `The tool ${d.tool ?? ''} is no longer listed by ${name}, so it is turned off`
@@ -1867,8 +1867,15 @@ export const PLATFORM = {
     largestLoss: 'Most text a page loses',
     emptyPages: 'Pages that end empty',
     boilerplate: 'Boilerplate share',
+    noVersion: 'None yet: learning did not succeed',
+    why: 'Why it waits',
+    reasons: {
+      check: 'it failed its check',
+      manual: 'the profile in use was edited by hand',
+      identity: 'it changes how pages are told apart or which files are fetched',
+    } as Record<string, string>,
     proposalNote:
-      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
+      'The profile was learned again and is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty, the boilerplate share does not rise, the profile in use was not edited by hand, and pages are told apart as before.',
     changes: 'What changes',
     change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
     notSet: '(not set)',

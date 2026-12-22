@@ -147,7 +147,7 @@ public enum SiteProfileLearnOutcome
     /// <summary>The host has a profile; nothing was learned (a learning without <c>relearn</c>).</summary>
     Exists,
 
-    /// <summary>A re-learned version failed its check against the applied one: stored <c>proposed</c> for a platform admin.</summary>
+    /// <summary>A re-learned version that failed its check, would replace a hand-edited one or changes identity or scope: stored <c>proposed</c> for a platform admin.</summary>
     Proposed,
 
     /// <summary>A re-learning before the host's <c>NextLearnAfter</c>: nothing ran.</summary>

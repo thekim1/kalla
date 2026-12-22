@@ -348,7 +348,7 @@ internal static class SiteProfileProposals
 
 /// <summary>
 /// <c>approve-site-profile</c> (connectors design §5.6 <i>Applied automatically</i>): a platform admin applies a re-learned
-/// version that failed its check and was stored <c>proposed</c>. It becomes <c>applied</c> (<c>AppliedBy</c> the deciding admin),
+/// version that was stored <c>proposed</c> (its sample says why). It becomes <c>applied</c> (<c>AppliedBy</c> the deciding admin),
 /// the version it replaces is superseded, and the host's follow-up syncs are enqueued as for any new version
 /// (<see cref="SiteProfileFollowUp"/>: a reprocess per source with live HTML on the host, or a sync when scope or identity
 /// change), all with the job. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c> and writes

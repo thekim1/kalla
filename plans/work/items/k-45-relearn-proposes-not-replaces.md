@@ -1,13 +1,13 @@
 ---
 id: K-45
-status: ready
+status: done
 order: 790
 waits-on: []
 area: connectors
 wave: "Self-learning crawl (user, 2026-12-20)"
 ---
 
-# K-45 Re-learning proposes instead of replacing a hand-checked profile; a sample floor; the outcome reported
+# K-45 Re-learning proposes instead of replacing a hand-checked profile; a sample floor; the outcome reported (#1649)
 
 - **Do:** connectors §5.6 as changed on 2026-12-20 (`proposals/self-learning-crawl.md`, findings 2 to 4 and 13). Worker,
   and the admin API's create; no migration (`SiteProfiles.AppliedVersionId` is nullable already).

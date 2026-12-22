@@ -22,7 +22,8 @@ namespace Kalla.Worker.Engine;
 /// <see cref="JobDedupKeys.SiteProfileLearn"/>): at once when its <c>NextLearnAfter</c> has passed, else delayed until then
 /// (at most weekly per host; the drop is remembered by the queued job, so later runs' parses, which join the baseline, cannot
 /// talk it away). Each compared host is one entry of the report's <c>siteProfiles</c> array, with its numbers, the drop's
-/// reasons and what was done (<c>relearn</c>: <c>enqueued</c>, <c>scheduled</c> or <c>none</c>). The thresholds are tuned on the umea.se fixture corpus and a
+/// reasons and what was done (<c>relearn</c>: <c>enqueued</c>, <c>scheduled</c> or <c>none</c>); the re-learning adds its <c>outcome</c> and <c>version</c>
+/// when it finishes (<see cref="Commands.LearnedSiteProfiles"/>). The thresholds are tuned on the umea.se fixture corpus and a
 /// redesign of it (to-verify #159).
 /// </summary>
 internal static class SiteProfileRelearnTriggers
@@ -80,6 +81,11 @@ internal static class SiteProfileRelearnTriggers
         UPDATE content."Runs" SET "Report" = coalesce("Report", '{}'::jsonb) || jsonb_build_object('siteProfiles', $2::jsonb) WHERE "Id" = $1
         """;
 
+    // The entries whose re-learning has finished: a run that is finished again (its deletions confirmed) keeps them.
+    private const string FinishedSql = """
+        SELECT e ->> 'host', e::text FROM content."Runs" r, jsonb_path_query(r."Report", '$.siteProfiles[*] ? (exists (@.outcome))') AS e WHERE r."Id" = $1
+        """;
+
     /// <summary>One host's comparison.</summary>
     internal sealed record HostQuality(string Host, DateTimeOffset? NextLearnAfter, Side Run, Side Baseline)
     {
@@ -116,7 +122,9 @@ internal static class SiteProfileRelearnTriggers
 
     /// <summary>
     /// For a crawl source's finished <c>sync</c> or <c>continue</c> run: writes the report section (when a host was compared) in
-    /// the run's finish transaction and returns the re-learnings to enqueue with it.
+    /// the run's finish transaction and returns the re-learnings to enqueue with it. A run is finished a second time when its
+    /// waiting deletions are confirmed; a host whose re-learning has written its outcome by then keeps its entry and is not
+    /// re-learned for the same run again.
     /// </summary>
     public static async Task<IReadOnlyList<JobRequest>> AfterRunAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid runId, Guid sourceId,
         string classification, Guid? departmentId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -139,11 +147,27 @@ internal static class SiteProfileRelearnTriggers
             return [];
         }
 
+        var finished = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand(FinishedSql, connection, transaction) { Parameters = { Db.P(runId) } })
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                finished[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+
         CrawlSettings? settings = null;
         var jobs = new List<JobRequest>();
         var section = new JsonArray();
         foreach (var host in hosts)
         {
+            if (finished.TryGetValue(host.Host, out var entry))
+            {
+                section.Add(JsonNode.Parse(entry));
+                continue;
+            }
+
             var drop = host.Drop();
             var wait = host.NextLearnAfter is { } next && next > now ? next - now : TimeSpan.Zero;
             var relearn = drop.Count == 0 ? "none" : wait == TimeSpan.Zero ? "enqueued" : "scheduled";
