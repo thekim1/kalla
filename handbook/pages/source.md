@@ -372,14 +372,15 @@ beside it shows *Searchable*, or *Kept out of the search* for a document held ba
 
 ### Approve and False positive
 
-*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not reviewed*,
-work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the
-personal data is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds
-ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or marks it as a
-false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers *Approve* and
-*False positive* as the undo. Each decision needs a reason of at least 10 characters ("Write at least 10 characters.",
-[reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log. They are shown to the
-*Platform administrator* and *Department administrator* roles.
+*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not
+reviewed*, work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve*
+says the personal data is real and may be shown; *False positive* says what was found is not personal data, with the
+wrong kinds ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or
+marks it as a false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers
+*Show highlights*, *Approve* and *False positive* as the undo, and an *Approved* or *False positive* row offers *Show
+highlights* and *Reject*, to correct a wrong decision. Each decision needs a reason of at least 10 characters ("Write at
+least 10 characters.", [reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log.
+They are shown to the *Platform administrator* and *Department administrator* roles.
 
 ### Show highlights
 

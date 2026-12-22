@@ -147,6 +147,62 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     globalThis.document.body.innerHTML = ''
   })
 
+  // The six states of the review (admin design §5.5.2, processing §9.5): a wrong decision is corrected with Reject (#1639).
+  it.each<[string, Partial<DocumentSummary>, string[]]>([
+    ['needing a decision', { piiFlagged: true, piiHeld: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    ['approved', { piiFlagged: true, piiCleared: true, piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive', { piiFlagged: true, piiCleared: true, piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
+    ['rejected', { piiFlagged: true, live: false, piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    // A re-flag clears the decision and keeps the clearance: approved once, not reviewed again.
+    ['approved but flagged anew', { piiFlagged: true, piiHeld: true, piiCleared: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    ['without a decision or a flag', {}, []],
+  ])('offers on a document %s the actions of its state, and an editor none', async (_, state, offered) => {
+    route.query = { tab: 'documents' }
+    const buttons = async (role: string) => {
+      signedInAs(role)
+      vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+      vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+      vi.spyOn(api.documents, 'list').mockResolvedValue({ items: [document({ title: 'Protokoll', ...state })], next: null })
+      const wrapper = mount(CollectionView, { props: { id: 'c1' } })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Protokoll')
+      const texts = wrapper.findAll('tbody button[data-test^=pii-]').map((b) => b.text())
+      wrapper.unmount()
+      return texts
+    }
+    expect(await buttons('rag-department-admin')).toEqual(offered)
+    expect(await buttons('rag-editor')).toEqual([])
+  })
+
+  it('rejects an approved document from its row, which then says Rejected and offers the undo', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+    const approved = document({ title: 'Protokoll', piiFlagged: true, piiCleared: true, piiDecision: 'approved' })
+    vi.spyOn(api.documents, 'list').mockResolvedValueOnce({ items: [approved], next: null })
+      .mockResolvedValue({ items: [{ ...approved, live: false, piiCleared: false, piiHeld: true, piiDecision: 'rejected' }], next: null })
+    const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ id: 'r1', state: 'succeeded' } as never)
+    route.query = { tab: 'documents' }
+    const wrapper = mount(CollectionView, { props: { id: 'c1' }, attachTo: globalThis.document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.approved)
+
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    const reason = globalThis.document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Godkänt av misstag: en privatpersons nummer.'
+    reason.dispatchEvent(new Event('input'))
+    globalThis.document.body.querySelector('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(reject).toHaveBeenCalledWith('doc', 'Godkänt av misstag: en privatpersons nummer.')
+    expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.rejected)
+    expect(wrapper.findAll('tbody button[data-test^=pii-]').map((b) => b.text())).toEqual(['Show highlights', 'Approve', 'False positive'])
+    wrapper.unmount()
+    globalThis.document.body.innerHTML = ''
+  })
+
   it('says no document has personal data when the filter finds none, not that no document has arrived (#1271 point 2)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)

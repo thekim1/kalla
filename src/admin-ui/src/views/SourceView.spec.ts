@@ -213,6 +213,66 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
+  // The six states of the review (admin design §5.5.3, processing §9.5): a wrong decision is corrected with Reject (#1639).
+  it.each<[string, Partial<PiiRow>, string[]]>([
+    ['needing a decision', { state: 'held' }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    ['approved', { piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive', { piiDecision: 'false_positive', piiFalsePositiveTypes: ['phone'] }, ['Show highlights', 'Reject']],
+    ['rejected', { state: 'held', piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    // A re-flag clears the decision and keeps the clearance: approved once, not reviewed again.
+    ['approved but flagged anew', { state: 'held', piiClearedAt: '2026-11-20T09:00:00Z' }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
+    // In the report without either: held while its names are checked.
+    ['without a decision or a flag', { state: 'held', flagged: false, nerPending: true, typesFired: [] }, []],
+  ])('offers on a document %s the actions of its state, and an editor none', async (_, state, offered) => {
+    const buttons = async (role: string) => {
+      signedInAs(role)
+      vi.spyOn(api.sources, 'get').mockResolvedValue(source)
+      vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+      vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
+        applies: true, piiMode: 'hold', collectionClassification: 'public', truncated: false,
+        documents: [piiRow({ documentId: 'd', title: 'Protokoll', state: 'live', typesFired: ['phone'], ...state })],
+      })
+      const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+      await flushPromises()
+      expect(wrapper.get('[data-test=pii-document]').text()).toBe('Protokoll')
+      const texts = wrapper.findAll('[data-test=pii] tbody button[data-test^=pii-]').map((b) => b.text())
+      wrapper.unmount()
+      return texts
+    }
+    expect(await buttons('rag-department-admin')).toEqual(offered)
+    expect(await buttons('rag-editor')).toEqual([])
+  })
+
+  it('rejects an approved document from its row, which then says Rejected and offers the undo', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.sources, 'get').mockResolvedValue(source)
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    const report = (overrides: Partial<PiiRow>): PiiReport => ({
+      applies: true, piiMode: 'hold', collectionClassification: 'public', truncated: false,
+      documents: [piiRow({ documentId: 'd', title: 'Protokoll', state: 'live', typesFired: ['phone'], piiDecision: 'approved', ...overrides })],
+    })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValueOnce(report({})).mockResolvedValue(report({ state: 'held', piiDecision: 'rejected' }))
+    const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ id: 'r1', state: 'succeeded' } as never)
+    const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=pii-decision]').text()).toContain(PII_DECISION.approved)
+
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Godkänt av misstag: en privatpersons nummer.'
+    reason.dispatchEvent(new Event('input'))
+    document.body.querySelector('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(reject).toHaveBeenCalledWith('d', 'Godkänt av misstag: en privatpersons nummer.')
+    expect(wrapper.get('[data-test=pii-decision]').text()).toContain(PII_DECISION.rejected)
+    expect(wrapper.findAll('[data-test=pii] tbody button[data-test^=pii-]').map((b) => b.text())).toEqual(['Show highlights', 'Approve', 'False positive'])
+    wrapper.unmount()
+    document.body.innerHTML = ''
+  })
+
   it('lists a rejected document with its decision and offers only the undo, not Reject again', async () => {
     signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
