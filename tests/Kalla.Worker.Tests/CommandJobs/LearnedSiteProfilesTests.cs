@@ -387,6 +387,30 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
     }
 
     [Fact]
+    public async Task A_rejected_profile_is_not_put_to_use_by_itself_when_its_check_passes_the_next_time()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+
+            // Only the check kept it from being applied; an open proposal beside it stays open.
+            var passed = Learned("article", 1);
+            await RejectedAsync(seed, host, profileId, passed with { Sample = passed.Sample with { Check = passed.Sample.Check! with { Passed = false } } }, 2);
+            (await RelearnedAsync(seed, host, profileId, Proposal("besok", 1))).ShouldBe("proposed|3");
+
+            (await RelearnedAsync(seed, host, profileId, passed)).ShouldBe("rejectedBefore|2");
+
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:applied,2:learned:rejected,3:learned:proposed|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_profile_that_differs_from_the_rejected_one_is_proposed_also_when_a_newer_proposal_replaced_it_before()
     {
         var host = Host();
