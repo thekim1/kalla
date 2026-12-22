@@ -178,8 +178,8 @@ centre’s.""); a shorter reason gives "Write at least 10 characters." and the a
 [reason_too_short](../reference/error-codes.md#reason_too_short). *Approve* in the dialog sends it, "Saving the
 decision…" shows, and the dialog closes with "The document has been approved." "An earlier decision is still being
 applied. Nothing was saved. Try again in a moment." means that someone else, or another tab, has just approved the
-document or marked it as a false positive: wait a few seconds, look at the document's badge and decide again if it is
-still needed ([decision_pending](../reference/error-codes.md#decision_pending)). "The decision could not be saved. Try
+document or marked it as a false positive: close the dialog, reload the page after a few seconds to see that decision,
+and decide again only if it is wrong ([decision_pending](../reference/error-codes.md#decision_pending)). "The decision could not be saved. Try
 again." means it failed; "Källa could not check whether the decision was saved. Reload the page to see its state." means
 the outcome is not known.
 

@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -295,14 +298,16 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
     public async Task A_second_clear_while_the_first_is_not_applied_is_refused_and_leaves_no_trace(string state)
     {
         var seed = await SeedAsync();
-        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        var logs = new FakeLogCollector();
+        await using var factory = host.Factory.WithWebHostBuilder(web => web.ConfigureServices(services =>
+            services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)))));
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
         var approve = new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" };
         var falsePositive = new { reason = "Adressen är kommunens funktionsbrevlåda.", verdict = "false_positive", falsePositiveTypes = new[] { "emailExternal" } };
         await using var db = TestPostgres.Context(database.Connection(null));
         (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", approve, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var first = await JobAsync($"pii-clear:{seed.Flagged}");
         await SetJobAsync(first.Id, state);
-        var version = await db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(Ct);
 
         using (var second = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct))
         {
@@ -312,12 +317,15 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
 
         (await JobAsync($"pii-clear:{seed.Flagged}")).Id.ShouldBe(first.Id);
         (await VerdictsAsync()).ShouldBe(["approved"], "a refused decision is not in the audit log");
-        (await db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(Ct)).ShouldBe(version);
+        SecurityEvents().ShouldBe(1, "nor a security event 6001");
 
         // Once the first has run, the same decision is taken.
         await SetJobAsync(first.Id, JobStates.Succeeded);
         (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await VerdictsAsync()).ShouldBe(["approved", "false_positive"]);
+        SecurityEvents().ShouldBe(2);
+
+        int SecurityEvents() => SetupHosts.Events(logs, 6001).Count(e => e.Message.Contains(seed.Flagged.ToString(), StringComparison.Ordinal));
 
         async Task<string?[]> VerdictsAsync()
         {
