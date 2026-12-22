@@ -134,8 +134,30 @@ public enum SiteProfileOrigin
     Manual,
     Preset,
 
-    /// <summary>The host's applied version was learned by the worker (connectors design §5.6).</summary>
+    /// <summary>The host's applied version was learned by the worker, or the preview learned one and did not store it (connectors design §5.6).</summary>
     Learned,
+}
+
+/// <summary>Why a preview shows a built-in preset for a crawl host without a profile instead of learning one (connectors design §5.6; admin design §6.4).</summary>
+public enum SiteProfileFallback
+{
+    /// <summary>Learning is switched off for the deployment (<c>Crawl:LearnSiteProfiles</c>).</summary>
+    Off,
+
+    /// <summary>The preview's deadline, or the host's pace, left too little time to read the pages a sample needs.</summary>
+    Time,
+
+    /// <summary>Fewer HTML pages of the host answered than a sample needs.</summary>
+    Pages,
+
+    /// <summary>The host's robots.txt or a sitemap could not be read, so too few pages were known.</summary>
+    Listing,
+
+    /// <summary>The page is on another host than the source's start addresses, which are the only ones learned.</summary>
+    OtherHost,
+
+    /// <summary>The learning failed.</summary>
+    Error,
 }
 
 /// <summary>What a <c>site-profile</c> preview did (connectors design §5.6).</summary>

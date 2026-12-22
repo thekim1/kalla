@@ -437,7 +437,7 @@ export const api = {
       http.post<PublicationStarted>(`/api/pipelines/${id}/publications`, body),
     rollback: (id: string, body: { versionId: string; version: string }) => http.post<Pipeline>(`/api/pipelines/${id}/rollback`, body),
     list: (query: { collectionId: string; sourceType: string }) => http.get<PipelineSummary[]>('/api/pipelines', query),
-    preview: (id: string, body: { collectionId: string; sourceId?: string; documentIds?: string[]; urls?: string[] }) =>
+    preview: (id: string, body: { collectionId: string; sourceId?: string; documentIds?: string[]; urls?: string[]; sitemaps?: string[] }) =>
       http.post<{ jobId: string }>(`/api/pipelines/${id}/preview`, body),
   },
   publications: {

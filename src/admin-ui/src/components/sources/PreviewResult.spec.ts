@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import type { StagePreviewResult } from '@/api/types'
+import type { PreviewProfileFallback, PreviewSiteProfile, StagePreviewResult } from '@/api/types'
 import PreviewResult from './PreviewResult.vue'
 
 const result: StagePreviewResult = {
@@ -52,6 +52,32 @@ describe('Preview (admin design §6.4)', () => {
     const upload = mount(PreviewResult, { props: { jobId: 'j', result } })
     await flushPromises()
     expect(upload.find('[data-test=fetch-mode]').exists()).toBe(false)
+  })
+
+  it('says where the site profile comes from: learned by this preview, applied, or a preset with the reason nothing was learned', async () => {
+    vi.spyOn(api.previews, 'output').mockResolvedValue({ stage: 'parse', truncated: false, value: { blocks: [] } })
+    const lines = async (siteProfile: Partial<PreviewSiteProfile>) => {
+      const document = { ...result.documents[0]!, siteProfile: { host: 'www.example.se', before: 'b', after: 'a', origin: 'preset' as const, ...siteProfile } }
+      const wrapper = mount(PreviewResult, { props: { jobId: 'j', result: { ...result, documents: [document] } } })
+      await flushPromises()
+      const fallback = wrapper.find('[data-test=site-profile-fallback]')
+      return [wrapper.get('[data-test=site-profile]').text(), fallback.exists() ? fallback.text() : null]
+    }
+
+    expect(await lines({ origin: 'learned', notStored: true, sampledPages: 40 }))
+      .toEqual(['Site profile for www.example.se: Learned from 40 sampled pages; saved when the source first fetches', null])
+    expect(await lines({ origin: 'learned', siteProfileVersionId: 'v1' })).toEqual(['Site profile for www.example.se: learned by Källa', null])
+    expect(await lines({ origin: 'manual', siteProfileVersionId: 'v1' })).toEqual(['Site profile for www.example.se: own profile', null])
+    expect(await lines({ presetId: 'sitevision' })).toEqual(['Site profile for www.example.se: the preset sitevision', null])
+    const reasons: [PreviewProfileFallback, string][] = [
+      ['time', 'there was too little time to read enough of its pages.'], ['pages', 'fewer than ten of its pages could be read.'],
+      ['off', 'learning is switched off here.'], ['listing', 'its robots.txt or a sitemap could not be read, so too few pages were found.'],
+      ['other-host', 'the page is on a different website from the start addresses.'], ['error', 'something went wrong while learning. Run the preview again.'],
+    ]
+    for (const [fallback, reason] of reasons) {
+      expect(await lines({ presetId: 'sitevision', fallback }))
+        .toEqual(['Site profile for www.example.se: the preset sitevision', `No profile was learned for the website: ${reason}`])
+    }
   })
 
   it('says the preview has expired when its outputs are gone (404 after 24 h)', async () => {

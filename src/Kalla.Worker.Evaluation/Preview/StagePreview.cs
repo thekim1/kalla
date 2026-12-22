@@ -27,7 +27,9 @@ namespace Kalla.Worker.Preview;
 /// <c>stage-preview</c> (engine design §11; admin design §4.7, §6.4): up to five existing documents (their raw blobs), URLs
 /// (fetched live through the URL-list connector, so the egress guard, robots.txt and the malware scan apply, after a slot of
 /// the host's politeness budget; rendered when the source's <c>fetchMode</c> is <c>browser</c>, after a render slot) or upload slots (through the upload connector) through the pipeline version, draft or
-/// published, up to <c>untilStage</c>, within a 2-minute deadline. Every write goes to <c>previews/{jobId}/</c>
+/// published, up to <c>untilStage</c>, within a 2-minute deadline. The documents are fetched first; then the site profile of
+/// each crawl host without one is learned in the time left (<see cref="PreviewProfileLearning"/>), stored nowhere; then the
+/// stages run, with <see cref="StagesReserve"/> kept for them. Every write goes to <c>previews/{jobId}/</c>
 /// (<see cref="PreviewBlobs"/>); the one <c>content</c> write is the host budget's <c>CrawlHosts</c> row, and the job's
 /// <c>Result</c>. With <c>basePreviewJobId</c> the earlier preview's raw content and stage outputs are reused, so only the
 /// stages whose key changed run.
@@ -39,6 +41,7 @@ internal sealed partial class StagePreview(
     INodeOutputStore nodeOutputs,
     IBlobStore blobs,
     PreviewSegment segment,
+    PreviewProfileLearning profiles,
     PageFetcher pages,
     RobotsCache robots,
     IMalwareScanner scanner,
@@ -52,6 +55,9 @@ internal sealed partial class StagePreview(
 
     /// <summary>The preview's whole run (engine design §11).</summary>
     public static readonly TimeSpan Deadline = TimeSpan.FromMinutes(2);
+
+    /// <summary>The end of the deadline kept for extracting and running the stages: fetching stops this long before it.</summary>
+    public static readonly TimeSpan StagesReserve = TimeSpan.FromSeconds(30);
 
     /// <summary>How long preview blobs are kept (data-model §9).</summary>
     public static readonly TimeSpan BlobLifetime = TimeSpan.FromHours(24);
@@ -111,53 +117,83 @@ internal sealed partial class StagePreview(
         };
         var previous = payload.BasePreviewJobId is { } baseId ? await config.BaseAsync(baseId, cancellationToken) : null;
 
+        var started = time.GetTimestamp();
         using var deadline = new CancellationTokenSource(Deadline, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
-        var results = new List<PreviewDocumentResult>();
-        var started = time.GetTimestamp();
+        // The pages' own fetches end early enough for the stages of those that were fetched.
+        using var fetching = new CancellationTokenSource(Deadline - StagesReserve, time);
+        using var fetchLinked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, fetching.Token);
+        var logs = new PreviewStageLog[count];
+        var contents = new PreviewContent?[count];
         for (var i = 0; i < count; i++)
         {
-            var log = new PreviewStageLog(run.Stages, time);
-            var named = new PreviewDocumentResult
+            var (index, log) = (i, logs[i] = new PreviewStageLog(run.Stages, time));
+            await LoggedAsync(log, fetching, async () =>
+            {
+                log.Begin(StageNames.Fetch);
+                contents[index] = await FetchAsync(run, store, source, level, previous, payload, index, log, fetchLinked.Token);
+            }, cancellationToken);
+        }
+
+        IReadOnlyDictionary<string, PreviewProfile> learned = new Dictionary<string, PreviewProfile>();
+        if (run.Stages.Contains(StageNames.Parse, StringComparer.Ordinal))
+        {
+            var left = Deadline - StagesReserve - SiteProfileLearning.Margin - time.GetElapsedTime(started);
+            learned = await profiles.LearnAsync(job.Id, store, source, payload, level, [.. contents.OfType<PreviewContent>()], left, cancellationToken);
+        }
+
+        var results = new List<PreviewDocumentResult>();
+        for (var i = 0; i < count; i++)
+        {
+            var log = logs[i];
+            PreviewSiteProfile? siteProfile = null;
+            if (contents[i] is { } content)
+            {
+                await LoggedAsync(log, deadline, async () => siteProfile = await segment.RunAsync(run,
+                    content with { Learned = SiteProfileHost.Of(content.Url) is { } host ? learned.GetValueOrDefault(host) : null }, log, linked.Token), cancellationToken);
+            }
+
+            results.Add(new PreviewDocumentResult
             {
                 DocumentId = payload.DocumentIds?[i],
                 Url = payload.Urls?[i],
                 UploadId = payload.UploadIds?[i],
                 Stages = log.Results,
-            };
-            if (deadline.IsCancellationRequested)
-            {
-                log.Fail(DeadlineReached);
-                results.Add(named);
-                continue;
-            }
-
-            PreviewSiteProfile? siteProfile = null;
-            try
-            {
-                log.Begin(StageNames.Fetch);
-                var content = await FetchAsync(run, store, source, level, previous, payload, i, log, linked.Token);
-                siteProfile = await segment.RunAsync(run, content, log, linked.Token);
-            }
-            catch (StageFatalException fatal)
-            {
-                log.Fail(fatal.Reason);
-            }
-            catch (StageTransientException transient) when (transient.CountsAttempt)
-            {
-                log.Fail(transient.Code);
-            }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-            {
-                log.Fail(DeadlineReached);
-            }
-
-            results.Add(named with { SiteProfile = siteProfile, Tags = log.Tags });
+                SiteProfile = siteProfile,
+                Tags = log.Tags,
+            });
         }
 
         LogPreviewed(logger, job.Id, results.Count, time.GetElapsedTime(started).TotalMilliseconds);
         var result = new StagePreviewResult { Documents = results, ExpiresAt = time.GetUtcNow() + BlobLifetime };
         return new JobResult.Success(ContractJson.Serialize(result));
+    }
+
+    /// <summary>Runs <paramref name="step"/> of one document; its refusal, or the end of <paramref name="limit"/>, fails the document's stage in <paramref name="log"/>.</summary>
+    private static async Task LoggedAsync(PreviewStageLog log, CancellationTokenSource limit, Func<Task> step, CancellationToken cancellationToken)
+    {
+        if (limit.IsCancellationRequested)
+        {
+            log.Fail(DeadlineReached);
+            return;
+        }
+
+        try
+        {
+            await step();
+        }
+        catch (StageFatalException fatal)
+        {
+            log.Fail(fatal.Reason);
+        }
+        catch (StageTransientException transient) when (transient.CountsAttempt)
+        {
+            log.Fail(transient.Code);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            log.Fail(DeadlineReached);
+        }
     }
 
     /// <summary>The template's stages in order, up to <paramref name="untilStage"/>.</summary>

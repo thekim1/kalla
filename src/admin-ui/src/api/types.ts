@@ -1100,11 +1100,18 @@ export interface PreviewStageResult {
   truncated?: boolean
 }
 
+export type PreviewProfileFallback = 'off' | 'time' | 'pages' | 'listing' | 'other-host' | 'error'
+
 export interface PreviewSiteProfile {
   host: string
-  origin: 'manual' | 'preset'
+  origin: 'manual' | 'preset' | 'learned'
   siteProfileVersionId?: string | null
   presetId?: string | null
+  /** The preview learned the profile, from `sampledPages` pages, and stored it nowhere. */
+  notStored?: boolean
+  sampledPages?: number | null
+  /** Why a crawl host without a profile shows a preset. */
+  fallback?: PreviewProfileFallback | null
   before: string
   after: string
 }

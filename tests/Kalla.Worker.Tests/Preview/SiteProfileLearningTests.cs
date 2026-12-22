@@ -180,7 +180,7 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
     /// <paramref name="servesIdOnly"/> says so (null: always); a path <paramref name="redirect"/> gives a URL for redirects there,
     /// and <c>/inloggning</c> is a page of its own.
     /// </summary>
-    private static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<SiteRequest> requests, Func<byte[], byte[]>? redesign = null, int? htmlPages = null,
+    internal static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<SiteRequest> requests, Func<byte[], byte[]>? redesign = null, int? htmlPages = null,
         Func<string, bool>? servesIdOnly = null, Func<TestSite, HttpRequest, string?>? redirect = null, string listedQuery = "")
     {
         TestSite? self = null;

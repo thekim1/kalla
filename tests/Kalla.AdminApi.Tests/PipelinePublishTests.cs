@@ -263,6 +263,25 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
         payload.RootElement.GetProperty("pipelineVersionId").GetGuid().ShouldBe(published.Id);
         payload.RootElement.GetProperty("urls").GetArrayLength().ShouldBe(2);
 
+        payload.RootElement.TryGetProperty("sitemaps", out _).ShouldBeFalse("an address list sends none");
+
+        // A crawl's unsaved sitemaps, also an empty list, go with the preview; they are checked as a saved source's are.
+        foreach (var bad in new[] { ["www.umea.se/sitemap.xml"], ["ftp://www.umea.se/sitemap.xml"], Enumerable.Range(0, 21).Select(i => $"https://www.umea.se/{i}.xml").ToArray() })
+        {
+            (await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" }, sitemaps = bad }, Ct))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        foreach (var sitemaps in new[] { [], new[] { "https://www.umea.se/egen.xml" } })
+        {
+            using var crawl = await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" }, sitemaps }, Ct);
+            crawl.StatusCode.ShouldBe(HttpStatusCode.Accepted, await crawl.Content.ReadAsStringAsync(Ct));
+            var crawlId = (await Json(crawl)).GetProperty("jobId").GetGuid();
+            using var sent = JsonDocument.Parse((await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == crawlId, Ct)).Payload);
+            Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.StagePreviewPayload)).Validate(sent.RootElement).ShouldBeEmpty();
+            sent.RootElement.GetProperty("sitemaps").EnumerateArray().Select(s => s.GetString()).ShouldBe(sitemaps);
+        }
+
         // The pipelines a new source of the type can use (the drawer's preview runs on the default): the department's own
         // is listed; the default, when there is one, is a platform pipeline and comes first.
         using var listed = await viewer.GetAsync($"/api/pipelines?collectionId={collection.Id}&sourceType={SourceTypes.UrlList}", Ct);

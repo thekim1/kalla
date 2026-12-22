@@ -134,11 +134,21 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     input('#source-urls', ['a', 'b', 'c', 'd', 'e', 'f'].map((p) => `https://www.umea.se/${p}`).join('\n'))
     await flushPromises()
     expect(document.body.textContent).toContain('Only the first 5 addresses are previewed.')
+    expect(document.body.textContent).toContain('Nothing is saved. For a new website it also reads about 45 more of its pages')
+    // The unsaved sitemaps go with the preview, checked as the save checks them.
+    input('#source-sitemaps', 'www.umea.se/egen.xml')
+    click('preview')
+    await flushPromises()
+    expect(preview).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Each sitemap address must start with http:// or https://.')
+    input('#source-sitemaps', 'https://www.umea.se/egen.xml')
     click('preview')
     await flushPromises()
 
     expect(list).toHaveBeenCalledWith({ collectionId: 'c1', sourceType: 'crawl' })
-    expect(preview).toHaveBeenCalledWith('p-default', { collectionId: 'c1', urls: ['a', 'b', 'c', 'd', 'e'].map((p) => `https://www.umea.se/${p}`) })
+    expect(preview).toHaveBeenCalledWith('p-default', {
+      collectionId: 'c1', urls: ['a', 'b', 'c', 'd', 'e'].map((p) => `https://www.umea.se/${p}`), sitemaps: ['https://www.umea.se/egen.xml'],
+    })
     expect(output).toHaveBeenCalledWith('pj', 0, 'before')
     expect(output).toHaveBeenCalledWith('pj', 0, 'after')
     const text = () => document.body.textContent!
@@ -166,6 +176,23 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     input('#source-urls', 'https://www.umea.se/annan')
     await flushPromises()
     expect(document.body.querySelector('[data-test=preview-result]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('sends no sitemaps with the preview of an address list, whose websites are not learned', async () => {
+    vi.spyOn(api.pipelines, 'list').mockResolvedValue([
+      { id: 'p-list', name: 'url-list', templateId: 'url-list', departmentId: null, publishedVersionId: 'v1', isDefault: true },
+    ])
+    const preview = vi.spyOn(api.pipelines, 'preview').mockResolvedValue({ jobId: 'pj' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ ...job({ state: 'pass', checks: [] }), state: 'failed' } as Job<unknown>)
+    const wrapper = await open()
+    document.body.querySelector<HTMLInputElement>('[data-test=type-url-list] input')!.click()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('it also reads about 45 more of its pages')
+    input('#source-urls', 'https://www.umea.se/taxa')
+    click('preview')
+    await flushPromises()
+    expect(preview).toHaveBeenCalledWith('p-list', { collectionId: 'c1', urls: ['https://www.umea.se/taxa'] })
     wrapper.unmount()
   })
 

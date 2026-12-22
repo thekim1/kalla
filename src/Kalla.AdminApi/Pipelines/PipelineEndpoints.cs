@@ -27,6 +27,9 @@ namespace Kalla.AdminApi.Pipelines;
 /// </summary>
 public static class PipelineEndpoints
 {
+    /// <summary>Stands in for the start URLs where only a crawl's other settings are checked.</summary>
+    private static readonly string[] AnyStartUrl = ["https://localhost/"];
+
     public static RouteGroupBuilder MapPipelines(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -102,6 +105,13 @@ public static class PipelineEndpoints
                         throw AdminFaults.Field("urls", AdminErrorCodes.InvalidValue);
                     }
 
+                    var sitemaps = request.Sitemaps?.Select(m => m.Trim()).Where(m => m.Length > 0).ToList();
+                    if (sitemaps is not null)
+                    {
+                        // The source form's own rules for the setting, by the schema a saved crawl source is checked against (V25).
+                        SourceRules.Settings(SourceTypes.Crawl, JsonSerializer.SerializeToElement(new { startUrls = AnyStartUrl, sitemaps }));
+                    }
+
                     if (request.SourceId is { } sid)
                     {
                         if (!await admin.Db.Sources.AsNoTracking().AnyAsync(s => s.Id == sid && s.CollectionId == collection.Id && s.DeletedAt == null, attempt))
@@ -125,6 +135,7 @@ public static class PipelineEndpoints
                     {
                         PipelineVersionId = versionId, CollectionId = collection.Id, SourceId = request.SourceId,
                         DocumentIds = documents.Count > 0 ? documents : null, Urls = urls.Count > 0 ? urls : null,
+                        Sitemaps = sitemaps,
                     };
                     var job = new JobRequest(JobClasses.Preview, collection.DepartmentId, collection.Classification, ContractJson.Serialize(payload)) { TeamId = collection.OwnerTeamId };
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "preview", AuditEntityTypes.Pipeline, id, null,
@@ -464,4 +475,11 @@ public sealed record PipelinePreviewRequest : AdminRequest
 
     [MaxLength(5)]
     public IReadOnlyList<string> Urls { get; init; } = [];
+
+    /// <summary>
+    /// A crawl's sitemaps as the form holds them, for learning a host without a site profile; empty for a crawl that names
+    /// none, absent for an address list. A saved source's own setting is used when absent.
+    /// </summary>
+    [MaxLength(20)]
+    public IReadOnlyList<string>? Sitemaps { get; init; }
 }

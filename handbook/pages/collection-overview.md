@@ -463,7 +463,12 @@ Select it to set *Fetch pages with* to *A browser (JavaScript)*. It is a hint an
 
 *Preview*, in the *Add source* drawer for a website or an address list, fetches up to 5 of the addresses and shows what is
 left of each page after processing, step by step; "Nothing is saved." With more addresses it says "Only the first 5
-addresses are previewed." A preview is kept for 24 hours. "There is no processing for this source type yet. Contact the
+addresses are previewed." A preview is kept for 24 hours. For a website it also shows how Källa tells the content from
+menus and other repeated parts: *Before / After* has each page's text without and with the website's site profile, and a
+line above says where the profile comes from. For a website Källa has no profile for, the preview reads about 45 more of
+its pages and learns one, which can take up to two minutes: "Learned from 40 sampled pages; saved when the source first
+fetches". The preview itself saves nothing. When it could not learn a profile it shows a built-in preset and says why,
+for example that fewer than ten of the pages could be read. "There is no processing for this source type yet. Contact the
 platform team." means the platform lacks the processing the source would get.
 
 ### Save and fetch
