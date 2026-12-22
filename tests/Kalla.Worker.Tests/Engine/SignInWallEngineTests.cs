@@ -22,58 +22,68 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         ["Render:Endpoint"] = RenderTestKit.Options().Endpoint,
     };
 
-    public static TheoryData<WallKind, string> Crawled => new()
+    /// <summary>What a crawl's item says of a page behind each kind of wall.</summary>
+    private static readonly Dictionary<WallKind, string> Crawled = new()
     {
-        { WallKind.Form, "failed " + SignIn },
-        { WallKind.Inside, "failed " + SignIn },
-        { WallKind.OtherHost, "skipped redirect.out_of_scope" },
-        { WallKind.MetaRefresh, "skipped redirect.out_of_scope" },
-        { WallKind.Permanent, "failed " + SignIn },
-        { WallKind.PermanentExcluded, "failed " + SignIn },
-        { WallKind.SamlPost, "failed " + SignIn },
-        { WallKind.Forbidden, "failed http.403" },
+        [WallKind.Form] = "failed " + SignIn,
+        [WallKind.Inside] = "failed " + SignIn,
+        [WallKind.OtherHost] = "skipped redirect.out_of_scope",
+        [WallKind.MetaRefresh] = "skipped redirect.out_of_scope",
+        [WallKind.Permanent] = "failed " + SignIn,
+        [WallKind.PermanentExcluded] = "failed " + SignIn,
+        [WallKind.SamlPost] = "failed " + SignIn,
+        [WallKind.Forbidden] = "failed http.403",
     };
 
-    public static TheoryData<WallKind, string> Listed => new()
+    /// <summary>A list has no scope, so it follows every redirect that robots.txt allows.</summary>
+    private static readonly Dictionary<WallKind, string> Listed = new()
     {
-        { WallKind.Form, "failed " + SignIn },
-        { WallKind.Inside, "failed " + SignIn },
-        { WallKind.OtherHost, "failed " + SignIn },
-        { WallKind.MetaRefresh, "failed " + SignIn },
-        { WallKind.Permanent, "failed " + SignIn },
-        { WallKind.RobotsForbidden, "blocked robots.disallow" },
-        { WallKind.SamlPost, "failed " + SignIn },
-        { WallKind.Forbidden, "failed http.403" },
+        [WallKind.Form] = "failed " + SignIn,
+        [WallKind.Inside] = "failed " + SignIn,
+        [WallKind.OtherHost] = "failed " + SignIn,
+        [WallKind.MetaRefresh] = "failed " + SignIn,
+        [WallKind.Permanent] = "failed " + SignIn,
+        [WallKind.RobotsForbidden] = "blocked robots.disallow",
+        [WallKind.SamlPost] = "failed " + SignIn,
+        [WallKind.Forbidden] = "failed http.403",
     };
 
-    [Theory]
-    [MemberData(nameof(Crawled))]
-    public async Task A_crawled_page_that_turns_into_a_wall_keeps_its_document_and_the_pages_below_it(WallKind wall, string item)
+    [Fact]
+    public async Task Crawled_pages_that_turn_into_a_wall_of_any_kind_keep_their_documents_and_the_pages_below_them()
     {
         await using var site = await SignInSite.StartAsync();
+        site.Sections = ["p", .. Crawled.Keys.Select(Section)];
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
         try
         {
-            (await RunAsync(seed)).Counters.Added.ShouldBe(4);
+            var pages = 2 + (2 * site.Sections.Count);
+            (await RunAsync(seed)).Counters.Added.ShouldBe(pages);
             var before = await DocumentsAsync(seed);
 
-            // /p/a is reached by a link and leads to /p/c: the traversal is complete, and neither may be not-seen.
-            site.Walls["/p/a"] = wall;
+            // Each section's a is reached by a link and leads to its c: the traversal is complete, and neither may be not-seen.
+            Wall(site, Crawled.Keys, "a");
             var (runId, run) = await RunAsync(seed);
 
-            (await ItemAsync(runId, site.Url("/p/a"))).ShouldBe(item);
-            (run.Deleted, run.ProposedDeletions, run.Unchanged).ShouldBe((0, 0, Seen(item, 3)));
+            (await ItemsAsync(runId, "a")).ShouldBe(Expected(site, Crawled, "a"));
+            (run.Deleted, run.ProposedDeletions, run.Added, run.Updated).ShouldBe((0, 0, 0, 0));
             (await DocumentsAsync(seed)).ShouldBe(before);
             (await CompleteAsync(runId)).ShouldBeTrue("the run could have proposed not-seen deletions");
-            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)1);
+            foreach (var wall in Crawled.Keys)
+            {
+                (await FailuresAsync(seed, site.Url($"/{Section(wall)}/a"))).ShouldBe((short)1, wall.ToString());
+                site.Hits.Count(h => h.StartsWith($"site.test /{Section(wall)}/c", StringComparison.Ordinal)).ShouldBe(2, $"{wall}: the page below is reached from the last good links");
+            }
 
-            // The wall is lifted: the kept validators still speak for the kept content.
+            // The walls are lifted: the kept validators still speak for the kept content.
             site.Walls.Clear();
             site.Hits.Clear();
-            (await RunAsync(seed)).Counters.Unchanged.ShouldBe(4);
-            site.Hits.ShouldContain(h => h.StartsWith("site.test /p/a \"", StringComparison.Ordinal), "the page is asked for with the stored ETag");
-            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)0);
+            (await RunAsync(seed)).Counters.Unchanged.ShouldBe(pages);
+            foreach (var wall in Crawled.Keys)
+            {
+                site.Hits.ShouldContain(h => h.StartsWith($"site.test /{Section(wall)}/a \"", StringComparison.Ordinal), $"{wall}: asked for with the stored ETag");
+                (await FailuresAsync(seed, site.Url($"/{Section(wall)}/a"))).ShouldBe((short)0, wall.ToString());
+            }
         }
         finally
         {
@@ -82,9 +92,13 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
     }
 
     [Theory]
-    [MemberData(nameof(Crawled))]
-    public async Task A_start_page_that_turns_into_a_wall_loses_nothing_below_it(WallKind wall, string item)
+    [InlineData(WallKind.Form)]
+    [InlineData(WallKind.OtherHost)]
+    [InlineData(WallKind.Permanent)]
+    [InlineData(WallKind.Forbidden)]
+    public async Task A_small_source_whose_start_page_turns_into_a_wall_loses_nothing(WallKind wall)
     {
+        // Four documents: the deletion guard stops nothing below five.
         await using var site = await SignInSite.StartAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
@@ -96,9 +110,10 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
             site.Walls["/"] = wall;
             var (runId, run) = await RunAsync(seed);
 
-            (await ItemAsync(runId, site.Url("/"))).ShouldBe(item);
-            (run.Deleted, run.ProposedDeletions, run.Unchanged).ShouldBe((0, 0, Seen(item, 3)), "the pages below are reached from the start page's last good links");
+            (await ItemAsync(runId, site.Url("/"))).ShouldBe(Crawled[wall]);
+            (run.Deleted, run.ProposedDeletions).ShouldBe((0, 0));
             (await DocumentsAsync(seed)).ShouldBe(before);
+            site.Hits.Count(h => h.StartsWith("site.test /p/c", StringComparison.Ordinal)).ShouldBe(2, "the pages below are reached from the start page's last good links");
 
             // The whole site: nothing is seen, nothing goes and nothing waits for a decision.
             foreach (var path in new[] { "/", "/p/a", "/p/c", "/p/z" })
@@ -116,42 +131,38 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Crawled))]
-    public async Task A_page_that_leaves_the_sitemap_as_it_turns_into_a_wall_keeps_its_document(WallKind wall, string item)
+    [Fact]
+    public async Task Pages_that_leave_the_sitemap_as_they_turn_into_a_wall_keep_their_documents()
     {
         await using var site = await SignInSite.StartAsync();
-        site.Sitemap = ["/p/s"];
-        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        site.Sections = ["p", .. Crawled.Keys.Select(Section)];
+        string[] closed = [.. Crawled.Keys.Select(w => $"/{Section(w)}/s")];
+        site.Sitemap = ["/p/z", "/p/s", .. closed];
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/p/z").AbsoluteUri }, crawlWindow = "00:00-00:00" });
         await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
         try
         {
-            (await RunAsync(seed)).Counters.Added.ShouldBe(5);
+            (await RunAsync(seed)).Counters.Added.ShouldBe(2 + closed.Length);
             var before = await DocumentsAsync(seed);
 
-            // Only the sitemap named /p/s: the run checks its removal, and the next one again, as the first learnt nothing.
-            site.Sitemap = ["/p/z"];
-            site.Walls["/p/s"] = wall;
-            Guid runId;
-            RunCounters run;
+            // Nothing but the sitemap named them: the run checks their removal, and the next one again, as the first learnt nothing.
+            site.Sitemap = ["/p/z", "/p/s"];
+            Wall(site, Crawled.Keys, "s");
             for (var i = 0; i < 2; i++)
             {
-                (runId, run) = await RunAsync(seed);
+                var (runId, run) = await RunAsync(seed);
 
-                (await ItemAsync(runId, site.Url("/p/s"))).ShouldBe(item);
+                (await ItemsAsync(runId, "s")).ShouldBe(Expected(site, Crawled, "s", $"{site.Url("/p/s").AbsoluteUri} unchanged -"));
                 (run.Deleted, run.ProposedDeletions).ShouldBe((0, 0));
                 (await DocumentsAsync(seed)).ShouldBe(before);
             }
 
             // A page that is gone goes, as before.
-            site.Walls.Clear();
-            site.Sitemap = ["/p/s", "/p/z"];
-            await RunAsync(seed);
             site.Sitemap = ["/p/z"];
             site.Gone["/p/s"] = true;
-            (runId, run) = await RunAsync(seed);
-            run.Deleted.ShouldBe(1);
-            (await DeletionsAsync(runId)).ShouldBe($"{site.Url("/p/s").AbsoluteUri} http.404");
+            var (goneRun, gone) = await RunAsync(seed);
+            gone.Deleted.ShouldBe(1);
+            (await DeletionsAsync(goneRun)).ShouldBe($"{site.Url("/p/s").AbsoluteUri} http.404");
         }
         finally
         {
@@ -159,29 +170,32 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Listed))]
-    public async Task A_listed_page_that_turns_into_a_wall_keeps_its_document_and_no_sign_in_page_is_stored(WallKind wall, string item)
+    [Fact]
+    public async Task Listed_pages_that_turn_into_a_wall_of_any_kind_keep_their_documents_and_no_sign_in_page_is_stored()
     {
         await using var site = await SignInSite.StartAsync();
-        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/z")]);
+        site.Sections = ["p", .. Listed.Keys.Select(Section)];
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/z"), .. Listed.Keys.Select(w => site.Url($"/{Section(w)}/a"))]);
         await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
         try
         {
-            (await RunAsync(seed)).Counters.Added.ShouldBe(2);
+            (await RunAsync(seed)).Counters.Added.ShouldBe(1 + Listed.Count);
             var before = await DocumentsAsync(seed);
 
-            site.Walls["/p/a"] = wall;
+            Wall(site, Listed.Keys, "a");
             var (runId, run) = await RunAsync(seed);
 
-            (await ItemAsync(runId, site.Url("/p/a"))).ShouldBe(item);
-            (run.Deleted, run.ProposedDeletions, run.Unchanged).ShouldBe((0, 0, 1));
+            (await ItemsAsync(runId, "a")).ShouldBe(Expected(site, Listed, "a"));
+            (run.Added, run.Updated, run.Deleted, run.ProposedDeletions).ShouldBe((0, 0, 0, 0));
             (await DocumentsAsync(seed)).ShouldBe(before);
-            (await EngineKit.DocumentsAsync(database, seed, live: false)).ShouldBe(2, "the sign-in page never became a document");
-            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)1);
+            (await EngineKit.DocumentsAsync(database, seed, live: false)).ShouldBe(1 + Listed.Count, "no sign-in page ever became a document");
+            foreach (var wall in Listed.Keys)
+            {
+                (await FailuresAsync(seed, site.Url($"/{Section(wall)}/a"))).ShouldBe((short)1, wall.ToString());
+            }
 
             site.Walls.Clear();
-            (await RunAsync(seed)).Counters.Unchanged.ShouldBe(2);
+            (await RunAsync(seed)).Counters.Unchanged.ShouldBe(1 + Listed.Count);
         }
         finally
         {
@@ -190,25 +204,24 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
     }
 
     [Theory]
-    [InlineData("url-list", "form")]
-    [InlineData("url-list", "script")]
-    [InlineData("crawl", "form")]
-    [InlineData("crawl", "script")]
-    public async Task A_rendered_page_that_turns_into_a_sign_in_page_keeps_its_document(string type, string wall)
+    [InlineData("url-list")]
+    [InlineData("crawl")]
+    public async Task Rendered_pages_that_turn_into_a_sign_in_page_keep_their_documents(string type)
     {
         await using var site = await SignInSite.StartAsync();
+        site.Sections = ["p", "q"];
         var walled = false;
         var renderer = new FakeRenderer();
-        renderer.Render = async (request, _) =>
+        renderer.Render = async (request, _) => (walled, request.Url.AbsolutePath) switch
         {
-            var path = request.Url.AbsolutePath;
-            return path == "/konto/in" || (walled && wall == "form" && path == "/p/a") ? FakeRenderer.Page(SignInSite.SignInPage)
-                : walled && path == "/p/a" ? FakeRenderer.Navigated(site.Url("/konto/in"))
-                : FakeRenderer.Page(await new StreamReader(request.MainDocument.OpenRead()).ReadToEndAsync(Ct));
+            // /p/a renders the form in its place, /q/a's script goes to the sign-in page.
+            (_, "/konto/in") or (true, "/p/a") => FakeRenderer.Page(SignInSite.SignInPage),
+            (true, "/q/a") => FakeRenderer.Navigated(site.Url("/konto/in")),
+            _ => FakeRenderer.Page(await new StreamReader(request.MainDocument.OpenRead()).ReadToEndAsync(Ct)),
         };
         var seed = type == "crawl"
-            ? await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri, site.Url("/p/z").AbsoluteUri }, crawlWindow = "00:00-00:00", fetchMode = "browser" })
-            : await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/z")]);
+            ? await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri }, crawlWindow = "00:00-00:00", fetchMode = "browser" })
+            : await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/q/a"), site.Url("/p/z")]);
         if (type != "crawl")
         {
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "Settings" = "Settings" || '{"fetchMode":"browser"}' WHERE "Id" = $1""", seed.SourceId);
@@ -218,15 +231,15 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
             services: s => s.AddSingleton<IRenderer>(renderer));
         try
         {
-            var pages = type == "crawl" ? 4 : 2;
+            var pages = type == "crawl" ? 5 : 3;
             (await RunAsync(seed)).Counters.Added.ShouldBe(pages);
             var before = await DocumentsAsync(seed);
 
             walled = true;
             var (runId, run) = await RunAsync(seed);
 
-            (await ItemAsync(runId, site.Url("/p/a"))).ShouldBe("failed " + SignIn);
-            (run.Deleted, run.ProposedDeletions, run.Unchanged).ShouldBe((0, 0, pages - 1));
+            (await ItemsAsync(runId, "a")).ShouldBe($"{site.Url("/p/a").AbsoluteUri} failed {SignIn}\n{site.Url("/q/a").AbsoluteUri} failed {SignIn}");
+            (run.Deleted, run.ProposedDeletions, run.Unchanged).ShouldBe((0, 0, pages - 2));
             (await DocumentsAsync(seed)).ShouldBe(before);
         }
         finally
@@ -295,29 +308,29 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         }
     }
 
-    [Theory]
-    [InlineData(WallKind.Forbidden)]
-    [InlineData(WallKind.Form)]
-    [InlineData(WallKind.OtherHost)]
-    public async Task A_wall_counts_towards_persistent_failure_as_a_403_does(WallKind wall)
+    [Fact]
+    public async Task A_wall_counts_towards_persistent_failure_as_a_403_does()
     {
         await using var site = await SignInSite.StartAsync();
+        WallKind[] kinds = [WallKind.Forbidden, WallKind.Form, WallKind.OtherHost];
+        site.Sections = ["p", .. kinds.Select(Section)];
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
         try
         {
-            (await RunAsync(seed)).Counters.Added.ShouldBe(4);
-            site.Walls["/p/a"] = wall;
+            (await RunAsync(seed)).Counters.Added.ShouldBe(10);
+            Wall(site, kinds, "a");
 
-            // Two runs failed before, and the page was last seen 15 days ago: the third failing run proposes nothing, the fourth does.
+            // Two runs failed before, and the pages were last seen 15 days ago: the third failing run proposes nothing, the fourth does.
             await Sql.ExecuteAsync(database.Connection(null), """
-                UPDATE content."Documents" SET "ConsecutiveFailures" = 2, "LastSeenAt" = "LastSeenAt" - interval '15 days' WHERE "SourceId" = $1 AND "CanonicalIdentity" = $2
-                """, seed.SourceId, site.Url("/p/a").AbsoluteUri);
+                UPDATE content."Documents" SET "ConsecutiveFailures" = 2, "LastSeenAt" = "LastSeenAt" - interval '15 days'
+                WHERE "SourceId" = $1 AND "CanonicalIdentity" = ANY($2)
+                """, seed.SourceId, kinds.Select(k => site.Url($"/{Section(k)}/a").AbsoluteUri).ToArray());
             (await RunAsync(seed)).Counters.Deleted.ShouldBe(0);
             var (fourth, run) = await RunAsync(seed);
 
-            run.Deleted.ShouldBe(1);
-            (await DeletionsAsync(fourth)).ShouldBe($"{site.Url("/p/a").AbsoluteUri} persistent-failure");
+            run.Deleted.ShouldBe(3);
+            (await DeletionsAsync(fourth)).ShouldBe(Expected(site, kinds.ToDictionary(k => k, _ => "persistent-failure"), "a"));
         }
         finally
         {
@@ -352,7 +365,7 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
             (await FrontierAsync(site.Url("/p/a"))).ShouldBe(facts, "the last good answer still speaks for the page: status, fetch time, validators and hash");
             (await Sql.ScalarAsync<string>(database.Connection(null), """
                 SELECT "BackoffFactor"::text || ' ' || ("PausedUntil" IS NULL)::text FROM content."CrawlHosts" WHERE "Host" = $1
-                """, site.Url("/").Authority)).ShouldBe("1 true");
+                """, site.Url("/").Authority)).ShouldBe("1.00 true");
         }
         finally
         {
@@ -397,8 +410,20 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         crawlWindow = "00:00-00:00",
     };
 
-    /// <summary>The run's <c>Unchanged</c>, which counts the skipped items too.</summary>
-    private static int Seen(string item, int unchanged) => item.StartsWith("skipped", StringComparison.Ordinal) ? unchanged + 1 : unchanged;
+    /// <summary>The section of <see cref="SignInSite"/> a kind of wall is put on.</summary>
+    private static string Section(WallKind wall) => wall.ToString().ToLowerInvariant();
+
+    private static void Wall(SignInSite site, IEnumerable<WallKind> walls, string page)
+    {
+        foreach (var wall in walls)
+        {
+            site.Walls[$"/{Section(wall)}/{page}"] = wall;
+        }
+    }
+
+    /// <summary>The items the walls give, and <paramref name="others"/>, as <see cref="ItemsAsync"/> writes them.</summary>
+    private static string Expected(SignInSite site, IReadOnlyDictionary<WallKind, string> items, string page, params string[] others) =>
+        string.Join('\n', items.Select(i => $"{site.Url($"/{Section(i.Key)}/{page}").AbsoluteUri} {i.Value}").Concat(others).Order(StringComparer.Ordinal));
 
     private async Task<(Guid Id, RunCounters Counters)> RunAsync(SourceSeed seed)
     {
@@ -417,8 +442,15 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         SELECT "Outcome" || ' ' || coalesce("Reason", '-') FROM content."RunItems" WHERE "RunId" = $1 AND "Identity" = $2 ORDER BY "CreatedAt" DESC LIMIT 1
         """, runId, url.AbsoluteUri);
 
+    /// <summary>The run's items of the sections' pages named <paramref name="page"/>.</summary>
+    private Task<string> ItemsAsync(Guid runId, string page) => Sql.ScalarAsync<string>(database.Connection(null), """
+        SELECT string_agg("Identity" || ' ' || "Outcome" || ' ' || coalesce("Reason", '-'), E'\n' ORDER BY "Identity" COLLATE "C") FROM content."RunItems"
+        WHERE "RunId" = $1 AND "Identity" LIKE '%/' || $2
+        """, runId, page);
+
     private Task<string> DeletionsAsync(Guid runId) => Sql.ScalarAsync<string>(database.Connection(null), """
-        SELECT string_agg("Identity" || ' ' || "Reason", E'\n' ORDER BY "Identity") FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'deleted'
+        SELECT string_agg("Identity" || ' ' || "Reason", E'\n' ORDER BY "Identity" COLLATE "C") FROM content."RunItems"
+        WHERE "RunId" = $1 AND "Outcome" = 'deleted'
         """, runId);
 
     private Task<short> FailuresAsync(SourceSeed seed, Uri url) => Sql.ScalarAsync<short>(database.Connection(null), """

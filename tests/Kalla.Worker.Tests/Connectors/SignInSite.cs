@@ -26,7 +26,7 @@ public enum WallKind
     /// <summary>301 to a sign-in page of the same site that the default excludes keep out of a crawl.</summary>
     PermanentExcluded,
 
-    /// <summary>302 to another host whose robots.txt allows nothing.</summary>
+    /// <summary>302 to a page of another host that its robots.txt does not allow.</summary>
     RobotsForbidden,
 
     /// <summary>200 with a form that sends itself to the identity provider (SAML's POST binding).</summary>
@@ -37,8 +37,9 @@ public enum WallKind
 }
 
 /// <summary>
-/// An invented website that starts to need a sign-in: <c>site.test</c> with the pages <c>/</c> → <c>/p/a</c> → <c>/p/c</c>, and
-/// <c>/p/z</c> on its own, and the sign-in host <c>secure.test</c> on the same port. <see cref="Walls"/> says which paths ask
+/// An invented website that starts to need a sign-in: <c>site.test</c>, whose start page links to the pages <c>/{section}/a</c> of
+/// <see cref="Sections"/>, each of which leads to its <c>/{section}/c</c>, with <c>/{section}/s</c> and <c>/{section}/z</c> on their
+/// own, and the sign-in host <c>secure.test</c> on the same port. <see cref="Walls"/> says which paths ask
 /// for a sign-in and how; every page sends an <c>ETag</c> and answers a request that names it with a 304.
 /// </summary>
 internal sealed class SignInSite(string tag) : IAsyncDisposable
@@ -63,6 +64,9 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
     private TestSite? _site;
 
     public ConcurrentDictionary<string, WallKind> Walls { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The sections the start page links to.</summary>
+    public IReadOnlyList<string> Sections { get; set; } = ["p"];
 
     /// <summary>Pages that answer 404 (gone) or 301 to an ordinary page of another host (moved).</summary>
     public ConcurrentDictionary<string, bool> Gone { get; } = new(StringComparer.Ordinal);
@@ -100,13 +104,19 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
         }
     }
 
-    private static string? Links(string path) => path switch
+    /// <summary>The links of an existing page; null for a path that has none.</summary>
+    private string? Links(string path)
     {
-        "/" => """<a href="/p/a">A</a>""",
-        "/p/a" => """<a href="/p/c">C</a>""",
-        "/p/c" or "/p/z" or "/p/s" => string.Empty,
-        _ => null,
-    };
+        if (path == "/")
+        {
+            return string.Concat(Sections.Select(s => $"<a href=\"/{s}/a\">{s}</a> "));
+        }
+
+        return path.Trim('/').Split('/') is not [var section, var page] || !Sections.Contains(section) ? null
+            : page == "a" ? $"<a href=\"/{section}/c\">C</a>"
+            : page is "c" or "s" or "z" ? string.Empty
+            : null;
+    }
 
     private IResult Answer(HttpContext context)
     {
@@ -117,7 +127,7 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
         {
             return path switch
             {
-                "/robots.txt" => Walls.Values.Contains(WallKind.RobotsForbidden) ? Results.Text("User-agent: *\nDisallow: /") : Results.NotFound(),
+                "/robots.txt" => Results.Text("User-agent: *\nDisallow: /stangt/"),
                 "/ny" => EngineKit.Html(EngineKit.Page("flyttad " + tag)),
                 _ => EngineKit.Html(SignInPage),
             };
@@ -157,7 +167,8 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
             {
                 WallKind.Form => EngineKit.Html(SignInPage),
                 WallKind.Inside => Results.Redirect("/konto/in"),
-                WallKind.OtherHost or WallKind.RobotsForbidden => Results.Redirect(other + "/in?back=" + Uri.EscapeDataString(path)),
+                WallKind.OtherHost => Results.Redirect(other + "/in?back=" + Uri.EscapeDataString(path)),
+                WallKind.RobotsForbidden => Results.Redirect(other + "/stangt/in"),
                 WallKind.MetaRefresh => EngineKit.Html($"<html><head><meta http-equiv=\"refresh\" content=\"0;url={other}/in\"></head><body></body></html>"),
                 WallKind.Permanent => Results.Redirect(other + "/in", permanent: true),
                 WallKind.PermanentExcluded => Results.Redirect("/login", permanent: true),
