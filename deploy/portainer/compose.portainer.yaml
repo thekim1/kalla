@@ -73,7 +73,8 @@
 # kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render) and
 # kalla-mcp-kommun (mcp). Its one-shot kalla-bootstrap creates RAG's certificates and secrets in the volumes
 # <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot kalla-roles renames the database roles from
-# before 0.9 (ume_rag_*) before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
+# before 0.9 (ume_rag_*) and updates the vector extension after a new database image, before kalla-migrate. Keep the
+# stack name: the gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -538,6 +539,7 @@ services:
       - {source: kalla-postgres-conf, target: /config/postgresql.conf}
       - {source: kalla-app-roles, target: /config/app-roles.sql}
       - {source: kalla-rename-roles, target: /config/0.9-rename-roles.sql}
+      - {source: kalla-update-extensions, target: /config/update-extensions.sql}
       - {source: kalla-proxy-conf-template, target: /config/nginx-proxy.conf.template}
       - {source: kalla-openwebui-setup-script, target: /config/feedback-key-setup.py}
       - {source: kalla-openwebui-start-script, target: /config/start-with-sign-in.py}
@@ -600,14 +602,15 @@ services:
   kalla-roles:
     # One-shot before every kalla-migrate: renames the database roles from before the rename to Källa (ume_rag_*, 0.8
     # and earlier) to kalla_* (deploy/upgrade/0.9-rename-roles.sql, from kalla-config), so a database copied from the old
-    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"). It changes nothing where the roles have the
-    # new names. The Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and
-    # no network.
+    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"), then updates ragdb's vector extension to the
+    # version in kalla-postgres's image (deploy/postgres/update-extensions.sql). It changes nothing where the roles have
+    # the new names and the extension is current. The Postgres superuser by peer over kalla-postgres's socket, as
+    # Postgres's own user: no password and no network.
     <<: *hardened
     image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
     user: "999:999"
     restart: "no"
-    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql]
+    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql, -f, /run/config/update-extensions.sql]
     cpus: 0.5
     mem_limit: 128m
     pids_limit: 32
@@ -1853,8 +1856,9 @@ configs:
         done
       fi
       cp "$$K"/app-roles.sql "$$F/migrations/app-roles.sql"
-      # kalla-roles' statements (the role rename of 0.9.0), read-only like the others.
+      # kalla-roles' statements (the role rename of 0.9.0, the vector extension's update), read-only like the others.
       cp "$$K"/0.9-rename-roles.sql "$$F/roles/0.9-rename-roles.sql"
+      cp "$$K"/update-extensions.sql "$$F/roles/update-extensions.sql"
       # ClamAV's confs, only where the deployment gives the image's (repo-and-deployment §5.5): the image's unprivileged
       # entrypoint takes a setting only from a mounted file. A 24 GB host (kalla-clamav's 3g) keeps the old engine during a
       # reload and test-loads updates before using them; a freshclam proxy is for a host whose egress goes through one.
@@ -2369,6 +2373,56 @@ configs:
       SET client_min_messages = warning;
       DROP FUNCTION IF EXISTS public.ume_rag_admit(text);
       DROP TABLE IF EXISTS public.ume_rag_service_fences;
+  kalla-update-extensions:
+    content: |
+      -- Brings the vector extension of an existing ragdb to the version the running image carries, as the Postgres superuser
+      -- (vector is not a trusted extension, so the DDL role can't). The one-shot kalla-roles runs it before every
+      -- kalla-migrate (Compose and the Portainer stack, deploy/compose.rag.yaml); rolling-update.sh --with-postgres and
+      -- deploy/kubernetes/deploy.sh run the statement themselves. On a database that has the version already it changes nothing.
+      --
+      -- The version comes from the server's files, not from this container's: where kalla-postgres still runs an earlier
+      -- image, "is current" would be wrong. The two are therefore compared first (kalla-roles runs the image kalla-postgres
+      -- is meant to run), and a difference stops here, before the migrations.
+      --
+      -- A database whose extension is newer than the server's (a rollback to an earlier image) is left as it is, with a
+      -- warning: there is no way back for an extension, and stopping would keep the services down.
+      \connect ragdb
+      -- Without the notice "version ... is already installed", which every run after the first would print.
+      SET client_min_messages = warning;
+      \set image_version `sed -n "s/^default_version = '\(.*\)'.*/\1/p" /usr/share/postgresql/*/extension/vector.control`
+      SELECT :'image_version' <> '' AS image_known \gset
+      \if :image_known
+      \else
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: this container has no /usr/share/postgresql/*/extension/vector.control to read its pgvector version from; kalla-roles needs the kalla/postgres image or one with the same layout'; END $$$$;
+      \endif
+      SELECT default_version AS server_version, default_version = :'image_version' AS same_image
+      FROM pg_available_extensions WHERE name = 'vector' \gset
+      \if :same_image
+      \else
+      \warn 'kalla-postgres runs an image with pgvector' :server_version 'and this container one with' :image_version
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: recreate kalla-postgres from its new image, then run kalla-roles again'; END $$$$;
+      \endif
+      -- '' without the extension: ALTER EXTENSION then says that it does not exist. The versions are compared number by number.
+      SELECT before, before IN ('', :'server_version') OR (before ~ '^\d{1,9}(\.\d{1,9})*$$' AND :'server_version' ~ '^\d{1,9}(\.\d{1,9})*$$') AS comparable
+      FROM (SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), '') AS before) v \gset
+      \if :comparable
+      \else
+      \warn 'ragdb has the vector extension' :before 'and this database server offers' :server_version
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: a version that is not numbers and dots can''t be compared; update the extension by hand, then run kalla-roles again'; END $$$$;
+      \endif
+      SELECT CASE WHEN :'before' IN ('', :'server_version') THEN false
+                  ELSE string_to_array(:'before', '.')::int[] > string_to_array(:'server_version', '.')::int[] END AS newer \gset
+      \if :newer
+      \warn 'warning: the vector extension was not updated: ragdb has' :before 'and this database server offers the earlier' :server_version '(a rollback); left as it is'
+      \else
+      ALTER EXTENSION vector UPDATE;
+      SELECT extversion AS after, extversion = :'before' AS unchanged FROM pg_extension WHERE extname = 'vector' \gset
+      \if :unchanged
+      \echo 'vector extension' :after 'is current'
+      \else
+      \echo 'updated the vector extension from' :before 'to' :after
+      \endif
+      \endif
   kalla-openwebui-setup-script:
     content: |
       #!/usr/bin/env python3

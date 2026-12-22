@@ -58,7 +58,7 @@ containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernete
 | `kalla-admin` | The admin UI and its API, with Help and the admin assistant |
 | `kalla-worker` | Ingestion: crawls, URL lists, uploads, embedding, publishing and evaluation runs |
 | `kalla-parser` | Turns documents into text (Docling, OCR) for the worker |
-| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the database roles' names, the schema migrations |
+| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the database roles' names and the vector extension, the schema migrations |
 | `kalla-clamav` | The malware scan of uploads (profile `clamav`) |
 | `kalla-renderer` | The headless browser for pages built with JavaScript (profile `render`) |
 | `kalla-openwebui` | Open WebUI, a chat interface, with its one-shot `kalla-openwebui-setup` (profile `openwebui`) |

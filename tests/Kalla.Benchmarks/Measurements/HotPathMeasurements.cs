@@ -389,7 +389,7 @@ public static class HotPathMeasurements
         return new Seeded(database, api, new PostgresSearchIndex(api), new PostgresHydrator(api), profile, collection, sources, centroids);
     }
 
-    private static float[] Near(float[] centroid, Random random, float noise)
+    internal static float[] Near(float[] centroid, Random random, float noise)
     {
         var v = new float[centroid.Length];
         double norm = 0;

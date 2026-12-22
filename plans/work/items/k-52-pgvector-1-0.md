@@ -1,13 +1,13 @@
 ---
 id: K-52
-status: ready
+status: done
 order: 782
 waits-on: []
 area: deploy
 wave: "User decisions (user, 2026-12-21)"
 ---
 
-# K-52 pgvector 1.0.0, and the deployment updates the extension itself (#1626)
+# K-52 pgvector 1.0.0, and the deployment updates the extension itself (#1626) (#1642)
 
 - **Do:** take pgvector 1.0.0 (released 2026-12-08) in place of 0.8.7, on Postgres 17 as today, with an upgrade path that
   needs no SQL by hand (Decisions "Postgres hosting"; repo-and-deployment §5.2).

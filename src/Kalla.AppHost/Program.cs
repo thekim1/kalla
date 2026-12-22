@@ -12,8 +12,8 @@ const string DatabaseResourceName = "ragdb";
 // The stock pgvector image kalla/postgres is built from (§5.2; pgBackRest is not needed in dev). Same pin as
 // Kalla.TestKit.TestPostgres.Image; update both together.
 const string PostgresImage = "pgvector/pgvector";
-const string PostgresTag = "0.8.7-pg17-trixie";
-const string PostgresDigest = "89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7";
+const string PostgresTag = "1.0.0-pg17-trixie";
+const string PostgresDigest = "5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061";
 
 // The shared Keycloak's version (the gateway's deploy/keycloak/Dockerfile, identity design §11.2), pinned by digest.
 // Same pin as Kalla.AdminApi.Tests.KeycloakFixture.Image; update both together.

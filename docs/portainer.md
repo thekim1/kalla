@@ -358,6 +358,9 @@ say what each one adds to do by hand.
 1. Read this release's section of the [upgrade guide](upgrade-guide.md), and those of the releases in between.
 2. Paste the release's `compose.portainer.yaml` asset over the stack's file, and keep your variables.
 3. *Update the stack* with *Re-pull image and redeploy*.
+   A release whose notes say *Database image: new* restarts `kalla-postgres` here, a short outage of every service. The
+   one-shot `kalla-roles` then updates the database's vector extension (pgvector) before the migrations: no console and no
+   SQL. The last line of its log names the version.
 4. With the profile `proxy`, restart `kalla-proxy` (*Containers*, select it, *Restart*): it reads the configuration
    `kalla-bootstrap` rewrites only at start.
 
@@ -395,7 +398,7 @@ the gateway's.
 |---|---|
 | The stack won't deploy: `pull access denied` for `ghcr.io/thekim1/...` | the image names (`kalla/*` and `fors/*` are public); an expired login on the host (`docker logout ghcr.io`) |
 | `kalla-bootstrap` exits non-zero | its log; `the gateway's CA is missing` means the gateway's `bootstrap` didn't run first (keep the stack name) |
-| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It renames database roles from before the rename to Källa and renames nothing on a later update; on an upgrade from 0.8.x or earlier, [this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade), *If `kalla-roles` fails* |
+| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It renames database roles from before the rename to Källa (nothing on a later update) and updates the vector extension. *kalla-postgres runs an image with pgvector …*: `kalla-postgres` was not recreated from the new image; update the stack again with *Re-pull image and redeploy*. On an upgrade from 0.8.x or earlier, [this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade), *If `kalla-roles` fails* |
 | Källa's services log `gateway_key_missing` or the gateway answers `401` | the three `KALLA_*_GATEWAY_KEY` variables and `kalla-bootstrap`'s checklist; update the stack |
 | The gateway answers `403` to Källa | the credential key's address list (the `llm` subnet) and its integration role *Credential* |
 | *Models* shows `degraded` or `scope_missing` | `organisation.read` (and `usage.read` for the read-back) on the admin's credential key |

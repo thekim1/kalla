@@ -82,9 +82,9 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
    Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
    `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
 6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
-   run against the running database. With a new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
-   *unchanged from* means the release names the image you run), first replace kalla-postgres alone with
-   `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
+   run against the running database. A new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
+   *unchanged from* means the release names the image you run) is not one of them: step 7 replaces kalla-postgres (a
+   short outage of every service) and updates its extension.
 7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
    migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of
    the database, and they are replaced right after.
@@ -159,9 +159,9 @@ KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
 
 ## Superuser steps
 
-The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles, so two kinds of
-change need the bootstrap superuser. They run inside the kalla-postgres container over its socket, as the
-`postgres` user (peer authentication):
+The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles or update an
+extension, so two kinds of change need the bootstrap superuser. The deployment updates the extension itself; a change
+to a role you run inside the kalla-postgres container over its socket, as the `postgres` user (peer authentication):
 
 ```bash
 dc exec -T kalla-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c '<statement>'
@@ -180,27 +180,49 @@ ALTER ROLE kalla_api IN DATABASE ragdb SET statement_timeout = '5s';
 New sessions pick up a per-role setting; restart the service to make all its connections use it. Check the current
 values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
 
-**Extensions.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE;` once the new
-image runs (`dc up -d --wait kalla-postgres`) and before the migrations. Recreating kalla-postgres restarts the
-database: a short outage of every service.
+**Extensions: nothing to run.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE`
+once the new image runs and before the migrations. The deployment does it: on a Compose host and in the Portainer stack
+the one-shot `kalla-roles`, each time the stack starts (it changes nothing when the version is current); on a two-slot
+host `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh`. The last line of `kalla-roles`' log says
+which version ragdb has, for example *updated the vector extension from 0.8.7 to 1.0.0* or *vector extension 1.0.0 is
+current*. If it fails, `kalla-migrate` and the services behind it don't start, and its log says why. Recreating
+kalla-postgres restarts the database: a short outage of every service.
+
+Two cases need the statement by hand, once the new Postgres runs:
+
+- **Argo CD or Flux applies your overlay**, so `deploy.sh` doesn't run
+  ([Kubernetes](kubernetes.md#updates-without-downtime)).
+- **`rolling-update.sh` or `deploy.sh` stopped at the database step.** Run the statement before you run the script
+  again: the image is no longer new to it, so it would go on to the migrations without the update.
+
+On a Compose host the statement is `ALTER EXTENSION vector UPDATE` in the command above; on Kubernetes (`kalla`
+is the example overlay's namespace):
+
+```bash
+kubectl -n kalla exec statefulset/postgres -- psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c 'ALTER EXTENSION vector UPDATE;'
+```
 
 ## Change types
 
 | Change | Procedure |
 |---|---|
-| pgvector minor | new `KALLA_POSTGRES_IMAGE`; extension step above |
+| pgvector (a newer version) | new `KALLA_POSTGRES_IMAGE`; the extension's update is above. The release says whether the search index must be rebuilt |
 | Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
 | Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
 | Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |
 | Embedding profile | never a migration: a background re-embed with the evaluation report |
 
-None of these has happened yet; the first release that brings one adds its commands to its section below.
+A release that brings one of these says so in its section below, with any commands it needs.
 
 ## Rolling back
 
 An image rollback is safe only when the previous version supports the new schema (a release with *Rolling update:
 yes*). Never run a destructive down-migration: restore the backup of step 4 of the *Upgrade procedure* in place
 (`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
+
+An earlier database image can find a newer vector extension in ragdb. `kalla-roles` then leaves the extension as it is
+and warns in its log (*ragdb has … and this database server offers the earlier …*); the stack starts. The release's
+section says whether the earlier image serves the updated database.
 
 ## Unreleased
 
