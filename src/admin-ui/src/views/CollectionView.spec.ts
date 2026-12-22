@@ -262,7 +262,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       id: 'mail', sourceId: 's1', identityKind: 'upload', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml', mediaType: 'message/rfc822',
       parseOutcome: 'ok', fetchedAt: null, liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null,
       depth: 0, attachments: [{ id: 'pdf', ordinal: 1, displayName: 'Protokoll.pdf', mediaType: 'application/pdf', live: true, outcome: 'added', reason: null, outcomeAt: null }],
-      piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null,
+      piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, parseObservations: [],
     })
 
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: globalThis.document.body })

@@ -11,11 +11,12 @@ import { COLLECTION, DOCUMENT, FILES } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import AttachmentList from './AttachmentList.vue'
+import ParseQuality from './ParseQuality.vue'
 import { documentRoute, outcomeText, outcomeTone } from './documents'
 
 // A document's page (B-104), a panel over the knowledge base's Documents tab opened by `?document=` (a row's name, an
 // e-mail's attachment, an attachment's e-mail): type, address or file name, whether it is searchable, its newest outcome,
-// when it was fetched and its passages. An e-mail's attachment says "Attachment of <subject>", linking the e-mail; an e-mail
+// when it was fetched, its passages, and how its latest parses went (`ParseQuality`). An e-mail's attachment says "Attachment of <subject>", linking the e-mail; an e-mail
 // lists its attachments with their outcomes, each linking its own page (connectors design §10). Nothing here removes,
 // replaces or keeps a document: an attachment follows its e-mail, and an uploaded e-mail is changed on the Content tab.
 const props = defineProps<{ collectionId: string; documentId: string | null }>()
@@ -85,7 +86,7 @@ watch(
           <UiBadge :tone="searchable ? 'ok' : 'neutral'" :label="searchable ? COLLECTION.live : COLLECTION.notLive" data-test="document-state" />
         </DetailRow>
         <DetailRow v-if="latest" :label="DOCUMENT.outcome">
-          <span class="grid gap-1">
+          <span class="grid justify-items-start gap-1">
             <UiBadge :tone="outcomeTone(latest)" :label="outcomeText(latest)" />
             <span v-if="latest.reason" class="text-small text-fg-2">{{ jobMessage(latest.reason) }}</span>
           </span>
@@ -100,6 +101,7 @@ watch(
         <p class="mb-3 text-small text-fg-2">{{ DOCUMENT.attachmentsLead }}</p>
         <AttachmentList :attachments="document_.attachments" :collection-id="collectionId" :label="DOCUMENT.attachments" />
       </section>
+      <ParseQuality :observations="document_.parseObservations" />
     </template>
   </UiDrawer>
 </template>

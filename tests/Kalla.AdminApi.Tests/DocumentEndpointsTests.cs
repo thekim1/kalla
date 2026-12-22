@@ -201,6 +201,51 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
     }
 
     [Fact]
+    public async Task A_document_shows_its_latest_five_parse_observations_newest_first()
+    {
+        var seed = await SeedAsync();
+        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        async Task<JsonElement[]> ObservationsAsync(Guid document) =>
+            [.. (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{document}", Ct)).GetProperty("parseObservations").EnumerateArray()];
+
+        (await ObservationsAsync(seed.Clean)).ShouldBeEmpty();
+
+        var now = DateTimeOffset.UtcNow;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            ParseObservation Observation(Guid document, int hoursAgo) => new()
+            {
+                DocumentId = document, Classification = Classification.Public, Domain = "www.umea.se", PathPattern = "/*", DocumentType = "application/pdf",
+                Strategy = "text-layer", ParseRule = $"protokoll@{hoursAgo}", ParserBuild = "sha256:b", Score = 0.8125m, ObservedAt = now.AddHours(-hoursAgo),
+                Metrics = """{"strategy.text-layer":0.75,"strategy.docling-ocr":0.25,"tables":3,"note":"ordet ur texten"}""",
+            };
+            db.AddRange(new[] { 3, 1, 6, 2, 5, 4 }.Select(h => Observation(seed.Clean, h)));
+            db.Add(Observation(seed.Flagged, 0));
+            db.Add(new ParseObservation
+            {
+                DocumentId = seed.Held, Classification = Classification.Public, Domain = "www.umea.se", PathPattern = "/*", DocumentType = "text/html",
+                Strategy = "parse=html(profile=www.umea.se@3)", Score = 1, ObservedAt = now,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var latest = await ObservationsAsync(seed.Clean);
+        latest.Select(o => o.GetProperty("parseRule").GetString()).ShouldBe(["protokoll@1", "protokoll@2", "protokoll@3", "protokoll@4", "protokoll@5"]);
+        var first = latest[0];
+        first.EnumerateObject().Select(p => p.Name).ShouldBe(["observedAt", "strategy", "parseRule", "parserBuild", "score", "metrics"]);
+        first.GetProperty("observedAt").GetDateTimeOffset().ShouldBe(now.AddHours(-1), TimeSpan.FromMilliseconds(1));
+        (first.GetProperty("strategy").GetString(), first.GetProperty("parserBuild").GetString(), first.GetProperty("score").GetDecimal())
+            .ShouldBe(("text-layer", "sha256:b", 0.8125m));
+        first.GetProperty("metrics").EnumerateObject().Select(m => (m.Name, m.Value.GetDouble()))
+            .ShouldBe([("strategy.docling-ocr", 0.25), ("strategy.text-layer", 0.75), ("tables", 3)]); // numbers only, no text of the document
+
+        var html = (await ObservationsAsync(seed.Held)).ShouldHaveSingleItem();
+        html.GetProperty("strategy").GetString().ShouldBe("parse=html(profile=www.umea.se@3)");
+        html.GetProperty("parseRule").ValueKind.ShouldBe(JsonValueKind.Null);
+        html.GetProperty("metrics").EnumerateObject().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Clearing_pii_needs_manage_a_reason_of_ten_and_a_flagged_document_and_enqueues_clear_pii_flag()
     {
         var seed = await SeedAsync();

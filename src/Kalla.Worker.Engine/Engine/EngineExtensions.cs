@@ -67,7 +67,6 @@ public static class EngineExtensions
         services.TryAddSingleton<INodeOutputStore, PostgresNodeOutputStore>();
         services.TryAddSingleton<IEmbeddingProfileStore, PostgresEmbeddingProfileStore>();
         services.TryAddSingleton<IEmbeddingCache, PostgresEmbeddingCache>();
-        services.TryAddSingleton<IParseObservationStore, PostgresParseObservationStore>();
         services.TryAddSingleton<IChunkSetStore, PostgresChunkSetStore>();
         builder.AddRagProcessing();
 

@@ -532,12 +532,47 @@ public sealed class StageRuleTests
 
         var observation = ParseObservations.Create(Guid.CreateVersion7(), "public", new Uri("https://www.umea.se/kommun/protokoll/2024/kf-12.pdf"), null, "pdf", parsed, ProcessingHarness.Now);
         (observation.Domain, observation.PathPattern).ShouldBe(("www.umea.se", "/kommun/protokoll/0/*"));
-        // One strategy fits the column (varchar(30)); the shares are metrics (A-46: the first real writer of the table).
-        observation.Strategy!.Length.ShouldBeLessThanOrEqualTo(30);
-        observation.Metrics!.ShouldContain("\"strategy.");
-        ParseObservations.Create(Guid.CreateVersion7(), "public", new Uri("https://www.umea.se/a"), null,
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", parsed, ProcessingHarness.Now).DocumentType!.Length.ShouldBe(30);
+        // One strategy, the shares are metrics; off the parser route no rule, build or tables.
+        observation.Strategy.ShouldBe("unknown");
+        observation.Metrics!.ShouldContain("\"strategy.unknown\":1");
+        observation.Metrics!.ShouldNotContain("tables");
+        (observation.ParseRule, observation.ParserBuild).ShouldBe((null, null));
+        const string docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        ParseObservations.Create(Guid.CreateVersion7(), "public", new Uri("https://www.umea.se/a"), null, docx, parsed, ProcessingHarness.Now).DocumentType.ShouldBe(docx);
     }
+
+    [Fact]
+    public void An_observation_counts_the_pages_tables_and_reads_a_sheet_as_the_whole_file()
+    {
+        var sheets = new ParsedDocument
+        {
+            Strategy = "parse=auto[docling-xlsx]", ParseRule = "default@1", ParserBuild = "sha256:b",
+            Pages = [new DocPage(1) { TableCount = 2 }, new DocPage(2) { TableCount = 1 }],
+        };
+        var observation = Observe(sheets);
+        (observation.Strategy, observation.ParseRule, observation.ParserBuild).ShouldBe(("parse=auto[docling-xlsx]", "default@1", "sha256:b"));
+        observation.Metrics.ShouldBe("""{"strategy.parse=auto[docling-xlsx]":1,"tables":3}""");
+
+        // Parsed and stored before the pages carried their count: no count, rather than a wrong 0.
+        Observe(sheets with { Pages = [new DocPage(1)] }).Metrics!.ShouldNotContain("tables");
+    }
+
+    [Fact]
+    public void An_observations_values_are_bounded_to_their_columns()
+    {
+        // An astral character (two UTF-16 units) across each bound: half of one could not be sent to the database.
+        string Long(int bound) => new string('x', bound - 1) + "\U0001F600" + new string('y', 20);
+        var parsed = new ParsedDocument { Strategy = Long(255), ParseRule = Long(200), ParserBuild = Long(100) };
+        var observation = ParseObservations.Create(Guid.CreateVersion7(), "public", null, Long(499) + "/a.pdf", Long(255), parsed, ProcessingHarness.Now);
+        observation.Strategy.ShouldBe(new string('x', 254));
+        observation.DocumentType.ShouldBe(new string('x', 254));
+        observation.ParseRule.ShouldBe(new string('x', 199));
+        observation.ParserBuild.ShouldBe(new string('x', 99));
+        observation.PathPattern.ShouldBe("/" + new string('x', 498));
+    }
+
+    private static ParseObservationRecord Observe(ParsedDocument parsed) =>
+        ParseObservations.Create(Guid.CreateVersion7(), "public", new Uri("https://www.umea.se/a"), null, "x/y", parsed, ProcessingHarness.Now);
 
     [Fact]
     public void A_parsed_document_hash_covers_content_only()
@@ -545,5 +580,6 @@ public sealed class StageRuleTests
         var a = new ParsedDocument { Title = "T", Blocks = [new DocBlock(BlockKinds.Paragraph, "Text.")] };
         ProcessingJson.OutputHash(a).ShouldBe(ProcessingJson.OutputHash(a with { Blocks = [new DocBlock(BlockKinds.Paragraph, "Text.")] }));
         ProcessingJson.OutputHash(a).ShouldNotBe(ProcessingJson.OutputHash(a with { Title = "U" }));
+        ProcessingJson.OutputHash(a).ShouldBe(ProcessingJson.OutputHash(a with { ParserBuild = "sha256:b" }), "a parser upgrade that changes nothing re-keys nothing");
     }
 }
