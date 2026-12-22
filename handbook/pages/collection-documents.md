@@ -72,9 +72,10 @@ The *Fetched* column of the *Documents* tab shows when each document was last fe
 ### State
 
 The *State* column of the *Documents* tab shows one or more badges for each document: *Searchable* or *Not searchable*
-first, then *Personal data*, the decision (*Approved*, *False positive* or *Rejected*) or *Kept* when they apply. *Searchable* means the assistants can find
-the document now. *Not searchable* means it has no processed version in the search yet, for example during its first
-fetch, after a processing failure, or while it is kept out because of personal data.
+first, then *Personal data*, the decision (*Approved*, *False positive* or *Rejected*) or *Kept* when they apply.
+*Searchable* means the assistants can find the document now. *Not searchable* means it has no processed version in the
+search, for example during its first fetch, after a processing failure, or that it is kept out of the search: because of
+personal data, or because it was rejected.
 
 ### Personal data
 
@@ -105,11 +106,12 @@ administrator* sees *Show highlights* and *Reject* under the badges, to correct 
 
 ### Rejected
 
-*Rejected*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that the document
-must not be used. It is out of the search in every knowledge base, public or not, and so is every later version of it,
-whatever personal data it holds, until someone approves it or marks it as a false positive. A rejected document never
-counts as approved, even if it was approved before. A *Platform administrator* or *Department administrator* sees
-*Show highlights*, *Approve* and *False positive* under the badges, to undo the reject; *Reject* is not offered again.
+*Rejected*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that the
+document must not be used. It is *Not searchable*: out of the search in every knowledge base, public or not, and so is
+every later version of it, whatever personal data it holds, until someone approves it or marks it as a false positive. A
+rejected document never counts as approved, even if it was approved before. A *Platform administrator* or *Department
+administrator* sees *Show highlights*, *Approve* and *False positive* under the badges, to undo the reject; *Reject* is
+not offered again.
 
 ### Kept
 
@@ -232,8 +234,9 @@ The questions below are the ones people ask about the *Documents* tab. Each erro
 
 A document marked *Not searchable* on the *Documents* tab has no processed version in the search. It is new and still
 being processed, its processing failed (the run on its source's page says why), or it is kept out because of personal
-data in a *Public* knowledge base, shown by the badge *Personal data*. A department administrator releases it with
-*Approve* or *False positive*, or the text is fixed where the document comes from and fetched again.
+data in a *Public* knowledge base, shown by the badge *Personal data*, or because someone rejected it, shown by the
+badge *Rejected*. A department administrator releases it with *Approve* or *False positive*, or the text is fixed where
+the document comes from and fetched again.
 
 ### Why is there no Approve button?
 

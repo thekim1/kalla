@@ -18,6 +18,7 @@ using Kalla.Pipelines.Sources;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Documents;
 
 namespace Kalla.AdminApi.Sources;
 
@@ -178,10 +179,11 @@ public static class SourceEndpoints
     internal static async Task<List<SourceSummary>> ListAsync(AdminContext admin, Guid collectionId, CancellationToken ct)
     {
         _ = await CollectionEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == collectionId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        // Searchable documents: the count of the knowledge base list (#374).
+        var searchable = DocumentEndpoints.Searchable(admin.Db.Documents, admin.Db.ChunkSets);
         return await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == collectionId && s.DeletedAt == null).OrderBy(s => s.Name)
             .Select(s => new SourceSummary(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.State,
-                // Live documents (they have a live chunk set, so they can be found): the count of the knowledge base list (#374).
-                admin.Db.Documents.Count(d => d.SourceId == s.Id && d.DeletedAt == null && d.LiveChunkSetId != null),
+                searchable.Count(d => d.SourceId == s.Id),
                 admin.Db.Runs.Where(r => r.SourceId == s.Id).OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
                     .Select(r => new SourceLastRun(r.Id, r.State, r.StartedAt, r.FinishedAt)).FirstOrDefault()))
             .ToListAsync(ct);

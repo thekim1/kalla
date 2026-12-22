@@ -31,6 +31,8 @@ const title = computed(() => {
   return d ? (d.title ?? d.displayName ?? d.url ?? DOCUMENT.fallbackTitle) : DOCUMENT.fallbackTitle
 })
 const passages = computed(() => document_.value?.chunkSets.find((s) => s.id === document_.value?.liveChunkSetId)?.chunkCount ?? 0)
+/** In the search: the current set is live; a held set (personal data, or a rejected document) is not (processing §9.5). */
+const searchable = computed(() => document_.value?.chunkSets.some((s) => s.id === document_.value?.liveChunkSetId && s.state === 'live') ?? false)
 const latest = computed(() => document_.value?.runItems[0] ?? null)
 
 async function load(id: string): Promise<void> {
@@ -80,7 +82,7 @@ watch(
         <DetailRow v-if="document_.url" :label="DOCUMENT.address"><span class="break-all" data-test="document-url">{{ document_.url }}</span></DetailRow>
         <DetailRow v-else-if="document_.displayName" :label="DOCUMENT.fileName"><span class="break-all" lang="sv">{{ document_.displayName }}</span></DetailRow>
         <DetailRow :label="DOCUMENT.state">
-          <UiBadge :tone="document_.liveChunkSetId ? 'ok' : 'neutral'" :label="document_.liveChunkSetId ? COLLECTION.live : COLLECTION.notLive" />
+          <UiBadge :tone="searchable ? 'ok' : 'neutral'" :label="searchable ? COLLECTION.live : COLLECTION.notLive" data-test="document-state" />
         </DetailRow>
         <DetailRow v-if="latest" :label="DOCUMENT.outcome">
           <span class="grid gap-1">

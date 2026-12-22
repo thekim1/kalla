@@ -375,7 +375,7 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         var row = (await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}", Ct)).GetProperty("items").EnumerateArray()
             .Single(d => d.GetProperty("id").GetGuid() == seed.Clean);
         (row.GetProperty("piiCleared").GetBoolean(), row.GetProperty("piiDecision").GetString(), row.GetProperty("live").GetBoolean())
-            .ShouldBe((false, "rejected", true));
+            .ShouldBe((false, "rejected", false), "the held set keeps the pointer, and is not in the search");
         (row.GetProperty("canonicalUrl").GetString(), row.GetProperty("url").GetString()).ShouldBe((canonical, canonical + "/?utm_source=nyhetsbrev"));
         var page = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Clean}", Ct);
         page.GetProperty("piiClearedAt").ValueKind.ShouldBe(JsonValueKind.Null, "no Cleared for public");
@@ -393,6 +393,63 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         using var cleared = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-clear", new { reason = "Uppgifterna är kommunens egna.", verdict = "approved" }, Ct);
         cleared.StatusCode.ShouldBe(HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync(Ct));
         Valid<ClearPiiFlagCommand>(await JobAsync($"pii-clear:{seed.Clean}"));
+    }
+
+    /// <summary>
+    /// The state of the document's current set, as the worker leaves it (PiiRejectCommandTests, PiiClearCommandTests): a held
+    /// set keeps <c>LiveChunkSetId</c>, since the clear releases it.
+    /// </summary>
+    private async Task SetStateAsync(Guid document, string state, bool flagged, string? decision)
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.ChunkSets.Where(cs => cs.DocumentId == document).ExecuteUpdateAsync(u => u.SetProperty(cs => cs.State, state).SetProperty(cs => cs.PiiFlagged, flagged), Ct);
+        await db.Documents.Where(d => d.Id == document).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, decision), Ct);
+    }
+
+    [Theory]
+    [InlineData(PiiDecisions.Rejected, false)]
+    [InlineData(null, true)]
+    public async Task A_held_document_is_not_searchable_in_the_lists_the_attachments_and_the_counts_until_a_clear(string? decision, bool flagged)
+    {
+        var seed = await SeedAsync();
+        var mail = await SeedMailAsync(seed);
+        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var collection = await db.Sources.Where(s => s.Id == seed.Source).Select(s => s.CollectionId).SingleAsync(Ct);
+
+        db.Uploads.Add(new Upload
+        {
+            SourceId = seed.Source, Classification = Classification.Public, BatchId = Guid.CreateVersion7(), FileName = "taxa.pdf", Bytes = 1, State = UploadStates.Indexed,
+            Sha256 = RandomNumberGenerator.GetBytes(32), DocumentId = seed.Clean, UploadedBy = "anna", UploadedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync(Ct);
+
+        async Task<(bool Clean, bool Pdf, bool Attachment, bool File, int Source, int Collection, int Listed)> SeenAsync()
+        {
+            var rows = (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&limit=200", Ct)).GetProperty("items").EnumerateArray()
+                .ToDictionary(d => d.GetProperty("id").GetGuid(), d => d.GetProperty("live").GetBoolean());
+            var attachment = (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{mail.Email}", Ct)).GetProperty("attachments").EnumerateArray()
+                .Single(a => a.GetProperty("id").GetGuid() == mail.Pdf);
+            var file = (await viewer.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.Source}/files", Ct)).GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
+            var source = (await viewer.GetFromJsonAsync<JsonElement[]>($"/api/collections/{collection}/sources", Ct))!.ShouldHaveSingleItem();
+            var detail = await viewer.GetFromJsonAsync<JsonElement>($"/api/collections/{collection}", Ct);
+            var listed = (await viewer.GetFromJsonAsync<JsonElement>("/api/collections?pageSize=200", Ct)).GetProperty("items").EnumerateArray()
+                .Single(c => c.GetProperty("id").GetGuid() == collection);
+            return (rows[seed.Clean], rows[mail.Pdf], attachment.GetProperty("live").GetBoolean(), file.GetProperty("live").GetBoolean(),
+                source.GetProperty("documents").GetInt32(),
+                detail.GetProperty("documentCount").GetInt32(), listed.GetProperty("documentCount").GetInt32());
+        }
+
+        (await SeenAsync()).ShouldBe((true, true, true, true, 3, 3, 3)); // the flagged live one is the third
+
+        await SetStateAsync(seed.Clean, ChunkSetStates.Held, flagged, decision);
+        await SetStateAsync(mail.Pdf, ChunkSetStates.Held, flagged, decision);
+        (await SeenAsync()).ShouldBe((false, false, false, false, 1, 1, 1));
+
+        // The clear releases the held set (PiiClearCommandTests).
+        await SetStateAsync(seed.Clean, ChunkSetStates.Live, flagged, PiiDecisions.Approved);
+        await SetStateAsync(mail.Pdf, ChunkSetStates.Live, flagged, PiiDecisions.Approved);
+        (await SeenAsync()).ShouldBe((true, true, true, true, 3, 3, 3));
     }
 
     [Fact]

@@ -213,12 +213,15 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
-  // The six states of the review (admin design §5.5.3, processing §9.5): a wrong decision is corrected with Reject (#1639).
+  // The states of the review (admin design §5.5.3, processing §9.5): a wrong decision is corrected with Reject (#1639).
   it.each<[string, Partial<PiiRow>, string[]]>([
     ['needing a decision', { state: 'held' }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
     ['approved', { piiDecision: 'approved' }, ['Show highlights', 'Reject']],
     ['a false positive', { piiDecision: 'false_positive', piiFalsePositiveTypes: ['phone'] }, ['Show highlights', 'Reject']],
     ['rejected', { state: 'held', piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    // Decided, and its later version held while its names are checked: not flagged.
+    ['approved, its current version not flagged', { state: 'held', flagged: false, nerPending: true, typesFired: [], piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive, its current version not flagged', { state: 'held', flagged: false, nerPending: true, typesFired: [], piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
     // A re-flag clears the decision and keeps the clearance: approved once, not reviewed again.
     ['approved but flagged anew', { state: 'held', piiClearedAt: '2026-11-20T09:00:00Z' }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
     // In the report without either: held while its names are checked.

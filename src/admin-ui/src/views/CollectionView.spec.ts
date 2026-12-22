@@ -27,7 +27,9 @@ const base: Collection = collection({ usedBy: [collectionUser({ published: false
 function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   return {
     id: 'doc', sourceId: 's1', title: 'Altan', url: 'https://www.umea.se/altan', displayName: null, mediaType: 'text/html', parseOutcome: 'ok',
-    piiFlagged: false, piiCleared: false, piiHeld: false, held: false, live: true, sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
+    piiFlagged: false, piiCleared: false, piiHeld: false, held: false,
+    // A held set is not searchable: flagged and held, or a rejected document's (processing §9.5).
+    live: !overrides.piiHeld && overrides.piiDecision !== 'rejected', sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
     parentDocumentId: null, parentTitle: null, piiDecision: null, canonicalUrl: null, ...overrides,
   }
 }
@@ -147,12 +149,15 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     globalThis.document.body.innerHTML = ''
   })
 
-  // The six states of the review (admin design §5.5.2, processing §9.5): a wrong decision is corrected with Reject (#1639).
+  // The states of the review (admin design §5.5.2, processing §9.5): a wrong decision is corrected with Reject (#1639).
   it.each<[string, Partial<DocumentSummary>, string[]]>([
     ['needing a decision', { piiFlagged: true, piiHeld: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
     ['approved', { piiFlagged: true, piiCleared: true, piiDecision: 'approved' }, ['Show highlights', 'Reject']],
     ['a false positive', { piiFlagged: true, piiCleared: true, piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
-    ['rejected', { piiFlagged: true, live: false, piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    ['rejected', { piiFlagged: true, piiHeld: true, piiDecision: 'rejected' }, ['Show highlights', 'Approve', 'False positive']],
+    // A later version without personal data keeps the decision.
+    ['approved, its current version not flagged', { piiCleared: true, piiDecision: 'approved' }, ['Show highlights', 'Reject']],
+    ['a false positive, its current version not flagged', { piiCleared: true, piiDecision: 'false_positive' }, ['Show highlights', 'Reject']],
     // A re-flag clears the decision and keeps the clearance: approved once, not reviewed again.
     ['approved but flagged anew', { piiFlagged: true, piiHeld: true, piiCleared: true }, ['Show highlights', 'Approve', 'False positive', 'Reject']],
     ['without a decision or a flag', {}, []],
@@ -187,6 +192,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, attachTo: globalThis.document.body })
     await flushPromises()
     expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.approved)
+    expect(wrapper.get('tbody').text()).toContain(COLLECTION.live)
 
     await wrapper.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
@@ -198,6 +204,8 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     await flushPromises()
     expect(reject).toHaveBeenCalledWith('doc', 'Godkänt av misstag: en privatpersons nummer.')
     expect(wrapper.get('[data-test=pii-decision]').text()).toBe(PII_DECISION.rejected)
+    expect(wrapper.get('tbody').text()).toContain(COLLECTION.notLive)
+    expect(wrapper.get('tbody').text()).not.toContain(COLLECTION.live)
     expect(wrapper.findAll('tbody button[data-test^=pii-]').map((b) => b.text())).toEqual(['Show highlights', 'Approve', 'False positive'])
     wrapper.unmount()
     globalThis.document.body.innerHTML = ''
