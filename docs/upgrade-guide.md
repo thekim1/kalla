@@ -232,29 +232,45 @@ section says whether the earlier image serves the updated database.
   outage of every service (announce it). Seven migrations (`JobLeaseNumber`, `FailedFetchIndex`, `ServiceInstances`,
   `PiiDecisions`, `AuditRetentionStep`, `ParseObservationsComplete`, `SiteProfilePreviousVersion`); no variable is
   required. Update the stack once with the release's `compose.portainer.yaml` asset. A Compose host follows *Upgrade
-  procedure (Compose host)*; on a two-slot host run `deploy/rolling-update.sh --with-postgres`. **Before the update:**
-  replace old gateway keys, and look at what the first night removes (the next three points).
+  procedure (Compose host)*; on a two-slot host run `deploy/rolling-update.sh --with-postgres`. On Kubernetes nothing
+  has to be scaled down first: the *no* is only the database's restart. **Before the update:** replace old gateway keys,
+  and look at what is removed afterwards (the next four points).
 - **Installed before 0.9.0, also when upgraded since: replace the old gateway keys before this update.** A key that
   begins with `ume-sk-` (or `ume-dk-`, the Data API's) is refused with `401` as soon as the gateway runs 0.16.0, also
-  during a grace period. Search for `ume-` under *Access* in the gateway's admin:
+  during a grace period. In the gateway's admin, search for `ume-` under *Access → Keys*:
   - **Role *Assigned*** (the keys assistants and knowledge bases run on): do nothing. They are never sent, so they keep
     working, and they can't be rotated.
   - **An application's key:** *Rotate*, and give the application the new key before the update.
-  - **Källa's three keys** (`rag-api`, `rag-admin`, `rag-worker`): *Rotate* with a grace period, then delete the file
-    `rag-<service>` under `Kalla/` and under `Ume.Rag/`, where they exist, in the volume `<stack>_integration-secrets`,
-    and update the stack with its **present** file. On a Compose host, rotate as in
-    [the production setup](production-setup.md#gateway-credential-keys). A key set as `KALLA_*_GATEWAY_KEY` is changed
-    in that variable. Check that Källa answers, then do this update.
-- **Old audit entries are removed** (#1601): from the first night after the upgrade, audit log entries older than
-  *Audit log kept (days)* under *Settings* → *Retention* (730 days unless changed) are deleted, with the records of tool
-  calls and of changed tool definitions of the same age. To keep every entry, empty the setting before the upgrade.
+  - **Källa's three keys** (`rag-api`, `rag-admin`, `rag-worker`), in a Portainer stack: *Rotate* each with a grace
+    period, and give Källa the new secret in one of two ways. *Only Portainer:* paste the secret that *Rotate* shows
+    into the stack variable `KALLA_API_GATEWAY_KEY`, `KALLA_ADMIN_GATEWAY_KEY` or `KALLA_WORKER_GATEWAY_KEY`; a set
+    variable wins over the file. *With a shell on the host:* remove the old files, and the gateway writes the new
+    secrets:
+
+    ```bash
+    docker run --rm -v <stack>_integration-secrets:/s alpine sh -c \
+      'rm -f /s/*/rag-api /s/*/rag-admin /s/*/rag-worker'
+    ```
+
+    Then update the stack with its **present** file, check that Källa answers, and only then do this update. On a
+    Compose host, rotate as in [the production setup](production-setup.md#gateway-credential-keys).
+  - **A Data API key (`ume-dk-`)** is under *Access → Data API access* and can't be rotated: create a new one, give it to
+    the reporting tool, then revoke the old one.
+- **Old audit entries are removed**: from the first night after the upgrade, audit log entries older than
+  *Audit log kept (days)* under *Settings* → *Retention* are deleted, with the records of tool calls and of changed tool
+  definitions of the same age. The default is 730 days, so nothing goes until an entry is two years old; look if you
+  lowered it. To keep every entry, empty the setting before the upgrade (0.14.1 calls it *Audit retention days*).
   The database grant the nightly job needs comes with the migration service's role script, which runs at every start:
   nothing to run by hand.
-- **Old quarantined files are removed** (#1636): in the first night after the upgrade every file the malware scan held
+- **Old quarantined files are removed**: in the first night after the upgrade every file the malware scan held
   back whose *Deleted on* date has passed (30 days after it was found, unless changed) leaves the source's quarantine
-  list, and its stored copy is purged after *Deleted files kept (days)*. Note what you need from the list (*Held and
+  list, and its stored copy is purged after *Deleted files kept (days)* (in 0.14.1 *Blob purge
+  delay days*). Note what you need from the list (*Held and
   quarantined* on the source's page) before the upgrade.
-- **The database image is new, so the database restarts** (pgvector 1.0.0, #1626): a short outage of every service while
+- **A website page that keeps failing is now removed**: one that answers with a server error or times out in four
+  runs in a row over at least 14 days, as a page answering 403 already was. When many pages are, the run waits for a
+  decision. *Failures by reason* on a run's page lists them.
+- **The database image is new, so the database restarts** (pgvector 1.0.0): a short outage of every service while
   `kalla-postgres` is replaced. **No SQL by hand** in the Portainer stack or on a Compose host: the one-shot
   `kalla-roles` updates the vector extension before the migrations, and its log ends with *updated the vector extension
   from 0.8.7 to 1.0.0* (*vector extension 1.0.0 is current* on later starts); if it fails, `kalla-migrate` and the
@@ -273,12 +289,16 @@ section says whether the earlier image serves the updated database.
   set to less than 60, remove it: it now also covers the time until the model begins to answer. A proxy of your own in
   front of kalla-api needs a read timeout well above 60 seconds (the examples have 300 to 600): nothing is sent while
   the model thinks.
+- **An application of your own that sends `x-ume-…` headers to the gateway** must send `x-fors-…` before the update. The
+  old names are ignored without an error, `x-ume-max-residency` among them: the request is then limited only by what
+  its key allows. `/v1/ume/context` is gone (`/v1/fors/context`).
 - **A gateway that runs elsewhere**: update Källa first, then the gateway. From Fors 0.12.1 or older, it goes to 0.15.1
   before 0.16.0.
 - **Portainer: one update from 0.9.1 or later.** From 0.9.0 or earlier, update to 0.14.1 first
   ([Portainer](portainer.md#upgrade)): the gateway no longer converts a stack from before the rename to Fors.
 - The volumes `<stack>_ume-certs` and `<stack>_ume-secrets` are no longer used. Remove them when the stack runs.
-- **Alerts to Teams or Slack** need outbound HTTPS from the gateway to that service.
+- **Alerts to Teams or Slack** (new, optional): set `FORS_ALERT_WEBHOOK_URL` and `FORS_ALERT_WEBHOOK_FORMAT` (`Teams`,
+  `Slack` or `Json`). The gateway then needs outbound HTTPS to that service.
 - **GDM prices at Riksbanken's daily rate** (Fors 0.15.1): turn it on for a GDM provider in the gateway only after every
   admin API instance runs the new version; the admin API then needs outbound HTTPS to `api.riksbank.se`.
 - **Escrow the keys again** after this update, on every installation (`deploy/escrow-keys.sh`, then `--verify`): the
@@ -286,7 +306,7 @@ section says whether the earlier image serves the updated database.
   on a Portainer stack the gateway's pepper and Data Protection certificate. Until then `--verify` names them as
   `FAIL … not in the escrow set`. A Portainer stack can now be backed up with `deploy/backup-stack.sh` on a schedule
   of your own ([backup and restore](backup-and-restore.md#the-portainer-stack)).
-- **Telemetry has Källa's own variables** (#1374). On a Compose host, rename `FORS_OTEL_ENDPOINT` to
+- **Telemetry has Källa's own variables**. On a Compose host, rename `FORS_OTEL_ENDPOINT` to
   `KALLA_OTEL_ENDPOINT` in `/etc/kalla/.env` (`sudo ./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>`,
   then delete the `FORS_OTEL_ENDPOINT` line), and the same for `FORS_OTEL_TRACES_SAMPLER` and
   `FORS_OTEL_TRACES_SAMPLER_ARG` if you set them (`KALLA_OTEL_TRACES_SAMPLER`, `KALLA_OTEL_TRACES_SAMPLER_ARG`); then
@@ -309,9 +329,11 @@ section says whether the earlier image serves the updated database.
 - **A website that shows its sign-in page also as its robots.txt** is not fetched until robots.txt answers with
   rules or with 404. A run then says that robots.txt could not be read, and nothing is removed. robots.txt can be
   ignored for the host under *Settings → Website fetching → Host politeness*, with a reason.
-- **Rolling back past this release** works, as far as the database image goes: pgvector 0.8.7 serves the updated
-  database, with the earlier release's files or with only `KALLA_POSTGRES_IMAGE` set back. In the second case
-  `kalla-roles` warns in its log that the extension is newer than the server's, and the stack starts.
+- **Rolling back past this release** works: 0.14.1's services run on the new schema. They know nothing of documents
+  rejected in the personal-data review since, so such a document can return to the search. The database image can stay
+  or go back too: pgvector 0.8.7 serves the updated database, with the earlier release's files or with only
+  `KALLA_POSTGRES_IMAGE` set back. In the second case `kalla-roles` warns in its log that the extension is newer than
+  the server's, and the stack starts.
 
 ## 0.14.1
 
