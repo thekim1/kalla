@@ -106,10 +106,13 @@ of K-26 (K-44, done). **User, 2026-12-21:** pgvector 1.0.0, with the extension u
 #1626), and *Reject* offered on a document already approved or marked a false positive (K-53, done, #1639). **Self-learning crawl** (user, 2026-12-20;
 [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)): a re-learning that proposes instead of
 replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45, done), the source
-preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47), what
+preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47, done), what
 learning did on the run page and in the profile's history (K-48), a parse-rule page with a preview of an unsaved rule
-(K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51). Beside them,
-what is open without an input:
+(K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51). **Events
+tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)): questions about the
+municipality's holiday calendar through a second hosted tool server, off by default: the server and its tool on a fixture
+(K-54), the hourly fetch (K-55), the deployment (K-56), the event's link in the answer (K-57) and a live run that waits
+for the user (K-58). Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The

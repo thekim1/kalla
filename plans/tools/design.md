@@ -1066,6 +1066,31 @@ validated (fail to start on an invalid file):
 - The first skill using it: "Bygglov" (§3.2) in a pilot assistant, which it makes use tools; its test questions include fee questions with
   `expected_tools: ["kommun/calculate_fee"]`.
 
+### 8.6 Second server: `kalla-mcp-evenemang`, the holiday calendar
+
+Added 2026-12-22 (Decisions "Tools and MCP"; #1655; K-54 to K-58). The findings, the options and the reasons are in
+[`../proposals/events-tool.md`](../proposals/events-tool.md). `src/Kalla.Mcp.Evenemang` follows §8.1 and has one tool,
+`search_events`, over the municipality's holiday calendar (*Händer på lovet*).
+
+- **A server of its own**, not a tool in `kalla-mcp-kommun`: the levels, `ContainsThirdPartyText` and the way out are per
+  server, and organisers write the event texts.
+- **Contract:** the inputs, output, statuses, limits and Swedish texts are the proposal's §3, adopted here. The server
+  resolves periods and weekdays itself in Europe/Stockholm; it groups rows with the same name, text, categories and
+  `isFree`; it leaves out what has ended; a result is at most 12,000 characters, unescaped; every result says how far
+  the calendar reaches, when it was fetched and what it covers. It never fills a gap: `no_match`, `outside_data` and
+  `empty` are answers of their own, a copy older than 6 hours is marked `stale`, and with no copy or one older than 72
+  hours the result is an error.
+- **`OpenWorld = false`, and why it holds:** the tool searches a copy in memory. No argument reaches an outbound request,
+  and no call starts one. A test holds the rule, since §5.4's exfiltration leg rests on it.
+- **Levels:** `Residency OnPrem`, clearance `internal`, result level `public`, `ContainsThirdPartyText = true`.
+- **Text from outside:** plain text only, names cut at 120 and texts at 500 characters, e-mail addresses and phone
+  numbers masked, web addresses removed; a link only as `https` to a host in `Events:LinkHosts`.
+- **The source** is behind one interface: a file (`Events:SourceFile`, development and tests only, as is the set clock `Events:Now`) or the page at
+  `Events:SourceUrl`, whose embedded JSON is read and validated as the proposal's §4 says. The last good copy is kept in
+  memory. The worker's fetcher is not used: there is one address, from the configuration, and redirects are refused.
+- **Deployment:** its own Compose profile `mcp-evenemang`, not §8.3's `mcp`, so that an upgrade never opens a way out;
+  its network `mcp-evenemang-egress` reaches the sign-in provider, the OTLP endpoint and the source's host.
+
 ## 9. Audit and security events
 
 ### 9.1 Tool-call audit (`audit."ToolCallEvents"`, written by the process that ran the call)

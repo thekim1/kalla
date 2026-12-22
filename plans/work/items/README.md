@@ -212,6 +212,15 @@ Two answers from the user while K-34 to K-44 were built. **#1626:** K-52 takes p
 Portainer stack has no step that updates the extension. **#1639:** K-53 offers *Reject* on a document already approved or
 marked a false positive; the API and the worker accept it since K-34.
 
+### Events tool (user, 2026-12-22)
+
+#1655: assistants answer questions about the municipality's holiday calendar (*Händer på lovet*) through a tool
+(Decisions "Tools and MCP"; [`events-tool.md`](../../proposals/events-tool.md); tools design §8.6). K-54 builds the server
+`kalla-mcp-evenemang` and its tool on an invented fixture, K-55 the hourly fetch of the page, K-56 the deployment on
+Compose, Portainer and Kubernetes under a profile of its own, off by default, K-57 the event's link in the answer, and
+K-58 the live run, which waits for the user. The repository is public: no real event text, image or person goes into it,
+and no test calls the live sites.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
