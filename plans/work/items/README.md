@@ -221,6 +221,15 @@ Compose, Portainer and Kubernetes under a profile of its own, off by default, K-
 K-58 the live run, which waits for the user. The repository is public: no real event text, image or person goes into it,
 and no test calls the live sites.
 
+### Sources that need a sign-in (user, 2026-12-22)
+
+#1658 and #1660: Decisions "Sources that need a sign-in"; [`signed-in-sources.md`](../../proposals/signed-in-sources.md) is
+the design until each item moves its part. **K-59 first**, for every source: today's faults at a sign-in wall. Then the
+access rules, before any secret exists: K-60 (closed sources), K-61 (approval and reserved hosts) and K-62 (the partition).
+Then K-63 (header and HTTP Basic) and K-64 (signed out). K-65 is the spike of a service account at single sign-on, whose
+answer goes to the user. Client credentials, certificates and a scripted upload come after these. The repository is
+public: nothing about a real organisation's sign-in goes into it.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

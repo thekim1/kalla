@@ -812,6 +812,28 @@ rendered text as a hint only. The renderer is no go-live gate for the server-ren
 
 *From:* log rows 41, 55, 115; decided by user, 2026-11-07; render cap and ready rule by user, 2026-11-08.
 
+### Sources that need a sign-in
+
+A site that is not open to everyone is taken in as a **closed source**, also when it lets Källa in by server address.
+Källa has no permissions per document, so the rules follow the content. A closed source and its knowledge base are never
+`public`, without exception, and their level can't be lowered. The admin states who can read the pages today, and sharing
+and assistant audiences follow that; mixed or unknown access is refused. MCP is off for it until a platform admin allows
+it. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
+site owner's consent) for 12 months. When it is not renewed the crawl stops at once, and the content leaves the index
+after 90 days. An approved closed host is reserved for its sources, previews included, and each closed source has its own
+partition of the frontier and raw content.
+
+The preferred way in is a **door the site's owner opens for the robot**: server address, header, HTTP Basic, later client
+credentials or a client certificate; also for a site behind single sign-on. A service account signing in at single sign-on
+is tested in a spike first; if that works it is offered off by default, turned on per deployment and approved per source.
+**Never automated:** a person's own account, a copied session cookie, MFA codes, BankID, SITHS or other e-identification,
+CAPTCHAs. Secrets are write-only, in a table of their own, wrapped by a master key of their own, and go only to approved
+hosts over https. A crawl that finds itself signed out stops, stores nothing and deletes nothing. **Order:** today's faults
+at a sign-in wall first (for every source), then the access rules, then the first credentials, with the spike beside them.
+Detail: `proposals/signed-in-sources.md`.
+
+*From:* decided by user, 2026-12-22 (#1658, #1660).
+
 ### Crawlee review: ideas adopted
 
 Adopted: meta refresh as a redirect hop; `redirect.cookie_required`; sniffing a missing or `octet-stream` type; per-host soft-404 fingerprint; challenge pages transient, never evaded; sitemap retries, text sitemaps, `/sitemap_index.xml`; in the renderer bounded operations, navigations, popups and downloads as hops or links, per-page cookies, `scrollToLoad`. Shadow-DOM flattening and same-host iframe inlining
