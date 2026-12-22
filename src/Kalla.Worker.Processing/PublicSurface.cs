@@ -271,8 +271,6 @@ using System.Diagnostics.CodeAnalysis;
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.INodeOutputStore",
     Justification = "Public surface (#511).")]
-[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.IParseObservationStore",
-    Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.NodeOutputRecord",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.ParseObservationRecord",
@@ -286,8 +284,6 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.PostgresEmbeddingProfileStore",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.PostgresNodeOutputStore",
-    Justification = "Public surface (#511).")]
-[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.PostgresParseObservationStore",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.Vectors",
     Justification = "Public surface (#511).")]

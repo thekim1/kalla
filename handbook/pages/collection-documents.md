@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=documents
 policy: read
 topics: [knowledge-bases, personal-data]
-also: [document list, personal data, flagged document, clear a document, approve a document, false positive, reject a document, rejected, not reviewed, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
+also: [document list, document details, parse quality, OCR, scanned document, score, personal data, flagged document, clear a document, approve a document, false positive, reject a document, rejected, not reviewed, held document, searchable, dokument, dokumentlista, dokumentets detaljer, tolkningskvalitet, skannat dokument, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
 since: 0.13.0
 generated: false
 ---
@@ -62,8 +62,37 @@ and no flagged document, the list says "No documents with personal data."
 ### Document
 
 The *Document* column of the *Documents* tab shows each document's title, or its file name or web address when it has no
-title; for a web page the address is shown under the title in smaller type. The documents are not links: a document's
-text is read from its file's details on the *Content* tab, or through *Show highlights* for a flagged one.
+title; for a web page the address is shown under the title in smaller type. Select the title to open the document's
+details. A document's text is not shown there: it is read from its file's details on the *Content* tab, or through
+*Show highlights* for a flagged one.
+
+### A document's details
+
+A document's details, opened by selecting its title on the *Documents* tab, show its *Type*, its *Address* or
+*File name*, its *State* (*Searchable* or *Not searchable*), the *Outcome* of its latest run with any reason, when it was
+*Fetched*, and *Passages*: the number of pieces of text it was cut into. An e-mail also lists its *Attachments*, each a
+document of its own, and an attachment links to its e-mail. Everyone who can see the *Documents* tab can open the details.
+
+### Parse quality
+
+*Parse quality*, at the end of a document's details, shows how well the text could be read from the document the last time
+it was processed. A row that does not apply to the document is left out: a web page has no rule, no tables and no pages.
+
+| Row | What it says |
+|---|---|
+| *Read* | When the document was read. |
+| *Method* | How the text was read, and for a document with pages which share of the pages each method read: *Text stored in the file*, *Layout*, or text recognition (OCR) of images and scanned pages. |
+| *Rule* | The rule for reading the document: *Standard*, *Minutes*, *Regulations*, or one *Made by an administrator*. |
+| *Score* | An estimate of how much text was read and how clean it is, from 0% to 100%. |
+| *OCR confidence* | How sure the text recognition was, on the pages that needed it. |
+| *Tables* | How many tables were found. |
+| *Empty pages* | The share of the pages where no text was found although the page is not blank. |
+
+A short document gets a low *Score* even when all its text was read, since the score counts the amount of text. A low
+*OCR confidence* or many *Empty pages* means the assistants may miss or misread parts of the document; a better scan, or
+the original file instead of a scanned one, helps. The up to four readings before the latest are under it, behind a line
+such as "2 earlier readings"; compare them to see whether a new version of the file was read better. "Nothing is recorded
+about how this document was read." is shown for a document that has not been read yet, or not for a long time.
 
 ### Fetched
 

@@ -21,7 +21,7 @@ const clean = { flagged: false, typesFired: [] }
 const detail = (overrides: Partial<DocumentDetail>): DocumentDetail => ({
   id: 'd1', sourceId: 's1', identityKind: 'upload', title: null, url: null, displayName: null, mediaType: null, parseOutcome: 'ok', fetchedAt: null,
   liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null, depth: 0, attachments: [],
-  piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, ...overrides,
+  piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, parseObservations: [], ...overrides,
 })
 
 function pick(wrapper: ReturnType<typeof mount>, test: string, files: File[]): Promise<void> {

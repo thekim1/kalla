@@ -157,6 +157,16 @@ internal abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
 
         /// <summary>The cleaned parse, for the <c>ParseObservations</c> row the segment commit writes (processing design §3.5).</summary>
         public ParsedDocument? Observed { get; init; }
+
+        /// <summary>The row of this parse of <paramref name="document"/>, for the commit that hands it to <c>embed</c>.</summary>
+        public ParseObservationRecord? Observation(DocumentRow document, DateTimeOffset now)
+        {
+            ArgumentNullException.ThrowIfNull(document);
+            Uri.TryCreate(document.Url, UriKind.Absolute, out var url);
+            return Observed is null
+                ? null
+                : ParseObservations.Create(document.Id, document.Classification, url, document.DisplayName, Facts.MediaType ?? "unknown", Observed, now);
+        }
     }
 
     /// <summary>A parser-bound document at the end of the <c>fetch</c> job: the <c>parse</c> job continues from <paramref name="DetectKey"/>.</summary>
@@ -281,7 +291,10 @@ internal sealed class ProcessingSegment(
         {
             ParseRuleKey = ChunkSetSalt.Of(ChunkSetSalt.Rule(AdminParseRuleSet.Key(run.ParseContext!.Rules)), forcedExecutionId),
             Attachments = run.Parsed?.Attachments,
-            Observed = run.Cleaned ?? run.Parsed,
+            // The cached stages hold no build: a parse from the cache was made by the build its key names.
+            Observed = (run.Cleaned ?? run.Parsed) is { } observed
+                ? observed with { ParserBuild = run.Parsed?.ParserBuild ?? run.ParseContext.ParserBuild }
+                : null,
         };
     }
 

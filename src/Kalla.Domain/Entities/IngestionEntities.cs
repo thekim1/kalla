@@ -801,7 +801,10 @@ public sealed class Run
     public DateTimeOffset? FinishedAt { get; set; }
 }
 
-/// <summary>A parse quality observation (<c>content."ParseObservations"</c>), input for P2 profile proposals.</summary>
+/// <summary>
+/// A parse quality observation (<c>content."ParseObservations"</c>): the document page shows a document's latest, and the
+/// re-learning trigger compares a host's.
+/// </summary>
 public sealed class ParseObservation
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -809,8 +812,19 @@ public sealed class ParseObservation
     public Guid DocumentId { get; set; }
     public required string Domain { get; set; }
     public required string PathPattern { get; set; }
+
+    /// <summary>The full media type.</summary>
     public string? DocumentType { get; set; }
+
+    /// <summary>The strategy most pages took, in full; each strategy's share is in <see cref="Metrics"/> as <c>strategy.&lt;name&gt;</c>.</summary>
     public string? Strategy { get; set; }
+
+    /// <summary>The applied parse rule's id and version, <c>default</c> included; null off the parser route.</summary>
+    public string? ParseRule { get; set; }
+
+    /// <summary>The parser's build hash; null off the parser route.</summary>
+    public string? ParserBuild { get; set; }
+
     public decimal Score { get; set; }
 
     /// <summary><c>jsonb</c>.</summary>

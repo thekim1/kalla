@@ -422,8 +422,8 @@ public sealed class EngineCommit : IAsyncDisposable
 
     private const string ObservationSql = """
         INSERT INTO content."ParseObservations" ("Id", "Classification", "DocumentId", "Domain", "PathPattern", "DocumentType", "Strategy", "Score",
-                                                "Metrics", "ObservedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                                                "Metrics", "ObservedAt", "ParseRule", "ParserBuild")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12)
         ON CONFLICT ("Id") DO NOTHING
         """;
 
@@ -570,7 +570,7 @@ public sealed class EngineCommit : IAsyncDisposable
             {
                 Db.P(observation.Id), Db.P(observation.Classification), Db.P(observation.DocumentId), Db.P(observation.Domain),
                 Db.P(observation.PathPattern), Db.P(observation.DocumentType), Db.P(observation.Strategy), Db.P(observation.Score),
-                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()),
+                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()), Db.P(observation.ParseRule), Db.P(observation.ParserBuild),
             },
         };
         await command.ExecuteNonQueryAsync(cancellationToken);
