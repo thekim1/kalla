@@ -26,9 +26,6 @@ public static partial class SignInPage
     /// <summary>A main part with this many words is a page with a password field in it, not a sign-in page.</summary>
     public const int MinWords = 40;
 
-    /// <summary>Fewer words than this say nothing of what the page is.</summary>
-    private const int MinTellingWords = 10;
-
     /// <summary>Not seen by a visitor, or no text of the page.</summary>
     private const string Hidden =
         "script, style, noscript, template, svg, iframe, object, nav, [role=navigation], [hidden], [aria-hidden=true], dialog, [role=dialog], [aria-modal=true]";
@@ -78,11 +75,11 @@ public static partial class SignInPage
         return Is(document, url);
     }
 
-    /// <summary>Whether the body's main part holds too little text to say what the page is (a sign-in page built by JavaScript looks so).</summary>
-    public static async Task<bool> IsDoubtfulAsync(FetchedBody body, CancellationToken cancellationToken)
+    /// <summary>Whether the body's main part holds no text, so that nothing says what the page is (a sign-in page built by JavaScript looks so).</summary>
+    public static async Task<bool> IsEmptyAsync(FetchedBody body, CancellationToken cancellationToken)
     {
         using var document = await ParseAsync(body, cancellationToken);
-        return Main(document) is not { } main || Words(main) < MinTellingWords;
+        return Main(document) is not { } main || Words(main) == 0;
     }
 
     /// <summary>An address that is itself a request to sign in: SAML's redirect binding, OpenID Connect's authorization request or WS-Federation's.</summary>

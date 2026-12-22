@@ -97,7 +97,7 @@ public sealed partial class PageFetcher(
     /// <summary>
     /// The outcome of a result without a body. A known page's permanent redirect out of the scope (§3.2) is <c>Gone</c> only when
     /// the page there is not a sign-in page: that one is <c>failed</c> <c>http.sign_in_page</c>, and a target that says
-    /// nothing (it does not answer, asks for a sign-in by 401 or 403, may not be fetched, or holds next to no text) counts as a
+    /// nothing (it does not answer, asks for a sign-in by 401 or 403, may not be fetched, or holds no text) counts as a
     /// temporary redirect. The target is asked once, through the guard and its robots.txt, and never stored.
     /// </summary>
     private async Task<FetchOutcome> OutcomeAsync(PageRequest request, HttpFetchResult result, CancellationToken cancellationToken)
@@ -121,7 +121,7 @@ public sealed partial class PageFetcher(
                 await using (ok.Body)
                 {
                     return await SignInPage.IsAsync(ok.Body, ok.FinalUrl, cancellationToken) ? new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = ok.FinalUrl.Authority }
-                        : await SignInPage.IsDoubtfulAsync(ok.Body, cancellationToken) ? new FetchOutcome.Skipped(SignInWall.OutOfScope)
+                        : await SignInPage.IsEmptyAsync(ok.Body, cancellationToken) ? new FetchOutcome.Skipped(SignInWall.OutOfScope)
                         : outcome;
                 }
 
