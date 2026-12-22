@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The hosted MCP server kalla-mcp-evenemang (tools design §8.1, §8.6): one tool over the municipality's holiday calendar.
+    A server of its own because organisers write the event texts, and the trust label and the way out are per server.
+  -->
+  <PropertyGroup>
+    <UserSecretsId>kalla-mcp-evenemang</UserSecretsId>
+    <ContainerRepository>kalla/mcp-evenemang</ContainerRepository>
+    <KallaServiceContainer>true</KallaServiceContainer>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- /mcp, the JWT check and the tools/call guard (tools design §8.1, *Where the three live*). -->
+    <ProjectReference Include="..\Kalla.Mcp.Hosting\Kalla.Mcp.Hosting.csproj" />
+    <!-- The platform's telemetry, health, version and body limit, as Källa's other services. -->
+    <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The golden file is for the tests and the owner, not the image. -->
+    <Content Remove="Contracts\**" />
+    <None Include="Contracts\tools.golden.json" />
+  </ItemGroup>
+</Project>

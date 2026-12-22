@@ -1,0 +1,317 @@
+{
+  "tools": [
+    {
+      "name": "search_events",
+      "title": "Sök i lovkalendern",
+      "description": "Söker bland lovaktiviteterna i Umeå kommuns lovkalender: datum, veckodag, tid, kategori, om det är gratis och länk. Använd när någon frågar vad som händer under ett skollov, till exempel idag, på lördag eller i helgen. Kalendern gäller bara lovaktiviteter, inte alla evenemang i Umeå. Åldrar står i texten, inte i ett eget fält.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "description": "Vilka dagar som ska sökas. En veckodag är nästa sådan dag, idag inräknad. helgen är lördag och söndag denna vecka. alla är hela kalendern. Utelämna när from eller to anges; utan datum gäller sju_dagar.",
+            "type": "string",
+            "enum": [
+              "idag",
+              "imorgon",
+              "måndag",
+              "tisdag",
+              "onsdag",
+              "torsdag",
+              "fredag",
+              "lördag",
+              "söndag",
+              "helgen",
+              "sju_dagar",
+              "alla"
+            ]
+          },
+          "from": {
+            "description": "Första dagen, ÅÅÅÅ-MM-DD.",
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "description": "Sista dagen, ÅÅÅÅ-MM-DD. Utelämna för en enda dag.",
+            "type": "string",
+            "format": "date"
+          },
+          "category": {
+            "description": "Bara aktiviteter i kategorin. Utelämna för alla.",
+            "type": "string",
+            "enum": [
+              "Familj",
+              "Kultur & nöje",
+              "Musik",
+              "Sport & fritid",
+              "Teater",
+              "Utställningar",
+              "Övrigt"
+            ]
+          },
+          "only_free": {
+            "description": "Sant för att bara få aktiviteter som är gratis.",
+            "type": "boolean",
+            "default": false
+          },
+          "query": {
+            "description": "Ett eller två ord som ska finnas i namnet eller texten, till exempel skridskor. Utelämna ålder, dag och pris.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "limit": {
+            "description": "Högst så många aktiviteter.",
+            "type": "integer",
+            "default": 8,
+            "minimum": 1,
+            "maximum": 15
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "ok: minst en aktivitet. no_match: ingen passar sökningen. outside_data: dagarna ligger utanför kalendern. empty: kalendern har inga kommande aktiviteter.",
+            "type": "string",
+            "enum": [
+              "ok",
+              "no_match",
+              "outside_data",
+              "empty"
+            ]
+          },
+          "now": {
+            "description": "Tiden i Sverige när sökningen gjordes.",
+            "type": "object",
+            "properties": {
+              "date": {
+                "description": "Dagens datum (ÅÅÅÅ-MM-DD).",
+                "type": "string"
+              },
+              "weekday": {
+                "description": "Veckodag.",
+                "type": "string"
+              },
+              "time": {
+                "description": "Klockslag (TT:MM).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "date",
+              "weekday",
+              "time"
+            ]
+          },
+          "period": {
+            "description": "Dagarna som söktes.",
+            "type": "object",
+            "properties": {
+              "from": {
+                "description": "Första dagen (ÅÅÅÅ-MM-DD).",
+                "type": "string"
+              },
+              "to": {
+                "description": "Sista dagen (ÅÅÅÅ-MM-DD).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "total": {
+            "description": "Antal aktiviteter som passar sökningen.",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "Antal aktiviteter i svaret.",
+            "type": "integer"
+          },
+          "more": {
+            "description": "Sant när fler aktiviteter passar än de som visas.",
+            "type": "boolean"
+          },
+          "events": {
+            "description": "Aktiviteterna, den som börjar först överst.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "description": "Aktivitetens namn.",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Arrangörens text.",
+                  "type": "string"
+                },
+                "categories": {
+                  "description": "Aktivitetens kategorier.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "free": {
+                  "description": "Sant när aktiviteten är gratis. Priset för andra finns inte i kalendern.",
+                  "type": "boolean"
+                },
+                "occurrences": {
+                  "description": "Tillfällena bland dagarna som söktes, högst 14.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "description": "Datum (ÅÅÅÅ-MM-DD).",
+                        "type": "string"
+                      },
+                      "weekday": {
+                        "description": "Veckodag.",
+                        "type": "string"
+                      },
+                      "start": {
+                        "description": "Börjar (TT:MM).",
+                        "type": "string"
+                      },
+                      "end": {
+                        "description": "Slutar (TT:MM).",
+                        "type": "string"
+                      },
+                      "end_date": {
+                        "description": "Datum då tillfället slutar, när det är en annan dag.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "weekday",
+                      "start",
+                      "end"
+                    ]
+                  }
+                },
+                "more_occurrences": {
+                  "description": "Antal tillfällen utöver de som visas.",
+                  "type": "integer"
+                },
+                "url": {
+                  "description": "Sidan för det första tillfället. Saknas när kalendern inte har någon.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "title",
+                "text",
+                "categories",
+                "free",
+                "occurrences",
+                "more_occurrences"
+              ]
+            }
+          },
+          "other_titles": {
+            "description": "Namn på andra aktiviteter samma dagar, när ingen passar sökningen.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "calendar": {
+            "description": "Kalendern som svaret bygger på.",
+            "type": "object",
+            "properties": {
+              "scope": {
+                "description": "Vad kalendern omfattar.",
+                "type": "string"
+              },
+              "fetched_at": {
+                "description": "När kalendern hämtades.",
+                "type": "string"
+              },
+              "stale": {
+                "description": "Sant när hämtningen är så gammal att uppgifterna kan ha ändrats.",
+                "type": "boolean"
+              },
+              "source": {
+                "description": "Sidan som uppgifterna kommer från.",
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "description": "Sidans namn.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Sidans webbadress.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "url"
+                ]
+              },
+              "first_day": {
+                "description": "Kalenderns första dag. Saknas när kalendern är tom.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "last_day": {
+                "description": "Kalenderns sista dag. Saknas när kalendern är tom.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "scope",
+              "fetched_at",
+              "stale",
+              "source"
+            ]
+          },
+          "note": {
+            "description": "Upplysning som hör till svaret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "now",
+          "period",
+          "total",
+          "shown",
+          "more",
+          "events",
+          "other_titles",
+          "calendar",
+          "note"
+        ]
+      },
+      "annotations": {
+        "title": "Sök i lovkalendern",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    }
+  ]
+}

@@ -488,11 +488,19 @@ if (builder.ExecutionContext.IsRunMode)
 {
     var mcpKommun = builder.AddProject<Projects.Kalla_Mcp_Kommun>("mcp-kommun", o => o.LaunchProfileName = "https")
         .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https");
+    // kalla-mcp-evenemang, the holiday calendar's server (tools design §8.6), on the tests' page of invented events with its
+    // clock set to the page's first day: nothing here asks the real site.
+    var mcpEvenemang = builder.AddProject<Projects.Kalla_Mcp_Evenemang>("mcp-evenemang", o => o.LaunchProfileName = "https")
+        .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https")
+        .WithEnvironment("Events__SourceFile", Path.GetFullPath(Path.Combine(
+            builder.AppHostDirectory, "..", "..", "tests", "Kalla.Mcp.Evenemang.Tests", "Fixtures", "events-page.html")))
+        .WithEnvironment("Events__Now", "2026-12-22T08:00");
     if (keycloak is not null)
     {
         mcpKommun.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
+        mcpEvenemang.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
         // The in-process tool hub of api and adminapi (tools design §4.6): the client secret of kalla-tools and the local
-        // realm. mcp-kommun runs on localhost here, so loopback stands for the mcp network (Tools:HostedNetworks).
+        // realm. The hosted servers run on localhost here, so loopback stands for the mcp network (Tools:HostedNetworks).
         foreach (var hub in new[] { api, adminApi })
         {
             hub.WithEnvironment("Tools__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"))
@@ -504,6 +512,7 @@ if (builder.ExecutionContext.IsRunMode)
     else if (externalOidc)
     {
         mcpKommun.WithEnvironment("Mcp__Authority", builder.Configuration["Oidc:Authority"]);
+        mcpEvenemang.WithEnvironment("Mcp__Authority", builder.Configuration["Oidc:Authority"]);
     }
 }
 
