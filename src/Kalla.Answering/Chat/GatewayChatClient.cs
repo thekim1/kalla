@@ -49,6 +49,9 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
 {
     public const string HttpClientName = "gateway-chat";
 
+    /// <summary>When a call was sent (<see cref="TimeProvider.GetTimestamp"/>): a stream's total limit counts from there.</summary>
+    private static readonly HttpRequestOptionsKey<long> SentAt = new("Kalla.Chat.SentAt");
+
     /// <summary>The <c>x-fors-step</c> of the answer call.</summary>
     public const string AnswerStep = "chat-answer";
 
@@ -153,7 +156,7 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
     /// <summary>
     /// The stream's events, read through <see cref="SseReader"/> (the cost comment is taken, never passed on), ending with
     /// <see cref="GatewayStreamEvent.End"/> and its cost; an idle gap over <c>Chat:StreamIdleTimeoutSeconds</c> or the total limit
-    /// ends it with <c>stream_interrupted</c> instead.
+    /// (<c>Chat:MaxAnswerDurationSeconds</c> from when the call was sent: its headers wait for the model's first event) ends it with <c>stream_interrupted</c> instead.
     /// </summary>
     public IAsyncEnumerable<GatewayStreamEvent> ReadAsync(HttpResponseMessage response, CancellationToken ct) => ReadAsync(response, toolCalls: false, ct);
 
@@ -168,8 +171,22 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
     {
         ArgumentNullException.ThrowIfNull(response);
         using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        total.CancelAfter(TimeSpan.FromSeconds(options.Value.MaxAnswerDurationSeconds));
-        await using var body = await response.Content.ReadAsStreamAsync(total.Token);
+        var left = TimeSpan.FromSeconds(options.Value.MaxAnswerDurationSeconds);
+        if (response.RequestMessage is { } sent && sent.Options.TryGetValue(SentAt, out var sentAt))
+        {
+            left -= TimeProvider.System.GetElapsedTime(sentAt);
+        }
+
+        if (left > TimeSpan.Zero)
+        {
+            total.CancelAfter(left);
+        }
+        else
+        {
+            await total.CancelAsync();
+        }
+
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
         using var lines = new StreamReader(body);
         var reader = new SseReader(lines);
         // One idle timer for the stream, re-armed before each line (#333: a linked source and timer per line cost ≈ 1 KB each).
@@ -239,6 +256,7 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
             request.Headers.Add(GatewayHeaders.Session, id.ToString());
         }
 
+        request.Options.Set(SentAt, TimeProvider.System.GetTimestamp());
         using var headers = CancellationTokenSource.CreateLinkedTokenSource(ct);
         headers.CancelAfter(headersLimit);
         HttpResponseMessage response;
