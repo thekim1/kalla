@@ -7,7 +7,7 @@ namespace Kalla.Worker.Engine;
 /// The purge of quarantined files (data-model §8, §9; connectors design §11; #1636): every
 /// <c>content."QuarantinedFiles"</c> row whose <c>PurgeAfter</c> has passed (<c>Settings.QuarantineRetentionDays</c> after its
 /// detection) is deleted, in batches of 1,000. Its blob <c>quarantine/{sourceId}/{sha256}</c> is tombstoned
-/// (<c>quarantine.purged</c>) when no other row has it (the same file found again in the source has a later date of its own),
+/// (<c>retention.quarantine</c>) when no other row has it (the same file found again in the source has a later date of its own),
 /// so <see cref="BlobPurgeSweep"/> removes it after the blob purge delay and a restored backup still finds it. Part of the
 /// nightly <c>MaintenanceService</c> (the host's), before the sweep.
 /// </summary>
@@ -16,7 +16,7 @@ public sealed class QuarantinePurge(JobDatabase database, TimeProvider time)
     public const int BatchSize = 1000;
 
     /// <summary>The tombstone reason of a purged quarantined file's blob.</summary>
-    public const string TombstoneReason = "quarantine.purged";
+    public const string TombstoneReason = "retention.quarantine";
 
     // The statement's reads see the rows before its delete, so the batch's own rows are left out of the "other row" check: two
     // rows of one file purged together tombstone it. A tombstone the file already has (purged before, found again since) gets

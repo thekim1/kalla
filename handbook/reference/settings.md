@@ -35,7 +35,7 @@ The *Retention* section of *Settings* is for platform administrators. How long t
 
 ## Retention: Quarantined files kept (days)
 
-*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is kept, 1 to 3,650 days. It then leaves the list the next night, and its stored copy is purged as a deleted file’s is. A change applies to files held back after it. Allowed: from 1 to 3,650. Default: 30.
+*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is kept, 1 to 3,650 days. The next nightly clean-up then takes it off the list, and its stored copy is purged as a deleted file’s is. A change applies to files held back after it. Allowed: from 1 to 3,650. Default: 30.
 
 ## Deletion guard settings
 

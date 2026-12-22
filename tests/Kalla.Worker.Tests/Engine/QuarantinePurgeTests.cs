@@ -56,6 +56,23 @@ public sealed class QuarantinePurgeTests(RagDatabaseFixture database) : EngineTe
     }
 
     [Fact]
+    public async Task One_file_with_more_rows_than_a_batch_is_purged_whole_and_tombstoned_once()
+    {
+        var source = Guid.CreateVersion7();
+        var hash = NewHash();
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."QuarantinedFiles" ("Id", "SourceId", "Classification", "Sha256", "Signature", "Origin", "Name", "DetectedAt", "PurgeAfter")
+            SELECT gen_random_uuid(), $1, 'internal', $2, 'Test.Signature', 'upload', 'virus.pdf', now() - interval '31 days', now() - interval '1 day'
+            FROM generate_series(1, $3)
+            """, source, hash, QuarantinePurge.BatchSize + 1);
+
+        await Purge(TimeProvider.System).RunAsync(Ct);
+
+        (await RowsAsync(source)).ShouldBe(0);
+        (await ReasonAsync(source, hash)).ShouldBe(QuarantinePurge.TombstoneReason);
+    }
+
+    [Fact]
     public async Task A_file_purged_before_and_found_again_keeps_its_blob_for_the_whole_delay()
     {
         var blobs = new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = BlobRoot.FullName }), TimeProvider.System);
