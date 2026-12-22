@@ -209,7 +209,27 @@ public static class RunEndpoints
         {
             Run = await RunLive.WithProgressAsync(admin, dto.Run, run.Classification, run.SourceId, ct),
             CanContinue = await RunContinuation.CanContinueAsync(admin, run, ct),
+            SiteProfileIds = await SiteProfileIdsAsync(admin, run.Classification, dto.Report, ct),
         };
+    }
+
+    /// <summary>
+    /// The profiles of the hosts in the report's <c>siteProfiles</c>, by host, for the links to Settings; empty for anyone but a
+    /// platform admin, who alone can open them. A host whose profile is gone has none.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, Guid>> SiteProfileIdsAsync(AdminContext admin, string level, JsonElement? report, CancellationToken ct)
+    {
+        if (!admin.IsPlatformAdmin || report is not { ValueKind: JsonValueKind.Object } sections
+            || !sections.TryGetProperty("siteProfiles", out var section) || section.ValueKind != JsonValueKind.Array)
+        {
+            return new Dictionary<string, Guid>();
+        }
+
+        var hosts = section.EnumerateArray()
+            .Select(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("host", out var host) && host.ValueKind == JsonValueKind.String ? host.GetString() : null)
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return hosts.Count == 0 ? new Dictionary<string, Guid>()
+            : await admin.Db.SiteProfiles.AsNoTracking().Where(p => p.Classification == level && hosts.Contains(p.Host)).ToDictionaryAsync(p => p.Host, p => p.Id, ct);
     }
 
     /// <summary>
@@ -348,12 +368,13 @@ public sealed record RunSummary(
 
 /// <summary>
 /// A run with its <c>Report</c> (the crawl report: traversal, site-profile version, extraction quality, failures by reason,
-/// traps; a continue run's <c>continued</c> section; any source type's <c>deletions</c>), the run a <c>continue</c> run goes
+/// traps, the hosts compared with their site profile (<c>siteProfiles</c>); a continue run's <c>continued</c> section; any source
+/// type's <c>deletions</c>), the compared hosts' site profiles for a platform admin (<see cref="SiteProfileIds"/>), the run a <c>continue</c> run goes
 /// on from, and whether this run can be continued now (<see cref="RunContinuation.CanContinueAsync"/>; only on
 /// <c>GET /api/runs/{id}</c>).
 /// </summary>
 public sealed record RunDto(RunSummary Run, Guid SourceId, Guid? PipelineVersionId, DateTimeOffset? ScheduledFor, JsonElement? Report,
-    Guid? ContinuesRunId = null, bool CanContinue = false)
+    Guid? ContinuesRunId = null, bool CanContinue = false, IReadOnlyDictionary<string, Guid>? SiteProfileIds = null)
 {
     public static RunDto Of(Run r)
     {

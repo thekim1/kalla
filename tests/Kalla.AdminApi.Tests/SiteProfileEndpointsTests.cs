@@ -65,8 +65,8 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
         var jobId = (await Json(created)).GetProperty("jobId").GetGuid();
         using (var again = await admin.PostAsJsonAsync("/api/site-profiles", new { host, level = "public", profile = UmeaProfile() }, Ct))
         {
-            again.StatusCode.ShouldBe(HttpStatusCode.Accepted); // the profile isn't written yet: the queued command answers
-            (await Json(again)).GetProperty("jobId").GetGuid().ShouldBe(jobId);
+            // The profile isn't written yet, but its command waits: the queue would drop this one.
+            await CodeAsync(again, HttpStatusCode.Conflict, "site_profile_change_pending");
         }
 
         await using var db = TestPostgres.Context(database.Connection(null));
@@ -78,7 +78,7 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
         payload.RootElement.GetProperty("decidedBy").GetString().ShouldBe("test-user");
         payload.RootElement.GetProperty("profile").GetProperty("cms").GetString().ShouldBe("sitevision");
         Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.EditSiteProfileCommand)).Validate(payload.RootElement).ShouldBeEmpty();
-        (await db.AuditLog.AsNoTracking().CountAsync(a => a.EntityType == "siteprofile" && a.EntityId == $"public:{host}" && a.Action == "site-profile.create", Ct)).ShouldBe(2); // both requests audited
+        (await db.AuditLog.AsNoTracking().CountAsync(a => a.EntityType == "siteprofile" && a.EntityId == $"public:{host}" && a.Action == "site-profile.create", Ct)).ShouldBe(1); // the refused one changed nothing
     }
 
     [Fact]
@@ -179,6 +179,279 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
 
         // Nothing to roll back to.
         (await admin.PostAsJsonAsync($"/api/site-profiles/{profileId}/rollback", new { toVersion = 1 }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>A profile whose versions are numbered from 1, with the given applied and previously applied ones; the versions' ids.</summary>
+    private async Task<(Guid Profile, string Host, Guid[] Versions)> ProfileAsync(int applied, int? previous, params SiteProfileVersion[] versions)
+    {
+        await EnsureDepartmentAsync();
+        var profile = new SiteProfile { Classification = Classification.Public, Host = $"www.v{Guid.NewGuid():N}.se", PresetId = "sitevision", UpdatedAt = DateTimeOffset.UtcNow };
+        await using var db = TestPostgres.Context(database.Connection(null));
+        db.SiteProfiles.Add(profile);
+        await db.SaveChangesAsync(Ct);
+        for (var i = 0; i < versions.Length; i++)
+        {
+            (versions[i].SiteProfileId, versions[i].Number) = (profile.Id, i + 1);
+        }
+
+        db.SiteProfileVersions.AddRange(versions);
+        profile.AppliedVersionId = versions[applied - 1].Id;
+        profile.PreviousVersionId = previous is { } p ? versions[p - 1].Id : null;
+        await db.SaveChangesAsync(Ct);
+        return (profile.Id, profile.Host, [.. versions.Select(v => v.Id)]);
+    }
+
+    private static SiteProfileVersion Version(string origin, string state, string by = "system:worker") => new()
+    {
+        Profile = UmeaProfile().ToJsonString(), Origin = origin, State = state, CreatedBy = by, CreatedAt = DateTimeOffset.UtcNow,
+        AppliedAt = state is SiteProfileVersionStates.Proposed or SiteProfileVersionStates.Rejected ? null : DateTimeOffset.UtcNow,
+        AppliedBy = state is SiteProfileVersionStates.Proposed or SiteProfileVersionStates.Rejected ? null : by,
+    };
+
+    /// <summary>The queued rollback's payload; its job is then done, as the worker leaves it, with the pointers moved.</summary>
+    private async Task<JsonElement> RolledBackAsync(HttpResponseMessage response, Guid profileId)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(Ct));
+        var jobId = (await Json(response)).GetProperty("jobId").GetGuid();
+        await using var db = TestPostgres.Context(database.Connection(null));
+        using var payload = JsonDocument.Parse((await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == jobId, Ct)).Payload);
+        Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.RollbackSiteProfileCommand)).Validate(payload.RootElement).ShouldBeEmpty();
+        var profile = await db.SiteProfiles.SingleAsync(p => p.Id == profileId, Ct);
+        var to = payload.RootElement.GetProperty("toVersion").GetInt32();
+        (profile.PreviousVersionId, profile.AppliedVersionId) =
+            (profile.AppliedVersionId, await db.SiteProfileVersions.Where(v => v.SiteProfileId == profileId && v.Number == to).Select(v => v.Id).SingleAsync(Ct));
+        await db.SaveChangesAsync(Ct);
+        await db.Jobs.Where(j => j.Id == jobId).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, JobStates.Succeeded), Ct);
+        return payload.RootElement.Clone();
+    }
+
+    private static async Task CodeAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        response.StatusCode.ShouldBe(status, await response.Content.ReadAsStringAsync(Ct));
+        (await Json(response)).GetProperty("code").GetString().ShouldBe(code);
+    }
+
+    [Fact]
+    public async Task A_rollback_without_a_version_goes_back_and_forth_between_the_last_two_applied_versions()
+    {
+        // Learned, then edited by hand.
+        var (id, host, _) = await ProfileAsync(applied: 2, previous: 1,
+            Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded), Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied, "o-admin"));
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+        async Task<int?> PreviousAsync()
+        {
+            var previous = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/site-profiles?host={host}", Ct))!.ShouldHaveSingleItem().GetProperty("previousVersion");
+            return previous.ValueKind == JsonValueKind.Null ? null : previous.GetInt32();
+        }
+
+        (await PreviousAsync()).ShouldBe(1);
+        foreach (var (seen, to) in new[] { (2, 1), (1, 2), (2, 1) })
+        {
+            using var rollback = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { version = seen }, Ct);
+            var payload = await RolledBackAsync(rollback, id);
+            (payload.GetProperty("toVersion").GetInt32(), payload.GetProperty("baseVersion").GetInt32(), payload.GetProperty("decidedBy").GetString()).ShouldBe((to, seen, "test-user"));
+            (await PreviousAsync()).ShouldBe(seen);
+        }
+
+        // Without a version seen, the worker still refuses it once another version is applied; a chosen version carries none.
+        using (var bare = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { }, Ct))
+        {
+            (await RolledBackAsync(bare, id)).GetProperty("baseVersion").GetInt32().ShouldBe(1);
+        }
+
+        using var chosen = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { toVersion = 1 }, Ct);
+        (await RolledBackAsync(chosen, id)).TryGetProperty("baseVersion", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_restore_that_names_its_version_gets_that_one_after_two_rollbacks_by_another_admin()
+    {
+        var (id, _, _) = await ProfileAsync(applied: 3, previous: 2, Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded),
+            Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded), Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied));
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+        // The first admin's page says "Restore version 2, in the place of version 3". Another restores version 1, then the
+        // previous one: version 3 is applied again, so the number applied is as seen, but the previous one is now version 1.
+        foreach (var body in new object[] { new { toVersion = 1, version = 3 }, new { toVersion = 3, version = 1 } })
+        {
+            using var other = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", body, Ct);
+            await RolledBackAsync(other, id);
+        }
+
+        using var confirmed = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { toVersion = 2, version = 3 }, Ct);
+        var payload = await RolledBackAsync(confirmed, id);
+        (payload.GetProperty("toVersion").GetInt32(), payload.GetProperty("baseVersion").GetInt32()).ShouldBe((2, 3));
+    }
+
+    [Fact]
+    public async Task A_rollback_without_a_version_is_refused_when_no_previous_version_is_recorded_or_it_is_gone()
+    {
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+        var (one, _, _) = await ProfileAsync(applied: 1, previous: null, Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Applied));
+        // A profile from before the pointer was kept: it has an earlier version, which can still be named.
+        var (older, _, _) = await ProfileAsync(applied: 2, previous: null,
+            Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded), Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied));
+        var (gone, goneHost, versions) = await ProfileAsync(applied: 2, previous: 1,
+            Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded), Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied));
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.SiteProfileVersions.Where(v => v.Id == versions[0]).ExecuteDeleteAsync(Ct);
+        }
+
+        foreach (var id in new[] { one, older, gone })
+        {
+            using var refused = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { }, Ct);
+            await CodeAsync(refused, HttpStatusCode.Conflict, "site_profile_no_previous_version");
+        }
+
+        (await admin.GetFromJsonAsync<JsonElement[]>($"/api/site-profiles?host={goneHost}", Ct))!.ShouldHaveSingleItem()
+            .GetProperty("previousVersion").ValueKind.ShouldBe(JsonValueKind.Null, "the button is offered only for a version that is there");
+        using var named = await admin.PostAsJsonAsync($"/api/site-profiles/{older}/rollback", new { toVersion = 1 }, Ct);
+        named.StatusCode.ShouldBe(HttpStatusCode.Accepted, await named.Content.ReadAsStringAsync(Ct));
+        using var zero = await admin.PostAsJsonAsync($"/api/site-profiles/{one}/rollback", new { toVersion = 0 }, Ct);
+        zero.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Two_admins_at_once_a_change_on_another_version_or_beside_a_waiting_one_is_refused()
+    {
+        var (id, _, _) = await ProfileAsync(applied: 2, previous: 1, Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded),
+            Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied), Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Proposed));
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+
+        // The page showed version 1 as the one in use: what it called the previous version is not what would be restored.
+        using (var stale = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { version = 1 }, Ct))
+        {
+            await CodeAsync(stale, HttpStatusCode.Conflict, "concurrent_change");
+        }
+
+        using var first = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { version = 2 }, Ct);
+        first.StatusCode.ShouldBe(HttpStatusCode.Accepted, await first.Content.ReadAsStringAsync(Ct));
+        // The queue holds one command per profile: a second would be dropped, and its admin told it was saved.
+        using (var again = await admin.PostAsJsonAsync($"/api/site-profiles/{id}/rollback", new { version = 2 }, Ct))
+        using (var edit = await admin.PutAsJsonAsync($"/api/site-profiles/{id}", new { version = 2, profile = UmeaProfile() }, Ct))
+        using (var approve = await admin.PostAsync($"/api/site-profiles/{id}/versions/3/approve", null, Ct))
+        {
+            foreach (var refused in new[] { again, edit, approve })
+            {
+                await CodeAsync(refused, HttpStatusCode.Conflict, "site_profile_change_pending");
+            }
+        }
+
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await db.Jobs.AsNoTracking().CountAsync(j => j.DedupKey == $"site-profile:{id}", Ct)).ShouldBe(1);
+        (await db.AuditLog.AsNoTracking().CountAsync(a => a.EntityType == "siteprofile" && a.EntityId == id.ToString(), Ct)).ShouldBe(1, "a refused change is not audited as made");
+    }
+
+    [Fact]
+    public async Task The_versions_say_who_made_them_what_the_check_found_and_which_run_they_came_from()
+    {
+        var (readable, purged, removed) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var learned = Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Superseded);
+        learned.LearnedFromRunId = purged;
+        var proposed = Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Proposed);
+        (proposed.LearnedFromRunId, proposed.Sample) = (readable, ProposalSample());
+        var rejected = Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Rejected);
+        (rejected.LearnedFromRunId, rejected.Sample) = (removed, ProposalSample());
+        var (id, host, _) = await ProfileAsync(applied: 2, previous: 1, learned, Version(SiteProfileOrigins.Manual, SiteProfileVersionStates.Applied, "o-anna"), proposed, rejected);
+        var startedAt = new DateTimeOffset(2026, 12, 10, 1, 30, 0, TimeSpan.Zero);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Timestamp = DateTimeOffset.UtcNow, Actor = "o-anna", ActorName = "Anna Andersson", Action = "site-profile.create", EntityType = "siteprofile",
+                EntityId = $"public:{host}", Service = "rag-admin",
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await RunAsync(readable, startedAt, host, deletedSource: false);
+        await RunAsync(removed, startedAt, host, deletedSource: true);
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+
+        var text = await admin.GetStringAsync($"/api/site-profiles/{id}/versions", Ct);
+        text.ShouldNotContain("https://h/", Case.Insensitive, "the sampled pages' addresses are not in the list");
+        using var document = JsonDocument.Parse(text);
+        var versions = document.RootElement.EnumerateArray().ToList();
+        versions.Select(v => $"{v.GetProperty("number")}:{v.GetProperty("origin")}:{v.GetProperty("state")}")
+            .ShouldBe(["4:learned:rejected", "3:learned:proposed", "2:manual:applied", "1:learned:superseded"]);
+
+        var proposal = versions[1];
+        proposal.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()).ShouldBe(["check", "manual"]);
+        var check = proposal.GetProperty("check");
+        (check.GetProperty("passed").GetBoolean(), check.GetProperty("againstVersion").GetInt32(), check.GetProperty("largestLoss").GetDouble(), check.GetProperty("emptyPages").GetInt32(),
+            check.GetProperty("boilerplateBefore").GetDouble(), check.GetProperty("boilerplateAfter").GetDouble()).ShouldBe((false, 1, 1.0, 1, 0.2, 0.25));
+        (proposal.GetProperty("learnedFromRunId").GetGuid(), proposal.GetProperty("learnedFromRunStartedAt").GetDateTimeOffset()).ShouldBe((readable, startedAt));
+        foreach (var (version, run) in new[] { (versions[0], removed), (versions[3], purged) })
+        {
+            version.GetProperty("learnedFromRunId").GetGuid().ShouldBe(run);
+            version.GetProperty("learnedFromRunStartedAt").ValueKind.ShouldBe(JsonValueKind.Null, "a run nobody can open has no link");
+        }
+
+        var manual = versions[2];
+        (manual.GetProperty("createdBy").GetString(), manual.GetProperty("createdByName").GetString(), manual.GetProperty("appliedByName").GetString())
+            .ShouldBe(("o-anna", "Anna Andersson", "Anna Andersson"));
+        (manual.GetProperty("check").ValueKind, manual.GetProperty("learnedFromRunId").ValueKind, manual.GetProperty("reasons").GetArrayLength())
+            .ShouldBe((JsonValueKind.Null, JsonValueKind.Null, 0));
+
+        using var department = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.DepartmentAdmin);
+        (await department.GetAsync($"/api/site-profiles/{id}/versions", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_run_carries_its_site_profile_section_and_only_a_platform_admin_gets_the_profiles_ids()
+    {
+        var (id, host, _) = await ProfileAsync(applied: 1, previous: null, Version(SiteProfileOrigins.Learned, SiteProfileVersionStates.Applied));
+        var runId = Guid.CreateVersion7();
+        var code = await RunAsync(runId, DateTimeOffset.UtcNow, host, deletedSource: false);
+
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+        using var viewer = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.Viewer, code);
+        foreach (var client in new[] { admin, viewer })
+        {
+            var section = (await client.GetFromJsonAsync<JsonElement>($"/api/runs/{runId}", Ct)).GetProperty("report").GetProperty("siteProfiles");
+            section.EnumerateArray().Select(e => e.GetProperty("host").GetString()).ShouldBe([host, "gone.example.se"]);
+            (section[0].GetProperty("outcome").GetString(), section[0].GetProperty("version").GetInt32()).ShouldBe(("proposed", 2));
+        }
+
+        // A link only for who can open it, and only to a profile that is there.
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{runId}", Ct)).GetProperty("siteProfileIds").EnumerateObject().Select(p => (p.Name, p.Value.GetGuid())).ShouldBe([(host, id)]);
+        (await viewer.GetFromJsonAsync<JsonElement>($"/api/runs/{runId}", Ct)).GetProperty("siteProfileIds").EnumerateObject().ShouldBeEmpty();
+    }
+
+    /// <summary>A finished run, at the level public, of a new source whose report compared <paramref name="host"/>; its department's code.</summary>
+    private async Task<string> RunAsync(Guid runId, DateTimeOffset startedAt, string host, bool deletedSource)
+    {
+        var code = "V" + Guid.NewGuid().ToString("N")[..8];
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var department = new Department { Id = Guid.CreateVersion7(), Name = "Profiles " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
+        var embedding = new EmbeddingProfile
+        {
+            Name = "sp-" + code, GatewayModel = "bge-m3", Dimensions = 1024, MaxInputTokens = 8192, MaxResidency = Residency.Eu, CanaryText = EmbeddingCanaryText.Default,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var pipeline = new Pipeline { Name = "sp-" + code, TemplateId = "website", DepartmentId = department.Id, UpdatedAt = DateTimeOffset.UtcNow };
+        var collection = new Collection
+        {
+            Slug = "sp-" + code.ToLowerInvariant(), Name = "Profiles " + code, DepartmentId = department.Id, Classification = Classification.Public,
+            EmbeddingProfileId = embedding.Id, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var source = new Source
+        {
+            CollectionId = collection.Id, PipelineId = pipeline.Id, Type = SourceTypes.Crawl, Name = "Site " + code, Classification = Classification.Public,
+            Settings = $$"""{"startUrls":["https://{{host}}/"]}""", UpdatedAt = DateTimeOffset.UtcNow, DeletedAt = deletedSource ? DateTimeOffset.UtcNow : null,
+        };
+        db.AddRange(department, embedding, pipeline, collection, source);
+        db.Runs.Add(new Run
+        {
+            Id = runId, SourceId = source.Id, Classification = Classification.Public, Kind = "sync", Trigger = "manual", State = RunStates.Succeeded, StartedAt = startedAt,
+            FinishedAt = startedAt.AddHours(1),
+            Report = $$"""
+                {"siteProfiles":[{"host":"{{host}}","pages":17,"baselinePages":20,"drop":["emptyRoot"],"relearn":"enqueued","outcome":"proposed","version":2},
+                                 {"host":"gone.example.se","pages":3,"baselinePages":0,"drop":[],"relearn":"none"}]}
+                """,
+        });
+        await db.SaveChangesAsync(Ct);
+        return code;
     }
 
     /// <summary>A re-learned version whose check failed, as A-46's worker stores it (connectors design §5.6).</summary>

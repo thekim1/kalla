@@ -1932,6 +1932,38 @@ export const PLATFORM = {
     notSet: '(not set)',
     pages: 'Sample pages',
     page: (url: string, before: string, after: string, lost: string) => `${url}: ${before} → ${after} words (${lost} lost)`,
+    // The change is a command the worker carries out (admin design §4.7): the list follows it to its end.
+    sent: 'The change has been sent. The list updates when it has taken effect.',
+    done: (host: string) => `The change to the site profile of ${host} has taken effect.`,
+    notDone: (host: string, reason: string) => `The change to the site profile of ${host} was not made. ${reason}`,
+    notKnown: (host: string) => `It is not known whether the change to the site profile of ${host} was made: the server did not answer. The list shows the profiles as they were last read.`,
+    changedMeanwhile:
+      'The profile has changed since you opened this panel. What you have entered is kept. To start from the profile as it is now, close the panel and open it again.',
+    restorePrevious: 'Restore the previous version',
+    restorePreviousConfirm: (host: string, to: number, from: number, proposal: number | null) =>
+      `Restore version ${to} for ${host}? It takes the place of version ${from}, and the host’s pages are processed again with it.${proposal ? ` The proposal, version ${proposal}, is withdrawn.` : ''}`,
+    history: {
+      title: 'History',
+      version: (n: number) => `Version ${n}`,
+      states: { applied: 'In use', superseded: 'Not in use', proposed: 'Proposal', rejected: 'Rejected' } as Record<string, string>,
+      made: {
+        learned: (when: string) => `Learned ${when}`,
+        manual: (when: string, who: string) => `Edited by hand ${when} by ${who}`,
+        preset: (when: string) => `Made from a preset ${when}`,
+      },
+      run: 'Learned after',
+      runLink: (when: string) => `the run of ${when}`,
+      runGone: 'a run that can no longer be opened',
+      /** A version learned by the worker is put to use without a person. */
+      appliedItself: (when: string) => `Put to use ${when}, without asking`,
+      applied: (when: string, who: string) => `Put to use ${when} by ${who}`,
+      check: (against: number, passed: boolean) => `Check against version ${against}: ${passed ? 'passed' : 'failed'}`,
+      figures: (loss: string, empty: string, before: string, after: string) =>
+        `Most text a page loses: ${loss}. Pages that end empty: ${empty}. Boilerplate share: ${before} → ${after}.`,
+      reasons: 'Not used at once because',
+      showAll: (n: number) => `Show all ${n} versions`,
+      empty: 'No version yet.',
+    },
     approve: 'Approve proposal',
     approveConfirm: (host: string, n: number) => `Use version ${n} for ${host}? The host’s pages are processed again with it.`,
     reject: 'Reject proposal',
@@ -2226,6 +2258,45 @@ export const RUN_PROGRESS = {
   title: 'Progress',
   waiting: (n: string) => `${n} waiting`,
   waitingForWindow: (opens: string) => `Waiting for crawl window (opens ${opens})`,
+} as const
+
+/**
+ * The run page's *Site profile* card (admin design §5.5.3; connectors design §5.6): how the pages of each website read in
+ * the run against before it, and what the run asked for. It tells what is recorded and no more: a learning that was asked
+ * for has no result here when another run had asked for the same website first.
+ */
+export const RUN_SITE_PROFILE = {
+  boilerplateShare: 'Boilerplate share',
+  change: 'Change',
+  changeOf: {
+    boilerplateShare: 'More of the text is boilerplate, such as menus and footers.',
+    emptyRoot: 'The main content was not found on more of the pages.',
+  } as Record<string, string>,
+  emptyRootRate: 'Pages where the main content was not found',
+  inUse: (n: number) => ` Version ${n} is in use.`,
+  lead: 'How the pages read under the website’s site profile: before the run → in the run.',
+  learnedAgain: 'Learned again',
+  lessText: 'The pages give much less text.',
+  moreText: 'The pages give much more text.',
+  newVersion: (n: number | null) => (n === null ? 'A new version' : `Version ${n}`),
+  noChange: 'No change large enough to learn the profile again.',
+  noResult: 'No result is recorded for this run.',
+  notAsked: 'No',
+  openProfile: (host: string) => `Open the site profile of ${host}`,
+  outcomes: {
+    applied: (version: string) => `Yes. ${version} was put to use.`,
+    failed: (version: string) => `It was tried and did not succeed.${version}`,
+    proposed: (version: string) => `Yes. ${version} was saved as a proposal, for a platform administrator to decide on.`,
+    unchanged: (version: string) => `Yes, with the same result as before.${version}`,
+  } as Record<string, (version: string) => string>,
+  queued: 'Asked for when the run ended.',
+  scheduled: (when: string | null) => `Put off${when ? ` until ${when} at the earliest` : ''}: a website is learned at most once a week.`,
+  sharedNote: 'When another run has already asked for the same website, the result is shown on that run.',
+  stayed: (n: number) => ` Version ${n} stayed in use.`,
+  textYield: 'Text on a typical page',
+  title: 'Site profile',
+  tooFewPages: (n: number) => `Too few pages to compare: at least ${n} are needed both before the run and in it.`,
+  yieldValue: (n: string) => `${n} characters`,
 } as const
 
 /** Cancel run on the run and source pages (#488 part 3; engine design §10.1). */

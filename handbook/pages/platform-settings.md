@@ -197,9 +197,9 @@ robots.txt needs a reason. Values above the deployment's limits are refused with
 *Site profiles*, under *Content*, lists how the pages of particular websites are read: which part of a page is content,
 what is noise and what identifies a page, with *Host*, *Preset*, *Version*, *Made by* (*Learned*, *Edited by hand* or
 *Preset*), *Applies since* and *Proposal*. A new profile's panel asks for *Host*, *Information class*, *Preset* and
-*Profile*, the profile as JSON. Saving a changed profile makes a new version, and *Restore to version* puts an earlier
-one back. A change affects the next fetch of every source on that website. A profile the admin API cannot read is
-refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
+*Profile*, the profile as JSON. Saving a changed profile makes a new version. A change affects the next fetch of every
+source on that website. A profile the admin API cannot read is refused with
+[site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
 Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages read
 worse than before, for example after the website is redesigned. Learning needs at least ten different pages of the
@@ -216,9 +216,29 @@ shows the proposal, headed with its version number, with *Learned*, *Why it wait
 *Pages that end empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the
 proposal has it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve
 proposal* asks "Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to
-use; *Reject proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them.
+use; *Reject proposal* asks "Reject version 3? The version in use stays."
 A version that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
+
+### Site profile history
+
+*Restore the previous version*, in the panel of a site profile, puts back the version that was in use before the current
+one. It asks first and names both versions, such as "Restore version 2 for www.umea.se? It takes the place of version 3,
+and the host’s pages are processed again with it." Used twice it goes there and back again. A proposal that waits is
+withdrawn. The button is shown when the previous version is known; a profile that has not changed since the platform was
+upgraded to the release with the button does not have it. *Restore to version* puts back any version by its number.
+
+*History*, in the panel of a site profile, lists its versions, the newest first: *In use*, *Not in use*, *Proposal* or
+*Rejected*, how and when each was made and by whom, and when it was last put to use. A learned version also shows the
+run it was learned after, with a link while the run can still be opened, its check against the version then in use, and,
+when it was not used at once, why. The five newest are shown, and a button under them shows the rest.
+
+A change to a site profile is carried out by the worker, usually within seconds: the page says "The change has been
+sent", and then, with the website's name, when it has taken effect. If someone else changed the profile meanwhile,
+nothing is replaced and a message above the list says so; another says when the outcome is not known because the server
+did not answer. A panel that is open then shows the profile as it is now, or keeps what you have entered and says that
+the profile has changed. While one change of a profile is being carried out, another is refused with
+[site_profile_change_pending](../reference/error-codes.md#site_profile_change_pending).
 
 ### Processing
 

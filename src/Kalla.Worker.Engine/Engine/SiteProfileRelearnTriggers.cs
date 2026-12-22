@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
@@ -22,7 +23,8 @@ namespace Kalla.Worker.Engine;
 /// <see cref="JobDedupKeys.SiteProfileLearn"/>): at once when its <c>NextLearnAfter</c> has passed, else delayed until then
 /// (at most weekly per host; the drop is remembered by the queued job, so later runs' parses, which join the baseline, cannot
 /// talk it away). Each compared host is one entry of the report's <c>siteProfiles</c> array, with its numbers, the drop's
-/// reasons and what was done (<c>relearn</c>: <c>enqueued</c>, <c>scheduled</c> or <c>none</c>); the re-learning adds its <c>outcome</c> and <c>version</c>
+/// reasons and what was done (<c>relearn</c>: <c>enqueued</c>, <c>scheduled</c> with its earliest time in <c>relearnAfter</c>, or
+/// <c>none</c>); the re-learning adds its <c>outcome</c> and <c>version</c>
 /// when it finishes (<see cref="Commands.LearnedSiteProfiles"/>). The thresholds are tuned on the umea.se fixture corpus and a
 /// redesign of it (to-verify #159).
 /// </summary>
@@ -189,7 +191,7 @@ internal static class SiteProfileRelearnTriggers
                 });
             }
 
-            section.Add(new JsonObject
+            var compared = new JsonObject
             {
                 ["host"] = host.Host,
                 ["pages"] = host.Run.Pages,
@@ -199,7 +201,13 @@ internal static class SiteProfileRelearnTriggers
                 ["textYield"] = Pair(host.Baseline.Chars, host.Run.Chars),
                 ["drop"] = new JsonArray([.. drop.Select(r => (JsonNode)r)]),
                 ["relearn"] = relearn,
-            });
+            };
+            if (relearn == "scheduled")
+            {
+                compared["relearnAfter"] = host.NextLearnAfter!.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+            }
+
+            section.Add(compared);
         }
 
         await using (var report = new NpgsqlCommand(ReportSql, connection, transaction) { Parameters = { Db.P(runId), Db.P(section.ToJsonString()) } })

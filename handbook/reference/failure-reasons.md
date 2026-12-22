@@ -729,6 +729,10 @@ The failure reason `scope.type` is shown as “The source leaves out this kind o
 
 The failure reason `site_profile.host_mismatch` is shown as “The profile is for another website than the source.”
 
+## site_profile.not_proposed
+
+The failure reason `site_profile.not_proposed` is shown as “The version is no longer a proposal.”
+
 ## site_profile.unknown
 
 The failure reason `site_profile.unknown` is shown as “The site profile does not exist.”

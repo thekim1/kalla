@@ -1,13 +1,13 @@
 ---
 id: K-48
-status: ready
+status: done
 order: 820
 waits-on: [K-45]
 area: admin
 wave: "Self-learning crawl (user, 2026-12-20)"
 ---
 
-# K-48 What learning did, shown: the run page's site-profile card, the profile's history, one-click rollback
+# K-48 What learning did, shown: the run page's site-profile card, the profile's history, one-click rollback (#1663)
 
 - **Do:** admin design §4.5 (site profiles), §5.5.3 (the run page's cards) and §5.8 (site profiles) as changed on
   2026-12-20 (`proposals/self-learning-crawl.md`, finding 5).

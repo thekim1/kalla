@@ -18,17 +18,33 @@ public static class ActorNames
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var group in entities.GroupBy(e => e.EntityType, StringComparer.Ordinal))
         {
-            var type = group.Key;
-            var ids = group.Select(e => e.Id.ToString()).Distinct(StringComparer.Ordinal).ToList();
-            var rows = await admin.Db.AuditLog.AsNoTracking()
-                .Where(a => a.EntityType == type && ids.Contains(a.EntityId!) && a.ActorName != null)
-                .GroupBy(a => new { a.Actor, a.ActorName })
-                .Select(g => new { g.Key.Actor, g.Key.ActorName, Last = g.Max(a => a.Id) })
-                .ToListAsync(ct);
-            foreach (var row in rows.OrderByDescending(r => r.Last))
+            foreach (var (actor, name) in await OfAsync(admin, group.Key, group.Select(e => e.Id.ToString()), ct))
             {
-                names.TryAdd(row.Actor, row.ActorName!);
+                names.TryAdd(actor, name);
             }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The names of the actors of the audit entries of <paramref name="entityType"/> with one of <paramref name="entityIds"/>, by
+    /// subject: for an object whose first entry has another id than its own (a site profile's creation, <c>level:host</c>).
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, string>> OfAsync(AdminContext admin, string entityType, IEnumerable<string> entityIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(entityIds);
+        var ids = entityIds.Distinct(StringComparer.Ordinal).ToList();
+        var rows = await admin.Db.AuditLog.AsNoTracking()
+            .Where(a => a.EntityType == entityType && ids.Contains(a.EntityId!) && a.ActorName != null)
+            .GroupBy(a => new { a.Actor, a.ActorName })
+            .Select(g => new { g.Key.Actor, g.Key.ActorName, Last = g.Max(a => a.Id) })
+            .ToListAsync(ct);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows.OrderByDescending(r => r.Last))
+        {
+            names.TryAdd(row.Actor, row.ActorName!);
         }
 
         return names;

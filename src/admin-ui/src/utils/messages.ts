@@ -109,7 +109,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   setup_test_refused: 'The test sign-in could not start ({reason}).',
   setup_test_required: 'Saving needs a passed test sign-in by a platform admin with exactly these values ({reason}).',
   sign_in_not_configured: 'Sign-in is not set up yet. Contact the platform team.',
+  site_profile_change_pending: 'An earlier change to this profile has not finished yet. Wait a moment, reload the page and try again.',
   site_profile_invalid: 'The site profile field {field} is not valid: {problem}',
+  site_profile_no_previous_version:
+    'There is no version to go back to: either no other version has been in use, or it is not known which was. A version in the history can still be restored by its number.',
   site_profile_not_proposed: 'This version is no longer a proposal. Reload to see what it is now.',
   site_profile_version_applied: 'That version is already in use.',
   skill_below_link: 'The skill’s level is below what a linked tool returns ({level}). Raise the skill’s level or remove the tool.',
@@ -355,6 +358,7 @@ export const JOB_MESSAGES: Record<string, string> = {
   'scope.off_site': 'The address is on a different website from the source.',
   'scope.type': 'The source leaves out this kind of file.',
   'site_profile.host_mismatch': 'The profile is for another website than the source.',
+  'site_profile.not_proposed': 'The version is no longer a proposal.',
   'site_profile.unknown': 'The site profile does not exist.',
   'site_profile.version_conflict': 'The profile has changed since you opened it. Reload and try again.',
   'site_profile.version_unknown': 'The profile version does not exist.',

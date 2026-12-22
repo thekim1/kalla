@@ -28,6 +28,10 @@ export interface RowAction extends Operation {
   when?: (row: Row) => boolean
   /** The question asked before an action without fields is sent. */
   confirm?: (row: Row) => string
+  /** The body of an action sent at once, whatever fields its request has. */
+  body?: (row: Row) => Row
+  /** Fields the action's form asks for although its request can do without them. */
+  required?: readonly string[]
 }
 
 export interface ResourceColumn {
@@ -74,6 +78,13 @@ export interface PlatformResource {
   /** The create drawer's title ("New site profile"); set with `create`. */
   createTitle?: string
   update?: Operation
+  /**
+   * The row's changes are commands the worker carries out (their response names a `jobId`): the list follows the job, reads the
+   * rows again when it has succeeded and says why when it has not.
+   */
+  followJobs?: boolean
+  /** The row's history in its drawer. */
+  history?: 'site-profile'
   /** Whether a row takes `update`; every row when absent. A row that does not opens its details alone. */
   editable?: (row: Row) => boolean
   /** The values an edit starts from; the row itself when absent. */
@@ -239,6 +250,8 @@ export const platformResources: PlatformResource[] = [
         value: (row) => ((row.proposal as SiteProfileProposal | null) ? PLATFORM.siteProfiles.proposalCell((row.proposal as SiteProfileProposal).number) : ''),
       },
     ],
+    followJobs: true,
+    history: 'site-profile',
     // A re-learned version that did not apply itself waits for a platform admin (connectors design §5.6).
     details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
@@ -268,7 +281,24 @@ export const platformResources: PlatformResource[] = [
         when: (row) => !!row.proposal,
         confirm: (row) => PLATFORM.siteProfiles.rejectConfirm((row.proposal as SiteProfileProposal).number),
       },
-      { id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback', when: (row) => !!row.appliedVersion },
+      {
+        // One click: the version applied before the current one, sent as the one the question named, with the
+        // applied version seen, so another admin's change is a conflict.
+        id: 'restore-previous',
+        label: PLATFORM.siteProfiles.restorePrevious,
+        method: 'post',
+        path: '/api/site-profiles/{id}/rollback',
+        when: (row) => !!row.appliedVersion && !!row.previousVersion,
+        confirm: (row) => PLATFORM.siteProfiles.restorePreviousConfirm(
+          String(row.host), Number(row.previousVersion), Number(row.appliedVersion), (row.proposal as SiteProfileProposal | null)?.number ?? null,
+        ),
+        body: (row) => ({ toVersion: row.previousVersion, version: row.appliedVersion }),
+      },
+      {
+        // An older one, by its number. Without a number the request means the previous version, so the form asks for it.
+        id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback', when: (row) => !!row.appliedVersion,
+        required: ['toVersion'],
+      },
     ],
   },
   {
