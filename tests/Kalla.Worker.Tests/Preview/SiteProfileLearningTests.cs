@@ -360,7 +360,9 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri }, maxPages = 20, maxDepth = 0, crawlWindow = "00:00-00:00" });
         var profileId = await AppliedUmeaAsync(seed);
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfileVersions" SET "AppliedAt" = now() - interval '30 days' WHERE "SiteProfileId" = $1""", profileId);
-        // The host's parses before the redesign (SiteProfileRelearnCheckTests' numbers of the corpus).
+        // The host's parses before the redesign (SiteProfileRelearnCheckTests' numbers of the corpus), and no others: the
+        // collection's other tests crawl a small site.test at the same level, and their parses would be this run's baseline.
+        await ForgetParsesAsync();
         for (var i = 0; i < 6; i++)
         {
             await Sql.ExecuteAsync(database.Connection(null), """
@@ -398,6 +400,7 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
         finally
         {
             await EngineKit.PauseAsync(database, seed);
+            await ForgetParsesAsync();
             await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
         }
     }
@@ -643,6 +646,9 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
             await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
         }
     }
+
+    /// <summary>Removes every test's parses of site.test: the run report's baseline is the host's, whichever source parsed it.</summary>
+    private Task ForgetParsesAsync() => Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."ParseObservations" WHERE "Domain" = 'site.test'""");
 
     /// <summary>The profile's versions as <c>number:origin:state</c>, then the applied one's number.</summary>
     private Task<string> VersionsAsync(Guid profileId) => Sql.ScalarAsync<string>(database.Connection(null), """
