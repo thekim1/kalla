@@ -24,7 +24,7 @@ namespace Kalla.Worker.Engine;
 /// claims only the added URLs: a listed URL with a live document is marked listed for the run without a fetch, and the
 /// reconcile removes the URLs no longer listed (<c>removed-from-list</c>, exempt); when <c>fetchMode</c>,
 /// <c>readySelector</c> or <c>scrollToLoad</c> changed since the settings last applied, the run claims and fetches every
-/// URL again without validators (§12.3); so does a <c>force</c>d run (§4). Release: the frontier releaser (§6.3) releases the claims as
+/// URL again without validators (§12.3). A <c>force</c>d run sends no validators either (§4). Release: the frontier releaser (§6.3) releases the claims as
 /// <c>fetch</c> jobs (dedup <c>fetch:{sourceId}:{urlHash}</c>); the fetch phase enqueues a released claim whose job is gone again. Fetch: a <c>browser</c> source's render slot first (none free:
 /// <c>render.busy</c>, released without an attempt, §8.3), the row's host slot (§6.3), the connector's conditional GET (or
 /// render), then <see cref="DocumentIngest"/>, which completes the frontier row in the document's commit.
