@@ -1,13 +1,13 @@
 ---
 id: K-66
-status: ready
+status: done
 order: 786
 waits-on: []
 area: admin
 wave: "User decisions (user, 2026-12-21)"
 ---
 
-# K-66 A second personal-data decision is refused, not audited and dropped (#1617)
+# K-66 A second personal-data decision is refused, not audited and dropped (#1617) (#1677)
 
 - **Do:** #1617 (user, 2026-12-21): `POST /api/documents/{id}/pii-clear` while an earlier clear of the document is still
   queued or running writes the audit entry and answers with a `jobId`, but the queue drops the job (dedup
