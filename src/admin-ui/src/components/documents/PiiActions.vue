@@ -12,14 +12,15 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useUiStore } from '@/stores/ui'
 import { COMMON, PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
+import type { PiiAction } from '@/utils/pii'
 import { problemMessage } from '@/utils/problem'
 
 // A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63), for Manage holders
 // of the source's department: Show highlights (the pii-preview job's spans over the chunks' text, the wait while it runs) and
 // three decisions, each with its reason dialog of at least 10 characters (processing §9.5): Approve (the held set is
 // released, later sets covered while no count rises), False positive (as approve, with the fired types that were wrong
-// ticked, at least one) and Reject (the document leaves the index in every collection until someone clears it). A rejected
-// document offers approve and false positive as the undo, not Reject again. For a crawled page (`exclude`, given only to
+// ticked, at least one) and Reject (the document leaves the index in every collection until someone clears it). Which of them
+// the document's state offers is `piiActionsFor`'s, passed by the page. For a crawled page (`exclude`, given only to
 // those who may edit the source) the reject dialog offers to add exclude patterns for it to the source (connectors §5.2),
 // saved as the source's edit form saves a scope change: one for each form the crawler matches a page by, its canonical
 // identity (a link found, a stored page) and its kept URL when that differs (a host whose identity rule maps the path). For
@@ -28,6 +29,8 @@ import { problemMessage } from '@/utils/problem'
 const props = defineProps<{
   documentId: string
   title: string
+  /** What the document's state offers (`piiActionsFor`). */
+  actions: readonly PiiAction[]
   typesFired?: string[]
   rejected?: boolean
   /** The page's source and the URLs the crawler matches it by (canonical identity first), duplicates allowed. */
@@ -289,10 +292,12 @@ watch(() => rejecting.failed.value, (failed) => {
 
 <template>
   <span class="flex flex-wrap gap-1">
-    <UiButton size="sm" data-test="pii-highlights" @click="showHighlights">{{ L.showHighlights }}</UiButton>
-    <UiButton size="sm" data-test="pii-clear" @click="openClear('approved')">{{ L.approve }}</UiButton>
-    <UiButton size="sm" data-test="pii-false-positive" @click="openClear('false_positive')">{{ L.falsePositive }}</UiButton>
-    <UiButton v-if="!rejected" size="sm" variant="danger" data-test="pii-reject" @click="openReject">{{ L.reject }}</UiButton>
+    <UiButton v-if="actions.includes('highlights')" size="sm" data-test="pii-highlights" @click="showHighlights">{{ L.showHighlights }}</UiButton>
+    <UiButton v-if="actions.includes('approve')" size="sm" data-test="pii-clear" @click="openClear('approved')">{{ L.approve }}</UiButton>
+    <UiButton v-if="actions.includes('false-positive')" size="sm" data-test="pii-false-positive" @click="openClear('false_positive')">
+      {{ L.falsePositive }}
+    </UiButton>
+    <UiButton v-if="actions.includes('reject')" size="sm" variant="danger" data-test="pii-reject" @click="openReject">{{ L.reject }}</UiButton>
   </span>
 
   <UiDrawer v-model:open="highlightsOpen" :title="L.highlightsTitle(title)" wide>

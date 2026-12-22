@@ -1240,7 +1240,7 @@ export const SOURCE_EDIT = {
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
-  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} searchable documents, those that end up outside are removed at the next fetch.`,
+  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',
   usedBy: (names: string) => `Affects the assistants: ${names}.`,
 } as const

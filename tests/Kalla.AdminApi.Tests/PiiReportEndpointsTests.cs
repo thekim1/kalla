@@ -196,6 +196,8 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
                 d.GetProperty("nerPending").GetBoolean(), d.GetProperty("piiDecision").GetString()))
             .ShouldBe([(seed.HoldHeld, "held", true, false, null), (seed.HoldNer, "held", false, true, null), (seed.HoldLive, "live", true, false, "false_positive")]);
         var decided = documents[2];
+        // The held sets are the documents' current ones: no earlier version is served.
+        documents.ShouldAllBe(d => !d.GetProperty("previousVersionLive").GetBoolean());
         decided.GetProperty("piiDecidedBy").GetString().ShouldBe("anna");
         decided.GetProperty("piiDecidedByName").GetString().ShouldBe("Anna Andersson", "the name from the document's audit entry");
         decided.GetProperty("piiDecidedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-5));

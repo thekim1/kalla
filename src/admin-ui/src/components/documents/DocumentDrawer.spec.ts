@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
 import type { DocumentAttachment, DocumentDetail } from '@/api/types'
-import { DOCUMENT } from '@/utils/labels'
+import { COLLECTION, DOCUMENT } from '@/utils/labels'
 import { JOB_MESSAGES } from '@/utils/messages'
 import DocumentDrawer from './DocumentDrawer.vue'
 
@@ -60,6 +60,21 @@ describe('A document\'s page and an e-mail\'s attachments (B-104; connectors des
     expect(page().querySelector('[data-test=document-details]')!.textContent).toContain('2 passages')
     expect([...page().querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Close'])
     expect(page().querySelector('footer')).toBeNull()
+  })
+
+  it('says a document is searchable only while its current set is live, not while it is held or rejected', async () => {
+    const state = async (overrides: Partial<DocumentDetail>) => {
+      const { wrapper } = await open(detail(overrides))
+      const text = page().querySelector('[data-test=document-state]')!.textContent!.trim()
+      wrapper.unmount()
+      document.body.innerHTML = ''
+      return text
+    }
+    const held = [{ id: 'cs', state: 'held', chunkCount: 2, pii: { flagged: true, typesFired: ['phone'] } }]
+    expect(await state({})).toBe(COLLECTION.live)
+    expect(await state({ chunkSets: held, piiDecision: 'rejected' })).toBe(COLLECTION.notLive)
+    expect(await state({ chunkSets: held })).toBe(COLLECTION.notLive)
+    expect(await state({ chunkSets: [], liveChunkSetId: null })).toBe(COLLECTION.notLive)
   })
 
   it('closes by its close button, and says so when the document cannot be read', async () => {

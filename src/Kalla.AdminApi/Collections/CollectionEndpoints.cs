@@ -14,6 +14,7 @@ using Kalla.Retrieval;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Gateway;
 
 namespace Kalla.AdminApi.Collections;
@@ -282,13 +283,13 @@ public static class CollectionEndpoints
     }
 
     /// <summary>
-    /// The one document count of a knowledge base (list and Overview, #374): its live documents, those not deleted that have
-    /// a live chunk set, so they can be found.
+    /// The one document count of a knowledge base (list and Overview, #374): its searchable documents
+    /// (<see cref="DocumentEndpoints.Searchable"/>).
     /// </summary>
     private static async Task<Dictionary<Guid, int>> LiveDocumentCountsAsync(AdminContext admin, Guid[] ids, CancellationToken ct) =>
-        await (from d in admin.Db.Documents.AsNoTracking()
+        await (from d in DocumentEndpoints.Searchable(admin.Db.Documents.AsNoTracking(), admin.Db.ChunkSets)
                join src in admin.Db.Sources.AsNoTracking() on d.SourceId equals src.Id
-               where d.DeletedAt == null && d.LiveChunkSetId != null && ids.Contains(src.CollectionId)
+               where ids.Contains(src.CollectionId)
                group d by src.CollectionId into g
                select new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
 

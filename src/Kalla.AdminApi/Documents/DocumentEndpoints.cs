@@ -23,6 +23,18 @@ public static class DocumentEndpoints
     /// <summary>How far back a document's run items go (admin design §4.5).</summary>
     public static readonly TimeSpan RunItemWindow = TimeSpan.FromDays(90);
 
+    /// <summary>
+    /// The searchable documents of <paramref name="documents"/>: not deleted, and the set <c>LiveChunkSetId</c> points to is
+    /// <c>live</c>. The pointer alone is not enough: a set held for personal data, or of a rejected document, keeps it
+    /// (processing design §9.5), and its chunks are not in the search. The one rule of every count and badge the admin UI
+    /// calls searchable.
+    /// </summary>
+    public static IQueryable<Document> Searchable(IQueryable<Document> documents, IQueryable<ChunkSet> sets)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        return documents.Where(d => d.DeletedAt == null && sets.Any(cs => cs.Id == d.LiveChunkSetId && cs.State == ChunkSetStates.Live));
+    }
+
     public static RouteGroupBuilder MapDocuments(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -77,7 +89,7 @@ public static class DocumentEndpoints
                             && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == d.LiveChunkSetId))),
                         d.PiiClearedAt != null,
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
-                        d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
+                        d.HeldAt != null, admin.Db.ChunkSets.Any(cs => cs.Id == d.LiveChunkSetId && cs.State == ChunkSetStates.Live), d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
                         d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault(),
                         d.PiiDecision, d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .ToListAsync(ct);
@@ -374,7 +386,7 @@ public static class DocumentAttachments
                 Ordinal = c.AttachmentOrdinal ?? 0,
                 c.DisplayName,
                 c.MediaType,
-                Live = c.LiveChunkSetId != null,
+                Live = admin.Db.ChunkSets.Any(cs => cs.Id == c.LiveChunkSetId && cs.State == ChunkSetStates.Live),
                 Last = admin.Db.RunItems.Where(i => i.DocumentId == c.Id).OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
                     .Select(i => new { i.Outcome, i.Reason, i.CreatedAt }).FirstOrDefault(),
             })

@@ -703,6 +703,8 @@ export interface UploadFile {
   deletedAt: IsoDateTime | null
   /** When its current bytes passed a malware scan; null when they were not scanned (the scan is off, #535). */
   scannedAt?: IsoDateTime | null
+  /** Its document is in the search; false for an `indexed` file whose document is held or rejected (processing §9.5). */
+  live: boolean
   /** An e-mail's attachments (connectors design §10), shown under its row; empty for other files and deleted ones. */
   attachments?: DocumentAttachment[]
 }

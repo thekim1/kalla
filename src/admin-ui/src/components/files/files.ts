@@ -1,7 +1,7 @@
 import { api } from '@/api'
 import type { Collection, Source, UploadFile } from '@/api/types'
 import type { Tone } from '@/utils/labels'
-import { FILES } from '@/utils/labels'
+import { COLLECTION, FILES } from '@/utils/labels'
 import { formatDecimal } from '@/utils/format'
 
 // Helpers of the Files experience (admin design §5.5.7): sizes, state tones, folders of a relative path, the live files an
@@ -21,7 +21,10 @@ export const sizeText = (bytes: number): string =>
 /** The file's bytes were not checked by a malware scan: `unscanned`, or `indexed` without `scannedAt` (admin design §5.5.7). */
 export const notScanned = (f: UploadFile): boolean => f.state === 'unscanned' || (f.state === 'indexed' && !f.scannedAt)
 
-export const stateTone = (state: string): Tone => (state === 'indexed' ? 'ok' : state === 'malware' || state === 'refused' ? 'danger' : 'neutral')
+export const stateTone = (f: UploadFile): Tone => (f.state === 'indexed' && f.live ? 'ok' : f.state === 'malware' || f.state === 'refused' ? 'danger' : 'neutral')
+
+/** The state in words. An indexed file whose document is held or rejected is processed, but not in the search (processing §9.5). */
+export const stateLabel = (f: UploadFile): string => (f.state === 'indexed' && !f.live ? COLLECTION.notLive : (FILES.states[f.state] ?? f.state))
 
 /** The folder of a relative path (`HR/Policys` of `HR/Policys/semester.pdf`), '' for a file without one. */
 export const folderOf = (path: string): string => {

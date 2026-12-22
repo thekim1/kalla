@@ -218,13 +218,13 @@ search and lists it in the *Personal data* card. A change applies as each docume
 
 ### Save and Save anyway
 
-*Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or the
-scope shows *The change affects what is fetched*: how many searchable documents may end up outside and be removed at the
-next fetch, whether addresses are recognised in a new way, whether every page is fetched again, and which assistants are
-affected. The button then reads *Save anyway*, which saves. Otherwise the change is saved at once. Either way the notice
-"The source has been saved. The change applies from the next fetch." shows. A scope change saved without its impact is
-refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a refused value shows under its field
-([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
+*Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or
+the scope shows *The change affects what is fetched*: how many documents the source has, of which those that end up
+outside are removed at the next fetch, whether addresses are recognised in a new way, whether every page is fetched
+again, and which assistants are affected. The button then reads *Save anyway*, which saves. Otherwise the change is
+saved at once. Either way the notice "The source has been saved. The change applies from the next fetch." shows. A scope
+change saved without its impact is refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a
+refused value shows under its field ([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
 
 ### Cancel
 
@@ -372,14 +372,15 @@ beside it shows *Searchable*, or *Kept out of the search* for a document held ba
 
 ### Approve and False positive
 
-*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not reviewed*,
-work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the
-personal data is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds
-ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or marks it as a
-false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers *Approve* and
-*False positive* as the undo. Each decision needs a reason of at least 10 characters ("Write at least 10 characters.",
-[reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log. They are shown to the
-*Platform administrator* and *Department administrator* roles.
+*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not
+reviewed*, work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve*
+says the personal data is real and may be shown; *False positive* says what was found is not personal data, with the
+wrong kinds ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or
+marks it as a false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers
+*Show highlights*, *Approve* and *False positive* as the undo, and an *Approved* or *False positive* row offers *Show
+highlights* and *Reject*, to correct a wrong decision. Each decision needs a reason of at least 10 characters ("Write at
+least 10 characters.", [reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log.
+They are shown to the *Platform administrator* and *Department administrator* roles.
 
 ### Show highlights
 

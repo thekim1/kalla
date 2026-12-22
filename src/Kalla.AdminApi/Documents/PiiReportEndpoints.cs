@@ -73,7 +73,8 @@ public static class PiiReportEndpoints
                         join d in documents on cs.DocumentId equals d.Id
                         where cs.State == ChunkSetStates.Held && (notReviewed != true || cs.PiiFlagged)
                         orderby d.Title, d.Id, cs.CreatedAt descending
-                        select new Row(d.Id, d.Title, d.Url, d.DisplayName, cs.PiiCounts, cs.PiiFlagged, cs.LiveAt, ChunkSetStates.Held, d.LiveChunkSetId != null,
+                        select new Row(d.Id, d.Title, d.Url, d.DisplayName, cs.PiiCounts, cs.PiiFlagged, cs.LiveAt, ChunkSetStates.Held,
+                            admin.Db.ChunkSets.Any(live => live.Id == d.LiveChunkSetId && live.State == ChunkSetStates.Live),
                             d.PiiClearedAt, d.PiiDecision, d.PiiDecidedAt, d.PiiDecidedBy, d.PiiFalsePositiveTypes,
                             d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .Take(MaxDocuments + 1).ToListAsync(ct);

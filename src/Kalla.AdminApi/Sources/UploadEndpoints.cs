@@ -132,8 +132,13 @@ public static class UploadEndpoints
                 var attachments = deleted == true
                     ? []
                     : await DocumentAttachments.OfAsync(admin, id, [.. page.Select(f => f.Upload.DocumentId).OfType<Guid>()], ct);
+                // An indexed file is searchable only while its document is: a held or rejected one is processed but out of the search.
+                var ids = page.Select(f => f.Upload.DocumentId).OfType<Guid>().ToArray();
+                var live = (await DocumentEndpoints.Searchable(admin.Db.Documents.AsNoTracking(), admin.Db.ChunkSets).Where(d => ids.Contains(d.Id))
+                    .Select(d => d.Id).ToListAsync(ct)).ToHashSet();
                 return new KeysetPage<UploadFileDto, string?>(
-                    [.. page.Select(f => UploadFileDto.Of(f.Upload, f.Upload.DocumentId is { } d ? attachments.GetValueOrDefault(d) : null))], next);
+                    [.. page.Select(f => UploadFileDto.Of(f.Upload, f.Upload.DocumentId is { } d && live.Contains(d),
+                        f.Upload.DocumentId is { } parent ? attachments.GetValueOrDefault(parent) : null))], next);
             })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Uploads").WithName("ListSourceFiles")
             .WithSummary("A source's upload slots (keyset; q, state processing|indexed|failed, sort name|uploaded; deleted=true for deleted ones)");
@@ -640,14 +645,15 @@ public sealed class FileRequestSizeLimit : IRequestSizeLimitMetadata
 /// <summary>
 /// An upload slot as the Files list shows it: its path, size, state with its reason, the document, who and when.
 /// <see cref="ScannedAt"/> is when its current bytes passed a malware scan; null for a slot that was not scanned (#535).
+/// <see cref="Live"/>: its document is in the search; false for an <c>indexed</c> file whose document is held or rejected.
 /// <see cref="Attachments"/>: an e-mail's attachments (connectors design §10), child documents with no slot of their own,
 /// shown under its row; empty for any other file and in the deleted list.
 /// </summary>
 public sealed record UploadFileDto(Guid Id, string FileName, long Bytes, string State, string? Reason, Guid? DocumentId, string? UploadedBy, DateTimeOffset UploadedAt,
-    DateTimeOffset? ReplacedAt, DateTimeOffset? DeletedAt, DateTimeOffset? ScannedAt, IReadOnlyList<DocumentAttachment> Attachments)
+    DateTimeOffset? ReplacedAt, DateTimeOffset? DeletedAt, DateTimeOffset? ScannedAt, bool Live, IReadOnlyList<DocumentAttachment> Attachments)
 {
-    internal static UploadFileDto Of(Upload u, IReadOnlyList<DocumentAttachment>? attachments = null) =>
-        new(u.Id, u.FileName, u.Bytes, u.State, u.Reason, u.DocumentId, u.UploadedBy, u.UploadedAt, u.ReplacedAt, u.DeletedAt, u.ScannedAt, attachments ?? []);
+    internal static UploadFileDto Of(Upload u, bool live, IReadOnlyList<DocumentAttachment>? attachments) =>
+        new(u.Id, u.FileName, u.Bytes, u.State, u.Reason, u.DocumentId, u.UploadedBy, u.UploadedAt, u.ReplacedAt, u.DeletedAt, u.ScannedAt, live, attachments ?? []);
 }
 
 /// <summary>The list's <c>state</c> filter (admin design §5.5.7): each value and the <see cref="UploadStates"/> it covers.</summary>

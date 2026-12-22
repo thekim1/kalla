@@ -3,12 +3,16 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import type { Job } from '@/api/types'
 import { PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
+import { piiActionsFor } from '@/utils/pii'
 import PiiActions from './PiiActions.vue'
 
 const job = (id: string, state: string) => ({ id, state, class: 'preview', kind: null, enqueuedAt: '', completedAt: null, runId: null, result: null, lastError: null }) as Job
 
+/** What a document that needs a decision offers: all of them. */
+const actions = piiActionsFor(true, null)
+
 async function open() {
-  const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt' }, attachTo: document.body })
+  const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', actions }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -127,7 +131,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
 
   it('takes the fired types from the page when it has them (the report), without reading the document', async () => {
     const get = vi.spyOn(api.documents, 'get')
-    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', typesFired: ['emailExternal'] }, attachTo: document.body })
+    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', actions, typesFired: ['emailExternal'] }, attachTo: document.body })
     await wrapper.get('[data-test=pii-false-positive]').trigger('click')
     await flushPromises()
     expect(get).not.toHaveBeenCalled()
@@ -236,7 +240,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     vi.spyOn(api.documents, 'get').mockResolvedValue({
       id: 'd1', liveChunkSetId: 'held', chunkSets: [{ id: 'held', state: 'held', chunkCount: 2, pii: { flagged: false, typesFired: ['phone'] } }],
     } as never)
-    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', rejected: true }, attachTo: document.body })
+    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', actions: piiActionsFor(false, 'rejected'), rejected: true }, attachTo: document.body })
     expect(wrapper.find('[data-test=pii-reject]').exists()).toBe(false)
     expect(wrapper.find('[data-test=pii-clear]').exists()).toBe(true)
     await wrapper.get('[data-test=pii-false-positive]').trigger('click')
@@ -257,7 +261,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
       // The canonical identity is what the crawler matches a found link by; the stored URL (a redirect's final address here)
       // differs, so both are offered.
       props: {
-        documentId: 'd1', title: 'Kontakt',
+        documentId: 'd1', title: 'Kontakt', actions,
         exclude: { sourceId: 's1', urls: ['https://www.umea.se/kontakt/anna', 'https://www.umea.se/kontakt/anna/?utm_source=nyhetsbrev'] },
       },
       attachTo: document.body,
@@ -290,7 +294,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     vi.spyOn(api.sources, 'get').mockRejectedValue(new Error('network'))
     const wrapper = mount(PiiActions, {
       // The same form twice gives one pattern.
-      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', urls: ['https://www.umea.se/a*b', 'https://www.umea.se/a*b'] } }, attachTo: document.body,
+      props: { documentId: 'd1', title: 'Kontakt', actions, exclude: { sourceId: 's1', urls: ['https://www.umea.se/a*b', 'https://www.umea.se/a*b'] } }, attachTo: document.body,
     })
     await wrapper.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
@@ -308,7 +312,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     wrapper.unmount()
     document.body.innerHTML = ''
 
-    const upload = mount(PiiActions, { props: { documentId: 'd1', title: 'Protokoll.pdf', upload: true }, attachTo: document.body })
+    const upload = mount(PiiActions, { props: { documentId: 'd1', title: 'Protokoll.pdf', actions, upload: true }, attachTo: document.body })
     await upload.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
     expect(document.body.querySelector('[data-test=pii-reject-upload]')!.textContent).toBe(L.rejectUpload)

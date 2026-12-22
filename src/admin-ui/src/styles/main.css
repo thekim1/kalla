@@ -66,6 +66,11 @@
     background: transparent;
     color: inherit;
     overflow: visible;
+    /* A dialog renders where it is used, such as a right-aligned table cell: it takes none of that place's text style. */
+    text-align: start;
+    white-space: normal;
+    font-variant-numeric: normal;
+    cursor: auto;
   }
   dialog.modal::backdrop {
     background: var(--scrim);
