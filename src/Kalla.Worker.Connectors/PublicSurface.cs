@@ -241,6 +241,10 @@ using System.Diagnostics.CodeAnalysis;
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Http.PageSettings",
     Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Http.SignInPage",
+    Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Http.SignInWall",
+    Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.IConnector",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.IdentityKind",

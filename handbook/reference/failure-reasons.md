@@ -389,6 +389,10 @@ The failure reason `http.content_type` is shown as “The address gives no conte
 
 The failure reason `http.moved_out_of_scope` is shown as “The address redirects to a page outside the source.”
 
+## http.sign_in_page
+
+The failure reason `http.sign_in_page` is shown as “Sign-in page found: the website asks for a sign-in instead of showing the page, so the page cannot be read. Nothing from the sign-in page is stored, and content found earlier is kept. Ask the website’s owner to let the crawler in, or choose addresses that open without a sign-in.”
+
 ## http.soft_404
 
 The failure reason `http.soft_404` is shown as “The website answers this address with its page-not-found page instead of an error, so the last content found is kept. Check the address.”
@@ -687,7 +691,11 @@ The failure reason `robots.ok` is shown as “The website’s robots.txt allows 
 
 ## robots.unreachable
 
-The failure reason `robots.unreachable` is shown as “The website’s robots.txt could not be read; fetching waits until it answers.”
+The failure reason `robots.unreachable` is shown as “The website’s robots.txt could not be read, or a web page (often a sign-in page) came in its place; fetching waits until it answers with its rules.”
+
+## robots.web_page
+
+The failure reason `robots.web_page` is shown as “The website answers with a web page, often its sign-in page, where its robots.txt should be, so it is not known what may be fetched and nothing is. Ask the website’s owner to publish a robots.txt, or to answer 404 when there is none; a platform administrator can also choose to ignore robots.txt for the website.”
 
 ## rule.unaffected
 

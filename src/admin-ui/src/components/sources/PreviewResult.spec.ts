@@ -54,6 +54,20 @@ describe('Preview (admin design §6.4)', () => {
     expect(upload.find('[data-test=fetch-mode]').exists()).toBe(false)
   })
 
+  it('says that the page is a sign-in page and names its host', async () => {
+    const wrapper = mount(PreviewResult, { props: { jobId: 'j', result: {
+      ...result,
+      documents: [{
+        url: 'https://www.example.se/',
+        stages: [{ stage: 'fetch', state: 'failed', error: 'http.sign_in_page', facts: { signInHost: 'id.example.se' } }, { stage: 'parse', state: 'skipped' }],
+      }],
+    } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Sign-in page found')
+    expect(wrapper.text()).not.toContain('sign_in_page')
+    expect(wrapper.get('[data-test=sign-in-host]').text()).toBe('The sign-in page is on id.example.se')
+  })
+
   it('says where the site profile comes from: learned by this preview, applied, or a preset with the reason nothing was learned', async () => {
     vi.spyOn(api.previews, 'output').mockResolvedValue({ stage: 'parse', truncated: false, value: { blocks: [] } })
     const lines = async (siteProfile: Partial<PreviewSiteProfile>) => {

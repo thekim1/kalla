@@ -52,8 +52,10 @@ internal sealed partial class SyncJobHandler(
 
     private static readonly TimeSpan RunInProgressDelay = TimeSpan.FromMinutes(1);
 
+    // Each document's latest answer. A blocked item is a redirect whose target could not be asked (robots.disallow of another
+    // page, often the sign-in host's), so it says nothing of the page itself.
     private const string ExplicitSql = """
-        SELECT DISTINCT ON ("DocumentId") "DocumentId", "Reason" FROM content."RunItems"
+        SELECT DISTINCT ON ("DocumentId") "DocumentId", CASE WHEN "Outcome" <> 'blocked' THEN "Reason" END FROM content."RunItems"
         WHERE "RunId" = $1 AND "DocumentId" IS NOT NULL
         ORDER BY "DocumentId", "CreatedAt" DESC, "Id" DESC
         """;

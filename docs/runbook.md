@@ -259,6 +259,26 @@ page and then what the page itself asks for (scripts, styles, API calls):
   ready within 20 seconds (`Render:PageTimeout`) is not stored: the fetch is tried again later, and the document
   keeps its last good content.
 
+**A website that asks for a sign-in.** The crawler never signs in. What it finds instead of the page decides the run's
+reason:
+
+- `http.sign_in_page` (*Sign-in page found*): the page shows a sign-in form, or redirects to one. Recognised on one
+  password field in the page's main part with fewer than 40 other words, on a form that carries a SAML request, and on
+  the address of a SAML, OpenID Connect or WS-Federation sign-in request. Not recognised: a page that asks for the user
+  name first, a sign-in page with much text around its form, and, for a source fetched over HTTP, one built by JavaScript.
+- `redirect.out_of_scope`: a website source's page redirects, for now, to an address outside the source.
+- `robots.disallow` as *Blocked*: the page redirects to a host whose robots.txt does not allow the address, as many
+  sign-in hosts do.
+- `robots.unreachable`: robots.txt itself was a web page, such as the sign-in page or the one page that some
+  JavaScript sites answer every address with. The whole host waits, as when robots.txt cannot be reached. If the website
+  has no rules and its owner cannot make `/robots.txt` answer 404, ignore robots.txt for that host (above), with a reason.
+
+In every case the documents keep their last good text, and the pages below are still visited from the last good
+links. The failures count like a 403: four runs in a row over at least 14 days propose the page for removal. A
+permanent redirect (301, 308) out of the source is looked at once: only when the page there is an ordinary one has the
+page moved, and is removed. The remedy is with the website's owner: let the crawler's address or User-Agent in, or keep
+the closed pages out of the source (*Skip*).
+
 **A page fetched recently is not fetched again.** A scheduled crawl uses the answer the platform already has for a
 page, and sends no request for it, when that answer is less than 12 hours old. It can come from another source that
 crawls the same page or from the same source's earlier run. An answer is used across sources only within one

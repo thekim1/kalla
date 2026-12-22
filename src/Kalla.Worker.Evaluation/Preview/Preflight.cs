@@ -47,6 +47,9 @@ namespace Kalla.Worker.Preview;
 /// Without a renderer one <c>render.not_configured</c> entry and no counts; a failed render is its reason
 /// (<c>render.timeout</c>, <c>render.unavailable</c>, and for the form's <c>readySelector</c> <c>render.bad_selector</c>
 /// or <c>render.selector_not_found</c>). These entries are information and never <c>fail</c>.</item>
+/// <item>Both: a page that is a sign-in page (<see cref="SignInPage"/>), as fetched, or as rendered for a form that fetches with
+/// <c>browser</c> and for a page without text of its own, is a <c>reachability</c> entry <c>http.sign_in_page</c> with the
+/// fact <c>signInHost</c>, and never one that answers: a <c>fail</c> for a start URL, and for a list when no URL answers.</item>
 /// </list>
 /// </summary>
 internal sealed partial class Preflight(
@@ -100,6 +103,9 @@ internal sealed partial class Preflight(
     public const string NoneReachable = "preflight.none_reachable";
     public const string DeadlineReached = "preflight.deadline";
 
+    /// <summary>robots.txt is a web page, often the sign-in page: no rules, so nothing is fetched (connectors design §5.1).</summary>
+    public const string RobotsWebPage = "robots.web_page";
+
     public async Task<JobResult> RunAsync(LeasedJob job, PreflightPayload payload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -125,9 +131,11 @@ internal sealed partial class Preflight(
                     }
 
                     await UrlListAsync(collection.Classification, list, checks, found, linked.Token);
+                    var summaryAt = checks.Count;
                     await CompareAsync(job.Id, collection.Classification, Plan(list.FetchMode, list.ReadySelector, list.ScrollToLoad, list.NoiseSelectors,
                         new CanonicalizerOptions { IgnoreQueryParams = list.IgnoreQueryParams, DirectoryIndexNames = list.DirectoryIndexNames }, payload.Settings),
-                        found.Samples, checks, started, linked.Token);
+                        found, checks, started, linked.Token);
+                    SumUp(checks, summaryAt, found, Math.Min(list.Urls.Count, MaxUrls));
                     break;
                 case SourceTypes.Crawl:
                     if (Bind<CrawlSettings>(payload.Settings) is not { } crawl)
@@ -138,7 +146,7 @@ internal sealed partial class Preflight(
                     await CrawlAsync(job.Id, collection.Classification, crawl, checks, found, linked.Token);
                     await CompareAsync(job.Id, collection.Classification, Plan(crawl.FetchMode, crawl.ReadySelector, crawl.ScrollToLoad, crawl.NoiseSelectors,
                         new CanonicalizerOptions { IgnoreQueryParams = crawl.IgnoreQueryParams, DirectoryIndexNames = crawl.DirectoryIndexNames }, payload.Settings),
-                        found.Samples, checks, started, linked.Token);
+                        found, checks, started, linked.Token);
                     break;
                 default:
                     return new JobResult.FatalError(PreviewJobHandler.InvalidPayload);
@@ -164,18 +172,17 @@ internal sealed partial class Preflight(
     private async Task UrlListAsync(string level, UrlListSettings settings, List<PreflightCheckResult> checks, Findings found, CancellationToken cancellationToken)
     {
         var canonicalizer = new CanonicalizerOptions { IgnoreQueryParams = settings.IgnoreQueryParams, DirectoryIndexNames = settings.DirectoryIndexNames };
-        var reachable = 0;
         var origins = new List<Uri>();
         foreach (var url in settings.Urls.Take(MaxUrls))
         {
-            var (check, code, asked) = await ProbeAsync(url, level, canonicalizer, found, cancellationToken);
+            var (check, code, asked, signInHost) = await ProbeAsync(url, level, settings.FetchMode, canonicalizer, found, cancellationToken);
             if (check is null)
             {
-                reachable++;
+                found.Reachable++;
             }
             else
             {
-                checks.Add(Check(check, PreflightState.Warn, code!, url));
+                checks.Add(Check(check, PreflightState.Warn, code!, url, signInHost is null ? null : new { signInHost }));
             }
 
             AddOrigin(origins, asked);
@@ -185,10 +192,29 @@ internal sealed partial class Preflight(
         {
             checks.Add(await RobotsAsync(origin, unreachable: PreflightState.Warn, cancellationToken));
         }
+    }
 
-        checks.Add(reachable == 0
-            ? Check(Reachability, PreflightState.Fail, NoneReachable, null)
-            : Check(Reachability, PreflightState.Pass, "http.200", null, new { reachable, sampled = Math.Min(settings.Urls.Count, MaxUrls) }));
+    /// <summary>
+    /// The list's summary, once the rendered pages are known: how many URLs answer, or, when none does, a <c>fail</c>: the
+    /// sign-in pages' own entries when there are any, since they did answer.
+    /// </summary>
+    private static void SumUp(List<PreflightCheckResult> checks, int at, Findings found, int sampled)
+    {
+        if (found.Reachable > 0)
+        {
+            checks.Insert(at, Check(Reachability, PreflightState.Pass, "http.200", null, new { reachable = found.Reachable, sampled }));
+        }
+        else if (checks.Exists(c => c.Code == SignInPage.Reason))
+        {
+            for (var i = 0; i < checks.Count; i++)
+            {
+                checks[i] = checks[i].Code == SignInPage.Reason ? checks[i] with { State = PreflightState.Fail } : checks[i];
+            }
+        }
+        else
+        {
+            checks.Insert(at, Check(Reachability, PreflightState.Fail, NoneReachable, null));
+        }
     }
 
     private async Task CrawlAsync(Guid jobId, string level, CrawlSettings settings, List<PreflightCheckResult> checks, Findings found,
@@ -198,8 +224,10 @@ internal sealed partial class Preflight(
         var origins = new List<Uri>();
         foreach (var url in settings.StartUrls.Take(MaxUrls))
         {
-            var (check, code, asked) = await ProbeAsync(url, level, canonicalizer, found, cancellationToken);
-            checks.Add(check is null ? Check(Reachability, PreflightState.Pass, "http.200", url) : Check(check, PreflightState.Fail, code!, url));
+            var (check, code, asked, signInHost) = await ProbeAsync(url, level, settings.FetchMode, canonicalizer, found, cancellationToken);
+            checks.Add(check is null
+                ? Check(Reachability, PreflightState.Pass, "http.200", url)
+                : Check(check, PreflightState.Fail, code!, url, signInHost is null ? null : new { signInHost }));
             AddOrigin(origins, asked);
         }
 
@@ -242,16 +270,17 @@ internal sealed partial class Preflight(
 
     /// <summary>
     /// One GET of <paramref name="url"/>: the check and code it failed (both null when it answered 2xx), and the URL whose
-    /// robots.txt was asked (null when the guard refused it first). While fewer than <see cref="MaxRenders"/> pages are
+    /// robots.txt was asked (null when the guard refused it first); for a sign-in page also its host. A form that fetches with
+    /// <c>browser</c> leaves that question to the rendered page. While fewer than <see cref="MaxRenders"/> pages are
     /// sampled, an HTML answer's main-text words are counted and the page becomes a sample of the comparison.
     /// </summary>
-    private async Task<(string? Check, string? Code, Uri? Asked)> ProbeAsync(string url, string level, CanonicalizerOptions canonicalizer, Findings found,
-        CancellationToken cancellationToken)
+    private async Task<(string? Check, string? Code, Uri? Asked, string? SignInHost)> ProbeAsync(string url, string level, FetchMode mode,
+        CanonicalizerOptions canonicalizer, Findings found, CancellationToken cancellationToken)
     {
         var canonical = UrlCanonicalizer.Canonicalize(url, canonicalizer);
         if (!canonical.IsValid)
         {
-            return (Reachability, canonical.Refusal, null);
+            return (Reachability, canonical.Refusal, null, null);
         }
 
         var target = canonical.ToUri();
@@ -260,7 +289,7 @@ internal sealed partial class Preflight(
         var (lease, refusal) = await PreviewHosts.SlotAsync(budget, target.Authority, time, cancellationToken);
         if (lease is null)
         {
-            return (Reachability, refusal, null);
+            return (Reachability, refusal, null, null);
         }
 
         using (lease)
@@ -279,7 +308,7 @@ internal sealed partial class Preflight(
                 await using (ok.Body)
                 {
                     var sample = found.Samples.Count < MaxRenders;
-                    if ((found.Cms is null || sample) && MediaTypes.IsHtml(ok.Body.MediaType))
+                    if (MediaTypes.IsHtml(ok.Body.MediaType))
                     {
                         await using var stream = ok.Body.OpenRead();
                         using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellationToken);
@@ -292,18 +321,23 @@ internal sealed partial class Preflight(
                         {
                             found.Samples.Add(new RenderSample(url, target, await WordsAsync(document, level, ok.FinalUrl, cancellationToken)));
                         }
+
+                        if (mode == FetchMode.Http && SignInPage.Is(document, ok.FinalUrl))
+                        {
+                            return (Reachability, SignInPage.Reason, target, ok.FinalUrl.Authority);
+                        }
                     }
                 }
 
-                return (null, null, target);
+                return (null, null, target, null);
             case HttpFetchResult.Skipped skipped:
-                return (Robots, skipped.Reason, target);
+                return (Robots, skipped.Reason, target, null);
             case HttpFetchResult.Refused refused when refused.Reason.StartsWith("egress.", StringComparison.Ordinal):
-                return (Egress, refused.Reason, null);
+                return (Egress, refused.Reason, null, null);
             case HttpFetchResult.Refused refused when refused.Reason.StartsWith("robots.", StringComparison.Ordinal):
-                return (Robots, refused.Reason, target);
+                return (Robots, refused.Reason, target, null);
             case HttpFetchResult.Status status:
-                return (Reachability, "http." + ((int)status.Code).ToString(CultureInfo.InvariantCulture), target);
+                return (Reachability, "http." + ((int)status.Code).ToString(CultureInfo.InvariantCulture), target, null);
             default:
                 return (Reachability, FetchOutcomes.From(result) switch
                 {
@@ -313,7 +347,7 @@ internal sealed partial class Preflight(
                     FetchOutcome.Gone gone => gone.Reason,
                     FetchOutcome.Skipped skipped => skipped.Reason,
                     _ => "http.unexpected",
-                }, target);
+                }, target, null);
         }
     }
 
@@ -321,10 +355,10 @@ internal sealed partial class Preflight(
     /// The raw-vs-rendered comparison of the samples (connectors design §8.1), within what the preview deadline leaves less
     /// <see cref="RenderMargin"/>: past that, one <c>preflight.deadline</c> entry for the comparison and the checks stand.
     /// </summary>
-    private async Task CompareAsync(Guid jobId, string level, RenderPlan plan, IReadOnlyList<RenderSample> samples, List<PreflightCheckResult> checks,
+    private async Task CompareAsync(Guid jobId, string level, RenderPlan plan, Findings found, List<PreflightCheckResult> checks,
         long started, CancellationToken cancellationToken)
     {
-        if (samples.Count == 0)
+        if (found.Samples.Count == 0)
         {
             return;
         }
@@ -341,9 +375,9 @@ internal sealed partial class Preflight(
         var store = new PreviewBlobs(blobs.ForLevel(level), jobId);
         try
         {
-            foreach (var sample in samples)
+            foreach (var sample in found.Samples)
             {
-                if (!await CompareAsync(jobId, level, plan, store, sample, checks, linked.Token))
+                if (!await CompareAsync(jobId, level, plan, store, sample, found, checks, linked.Token))
                 {
                     return;
                 }
@@ -356,8 +390,8 @@ internal sealed partial class Preflight(
     }
 
     /// <summary>One sample rendered and compared; false when there is no renderer (one <c>render.not_configured</c> entry, no more samples).</summary>
-    private async Task<bool> CompareAsync(Guid jobId, string level, RenderPlan plan, PreviewBlobs store, RenderSample sample, List<PreflightCheckResult> checks,
-        CancellationToken cancellationToken)
+    private async Task<bool> CompareAsync(Guid jobId, string level, RenderPlan plan, PreviewBlobs store, RenderSample sample, Findings found,
+        List<PreflightCheckResult> checks, CancellationToken cancellationToken)
     {
         var host = sample.Url.Authority;
         RenderLease? render;
@@ -404,6 +438,10 @@ internal sealed partial class Preflight(
             {
                 checks.Add(Check(Render, PreflightState.Pass, reason, sample.Target));
             }
+            else if (page.Outcome is FetchOutcome.Failed { SignInHost: { } signInHost })
+            {
+                RenderedSignIn(plan, sample, signInHost, found, checks);
+            }
             else if (page.Outcome is FetchOutcome.Content { Facts.FetchMode: Domain.Entities.FetchModes.Browser } content
                      && await RenderedWordsAsync(store, content, level, cancellationToken) is { } rendered)
             {
@@ -417,6 +455,30 @@ internal sealed partial class Preflight(
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// A page that is a sign-in page once rendered no longer counts as one that answers. Not a page the form fetches without a
+    /// browser and that has its text there, nor one already reported.
+    /// </summary>
+    private static void RenderedSignIn(RenderPlan plan, RenderSample sample, string signInHost, Findings found, List<PreflightCheckResult> checks)
+    {
+        if ((plan.Mode == FetchMode.Http && sample.RawWords >= MinRenderedWords) || checks.Exists(c => c.Code == SignInPage.Reason && c.Target == sample.Target))
+        {
+            return;
+        }
+
+        var answered = checks.FindIndex(c => c.Check == Reachability && c.Code == "http.200" && c.Target == sample.Target);
+        var entry = Check(Reachability, answered < 0 ? PreflightState.Warn : PreflightState.Fail, SignInPage.Reason, sample.Target, new { signInHost });
+        if (answered < 0)
+        {
+            found.Reachable--;
+            checks.Add(entry);
+        }
+        else
+        {
+            checks[answered] = entry;
+        }
     }
 
     /// <summary>The main-text words of the rendered DOM the fetch stored in the preview's blobs; null when it is gone.</summary>
@@ -485,6 +547,7 @@ internal sealed partial class Preflight(
             { Ignored: true, EgressRefusal: null } => Check(Robots, PreflightState.Pass, "robots.ignored", target),
             { Status: RobotsStatus.Ok } => Check(Robots, PreflightState.Pass, "robots.ok", target),
             { Status: RobotsStatus.Missing } => Check(Robots, PreflightState.Pass, "robots.missing", target),
+            { IsWebPage: true } => Check(Robots, unreachable, RobotsWebPage, target),
             _ => Check(entry.EgressRefusal is null ? Robots : Egress, unreachable, entry.EgressRefusal ?? CrawlConnector.RobotsUnreachable, target),
         };
     }
@@ -518,6 +581,9 @@ internal sealed partial class Preflight(
         public string? CmsHost { get; set; }
 
         public int? EstimatedPages { get; set; }
+
+        /// <summary>A URL list's sampled URLs that answer.</summary>
+        public int Reachable { get; set; }
 
         /// <summary>The HTML pages the comparison renders, with their raw main-text words.</summary>
         public List<RenderSample> Samples { get; } = [];

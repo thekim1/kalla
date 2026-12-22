@@ -60,7 +60,7 @@ public abstract record CrawlFetchResult
 /// row to the reclaimed job, which fetches it again.
 /// </summary>
 /// <param name="Row">The row as the fetch found it.</param>
-/// <param name="Facts">The response's facts; null when no request was made (a <c>lastmod</c> skip keeps the last fetch's).</param>
+/// <param name="Facts">The response's facts; null when the last fetch's stay: no request was made (a <c>lastmod</c> skip), or the page asked for a sign-in (<see cref="SignInWall"/>).</param>
 /// <param name="SeedFailed">A seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit, when that commit ends the run's claim.</param>
 /// <param name="SharedRunId">The other run whose request answered the claim (<c>fetch.shared</c>, connectors design §6.2 step 5).</param>
 public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool SeedFailed, Guid? SharedRunId = null);
@@ -74,7 +74,8 @@ public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool Se
 /// repeated challenge page ends the host's part of the run (<c>http.challenge</c>, the host paused for the run).
 /// A <c>browser</c> source's row takes a render slot before its host slot (§8.3; none free: <c>render.busy</c>, requeued
 /// without an attempt), sends no soft-404 probe, and a failed render admits the links of the page's last good content
-/// before it is requeued (§8.4).
+/// before it is requeued (§8.4). So does a page that asks for a sign-in (<see cref="SignInWall"/>), whose last good answer keeps
+/// its facts on the frontier.
 /// Freshness (§5.4, weakness review §3): on hosts whose site profile marks <c>lastmod</c> reliable a URL whose sitemap
 /// <c>lastmod</c> is not newer than its last fetch is skipped without a request (not in a revalidating run) and its
 /// stored outlinks expanded; incremental runs fetch only changed and new seeds; after a complete listing the URLs that
@@ -696,7 +697,11 @@ public sealed class CrawlTraversal(
                 RemovalCheck: row.RemovalCheck), facts with { RedirectTo = null }, cancellationToken);
         }
 
-        var seedFailed = row.Depth == 0 && !row.RemovalCheck && page.Outcome is FetchOutcome.Failed or FetchOutcome.Refused { Outcome: RunItemOutcome.Blocked };
+        // The page asks for a sign-in, or may (§3.2): nothing was learnt about it, so the last good answer's facts stay, a seed
+        // whose document stays unseen is not resolved, and the pages below are reached from its last good links.
+        var walled = SignInWall.Is(page.Outcome) && row.ContentHash is not null;
+        var seedFailed = row.Depth == 0 && !row.RemovalCheck
+            && (page.Outcome is FetchOutcome.Failed or FetchOutcome.Refused { Outcome: RunItemOutcome.Blocked } || (walled && row.SourceContentHash is not null));
         var outcome = page.Outcome;
         // Changed for this source: against its own document, not the URL's last response (another source's, maybe).
         var changed = outcome is FetchOutcome.Content changedContent && !string.Equals(changedContent.Raw.ContentHash, row.SourceContentHash, StringComparison.Ordinal);
@@ -705,6 +710,10 @@ public sealed class CrawlTraversal(
         {
             // A permanent render failure (a readySelector refused or never found) keeps the pages below too, as a transient one does.
             admitted = await AdmitAsync(context, row, kept, keptHash, runFacts, cancellationToken);
+        }
+        else if (walled && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (lastGoodLinks, lastGoodHash))
+        {
+            admitted = await AdmitAsync(context, row, lastGoodLinks, lastGoodHash, runFacts, cancellationToken);
         }
         else if (page.Links is { } links && contentHash is not null)
         {
@@ -731,7 +740,21 @@ public sealed class CrawlTraversal(
         }
 
         // A lastmod skip made no request: LastFetchedAt stays the last real fetch, which later lastmod values are compared with.
-        return new CrawlFetchResult.Done(outcome, fold, admitted, runFacts, new FrontierDone(row, requested ? facts : null, seedFailed, sharedRunId));
+        return new CrawlFetchResult.Done(outcome, fold, admitted, runFacts, new FrontierDone(row, requested && !walled ? facts : null, seedFailed, sharedRunId));
+    }
+
+    /// <summary>The links stored with the content the source's own document holds, else with the frontier's last good answer; null when neither is stored.</summary>
+    private async Task<(PageLinks Links, string ContentHash)?> LastGoodLinksAsync(CrawlRunKey run, FrontierRow row, CancellationToken cancellationToken)
+    {
+        foreach (var hash in new[] { row.SourceContentHash, row.ContentHash }.OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            if (await PageLinks.LoadAsync(blobs, run.Classification, hash, cancellationToken) is { } links)
+            {
+                return (links, hash);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

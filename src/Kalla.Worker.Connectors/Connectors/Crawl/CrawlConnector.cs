@@ -256,6 +256,7 @@ public sealed class CrawlConnector(
         {
             ExtractLinks = true,
             SoftNotFound = softNotFound,
+            Known = item.Hints.ContentHash is not null,
         }, cancellationToken);
         switch (page.Outcome)
         {
@@ -294,6 +295,8 @@ public sealed class CrawlConnector(
         return result switch
         {
             HttpFetchResult.Status { Code: HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented } => await FetchPageAsync(context, item, softNotFound, cancellationToken),
+            // Moved, or behind a sign-in: the GET looks at where the redirect leads (PageRequest.Known).
+            HttpFetchResult.OutOfScope { Permanent: true } when item.Hints.ContentHash is not null => await FetchPageAsync(context, item, softNotFound, cancellationToken),
             HttpFetchResult.Status { Code: var code } when (int)code is >= 200 and <= 299 => null,
             _ => new CrawlPage(FetchOutcomes.From(result), null),
         };

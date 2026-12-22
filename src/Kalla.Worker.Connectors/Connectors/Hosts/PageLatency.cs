@@ -11,13 +11,13 @@ namespace Kalla.Worker.Connectors.Hosts;
 /// </summary>
 public static class PageLatency
 {
-    /// <summary><paramref name="elapsed"/>, or null when <paramref name="outcome"/> came from a render (rendered content or a render failure).</summary>
+    /// <summary><paramref name="elapsed"/>, or null when <paramref name="outcome"/> came from a render (rendered content, a rendered sign-in page or a render failure).</summary>
     public static TimeSpan? Of(FetchOutcome outcome, TimeSpan elapsed)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         return outcome switch
         {
-            FetchOutcome.Content { Facts.FetchMode: Domain.Entities.FetchModes.Browser } => null,
+            FetchOutcome.Content { Facts.FetchMode: Domain.Entities.FetchModes.Browser } or FetchOutcome.Failed { Rendered: true } => null,
             _ when RenderReasons.Of(outcome) is not null => null,
             _ => elapsed,
         };

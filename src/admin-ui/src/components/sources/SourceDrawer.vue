@@ -287,6 +287,7 @@ async function save(): Promise<void> {
                 <span v-if="c.facts?.rawWords != null && c.facts?.renderedWords != null" class="block" data-test="render-words">
                   {{ SOURCE.renderWords(formatNumber(c.facts.rawWords), formatNumber(c.facts.renderedWords)) }}
                 </span>
+                <span v-if="c.facts?.signInHost" class="block break-all" data-test="sign-in-host">{{ SOURCE.signInHost(c.facts.signInHost) }}</span>
                 <span v-if="c.target" class="block text-fg-3">{{ c.target }}</span>
               </span>
             </div>

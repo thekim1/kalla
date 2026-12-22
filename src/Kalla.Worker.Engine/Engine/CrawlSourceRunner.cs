@@ -12,6 +12,7 @@ using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Deletion;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
+using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Connectors.Render;
 using Kalla.Worker.Connectors.Urls;
@@ -80,19 +81,24 @@ internal sealed class CrawlSourceRunner(
         """;
 
     // URLs of the run whose document the run did not see because they failed: a seed (whatever its outcome), or a URL at
-    // any depth whose latest item of the run is failed (401/403, TLS, 5xx after retries, http.soft_404). They are never
-    // not-seen candidates; their failures count toward persistent-failure (§5.4, §13.1). A URL skipped by a trap or the
-    // page limit has no failed item and stays a candidate.
-    private const string FailedInRunSql = """
+    // any depth whose latest item of the run is failed (401/403, a sign-in page, TLS, 5xx after retries, http.soft_404) or may
+    // stand behind a sign-in (SignInWall: a temporary redirect out of scope, a redirect target robots.txt refuses). They are
+    // never not-seen candidates; their failures count toward persistent-failure (§3.2, §5.4, §13.1). A URL skipped by a trap or
+    // the page limit has no failed item and stays a candidate. A removal check (the URL left the sitemap) is one only for a wall:
+    // a section that closes leaves the sitemap too. The document is the URL's own or that of the page it last led to.
+    private const string FailedInRunSql = $"""
         SELECT d."Id" FROM content."CrawlClaims" c
         JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
-        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
-        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND NOT c."RemovalCheck"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url'
+          AND d."IdentityHash" IN (c."UrlHash", sha256(convert_to(f."RedirectTo", 'UTF8')))
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
-          AND (c."Depth" = 0 OR (
-              SELECT i."Outcome" FROM content."RunItems" i
+          AND ((c."Depth" = 0 AND NOT c."RemovalCheck") OR (
+              SELECT (i."Outcome" = 'failed' AND (NOT c."RemovalCheck" OR i."Reason" IN ('{SignInPage.Reason}', '{SignInWall.Unauthorized}', '{SignInWall.Forbidden}')))
+                     OR (i."Outcome" = 'skipped' AND i."Reason" = '{SignInWall.OutOfScope}')
+                     OR (i."Outcome" = 'blocked' AND i."Reason" LIKE '{SignInWall.RobotsPrefix}%') FROM content."RunItems" i
               WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
-              ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1) = 'failed')
+              ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1))
         """;
 
     private const string MediaTypesSql = """
@@ -393,7 +399,7 @@ internal sealed class CrawlSourceRunner(
                 var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url,
                     outcome is FetchOutcome.NotModified ? fetched.RedirectTo ?? fetched.Url : fetched.Url, Db.Bytes(fetched.UrlHash))
                 {
-                    Frontier = Completion(source, run, done.Frontier),
+                    Frontier = Completion(source, run, done.Frontier) with { CheckAgain = fetched.RemovalCheck && SignInWall.Is(outcome) },
                     UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip
                         : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,

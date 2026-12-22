@@ -309,6 +309,29 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     wrapper.unmount()
   })
 
+  it('says that a page is a sign-in page, names its host and blocks the save', async () => {
+    vi.spyOn(api.sources, 'preflight').mockResolvedValue({ jobId: 'j1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job({
+      state: 'fail',
+      checks: [
+        { check: 'reachability', state: 'fail', code: 'http.sign_in_page', target: 'https://www.example.se/', facts: { signInHost: 'id.example.se' } },
+        { check: 'robots', state: 'fail', code: 'robots.web_page', target: 'https://www.example.se' },
+      ],
+    }) as Job<unknown>)
+    const wrapper = await open()
+    input('#source-urls', 'https://www.example.se/')
+    click('check')
+    await flushPromises()
+
+    const checks = document.body.querySelector('[data-test=checks]')!.textContent!
+    expect(checks).toContain('Sign-in page found')
+    expect(document.body.querySelector('[data-test=sign-in-host]')!.textContent).toBe('The sign-in page is on id.example.se')
+    expect(checks).toContain('The website answers with a web page')
+    expect(checks).not.toMatch(/http\.|robots\.web_page|The address answers/)
+    expect(document.body.querySelector<HTMLButtonElement>('[data-test=save]')!.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
   it('says once that no renderer is set up, as information', async () => {
     vi.spyOn(api.sources, 'preflight').mockResolvedValue({ jobId: 'j1' })
     vi.spyOn(api.jobs, 'get').mockResolvedValue(job({ state: 'pass', checks: [{ check: 'render', state: 'pass', code: 'render.not_configured' }] }) as Job<unknown>)
