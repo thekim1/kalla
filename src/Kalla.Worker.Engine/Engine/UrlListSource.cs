@@ -24,7 +24,7 @@ namespace Kalla.Worker.Engine;
 /// claims only the added URLs: a listed URL with a live document is marked listed for the run without a fetch, and the
 /// reconcile removes the URLs no longer listed (<c>removed-from-list</c>, exempt); when <c>fetchMode</c>,
 /// <c>readySelector</c> or <c>scrollToLoad</c> changed since the settings last applied, the run claims and fetches every
-/// URL again without validators (§12.3). Release: the frontier releaser (§6.3) releases the claims as
+/// URL again without validators (§12.3). A <c>force</c>d run sends no validators either (§4). Release: the frontier releaser (§6.3) releases the claims as
 /// <c>fetch</c> jobs (dedup <c>fetch:{sourceId}:{urlHash}</c>); the fetch phase enqueues a released claim whose job is gone again. Fetch: a <c>browser</c> source's render slot first (none free:
 /// <c>render.busy</c>, released without an attempt, §8.3), the row's host slot (§6.3), the connector's conditional GET (or
 /// render), then <see cref="DocumentIngest"/>, which completes the frontier row in the document's commit.
@@ -72,6 +72,12 @@ internal sealed class UrlListSource(
             MaxPages = MaxUrls,
             MaxDepth = 0,
         }, cancellationToken);
+        if (payload.Force && run.Kind == RunKinds.Sync)
+        {
+            // Kept on the run, as a crawl's mode is, for the run's fetch jobs.
+            await runs.SetCrawlModeAsync(run.Id, new CrawlRunMode(Incremental: false, Revalidate: true), cancellationToken);
+        }
+
         var from = payload.ResumeFromCheckpoint
             ? await checkpoints.GetAsync<UrlListCheckpoint>(source.SourceId, CheckpointKind.Run, run.Id, cancellationToken) ?? new UrlListCheckpoint()
             : new UrlListCheckpoint();
@@ -219,8 +225,10 @@ internal sealed class UrlListSource(
                         new WorkHints(!row.FactsAreTheSources || (row.ETag is null && row.LastModified is null) ? null : new Validators(row.ETag, row.LastModified),
                             row.SourceContentHash));
                     var started = time.GetTimestamp();
-                    // A changed fetchMode, readySelector or scrollToLoad fetches every page again in full (§12.3).
-                    var revalidate = (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Fetch;
+                    // A forced run (a restore's, whose raw blobs are gone: a 304 would point at one, #1610) and a changed fetchMode,
+                    // readySelector or scrollToLoad (§12.3) fetch every page again in full.
+                    var revalidate = await runs.CrawlModeAsync(run.Id, cancellationToken) is { Revalidate: true }
+                        || (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Fetch;
                     var outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, revalidate),
                         item, cancellationToken);
                     await granted.Lease.CompleteAsync(Response(outcome, PageLatency.Of(outcome, time.GetElapsedTime(started))), cancellationToken);
