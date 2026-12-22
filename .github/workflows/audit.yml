@@ -3,11 +3,10 @@ name: Audit
 # dependencies only when a pull request changes code, so a new advisory against an unchanged main would go unnoticed
 # until the next such pull request; this workflow runs the same checks every morning and from the Actions tab
 # (workflow_dispatch). No push or pull request trigger. The checks are shared, not copied: scripts/audit/audit.py reads
-# the .NET and npm reports in both places, and the parser job repeats parser.yml's two pip-audit commands (pip-audit
-# itself decides; there is nothing to extract). The npm exceptions live in scripts/audit/npm-audit-exceptions.txt
-# (dated, dev-only) and npm-production-exceptions.txt (dated, only for a package the bundle doesn't contain), the image
-# scan's (dated, for code the image cannot reach) in
-# scripts/audit/image-scan-exceptions.txt; .NET and Python have none. Every job runs on the self-hosted runner (labels
+# the .NET, npm and pip-audit reports in both places. The npm exceptions live in scripts/audit/npm-audit-exceptions.txt
+# (dated, dev-only) and npm-production-exceptions.txt (dated, only for a package the bundle doesn't contain), the parser's
+# (dated, only without a fixed version and for code it cannot reach) in pip-audit-exceptions.txt, the image scan's (dated,
+# for code the image cannot reach) in image-scan-exceptions.txt; .NET has none. Every job runs on the self-hosted runner (labels
 # self-hosted, linux, x64) and writes what it audited and what it found to the run summary. The images job scans the
 # last release's images for known vulnerabilities (Grype).
 on:
@@ -107,16 +106,9 @@ jobs:
       - name: pip-audit against the locked export
         run: |
           uv export --frozen --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
-          if uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
-            > "$RUNNER_TEMP/pip-audit.txt" 2>&1; then
-            status=0
-          else
-            status=$?
-          fi
-          cat "$RUNNER_TEMP/pip-audit.txt"
-          { echo "### pip-audit, src/parser locked export"; echo; echo '```'; cat "$RUNNER_TEMP/pip-audit.txt"; echo '```'; } \
-            >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
+            --format json -o "$RUNNER_TEMP/pip-audit.json" || true
+          python3 -I ../../scripts/audit/audit.py pip "$RUNNER_TEMP/pip-audit.json" --summary "$GITHUB_STEP_SUMMARY"
 
   images:
     # The last release's images on ghcr.io (nine from 0.13.0, with kalla-mcp-kommun), scanned for known vulnerabilities in their OS and language packages

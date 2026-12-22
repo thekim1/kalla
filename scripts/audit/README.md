@@ -1,10 +1,10 @@
 # Dependency audits
 
-`audit.py` checks the reports of `dotnet list package --vulnerable` and `npm audit`, for the `backend` and `admin-ui`
-jobs of `.github/workflows/verify.yml` (each pull request that changes code) and for `.github/workflows/audit.yml`
+`audit.py` checks the reports of `dotnet list package --vulnerable`, `npm audit` and `pip-audit`, for the `backend` and
+`admin-ui` jobs of `.github/workflows/verify.yml`, the `parser` job of `parser.yml` (each pull request that changes code) and for `.github/workflows/audit.yml`
 (daily against `main` and from the Actions tab), so a new advisory against an unchanged `main` shows up the next
-morning. In `audit.yml` it also reads Grype's reports of the last release's images (the `images` job). Both workflows call this one file, so the checks cannot drift. The parser's `pip-audit` needs no script:
-`audit.yml` repeats the two commands of `parser.yml`.
+morning. In `audit.yml` it also reads Grype's reports of the last release's images (the `images` job). Both workflows call this one file,
+so the checks cannot drift.
 
 It is one Python file using only the standard library, like `scripts/grading/`. Tests: `test_audit.py` (standard
 library `unittest`, real reports in `tests/fixtures/audit/`: a clean run of this repo and one vulnerable package each).
@@ -42,14 +42,27 @@ YYYY-MM-DD> <reason>`. Only for an advisory with no fixed version, against a pac
 withdrawn). `audit.py npm-production` reads the bundle's
 packages from the source maps of a second build (`vite build --sourcemap hidden --outDir …`), and fails when an
 excepted package is in it, or when there are no source maps. An expired exception, and one that matched no advisory,
-are workflow warnings. A current production exception also applies to the all-dependencies audit. .NET and Python
-have no exceptions.
+are workflow warnings. A current production exception also applies to the all-dependencies audit. .NET
+has no exceptions.
 
 ```bash
 cd src/admin-ui && npm ci
 npm audit --omit=dev --json > /tmp/prod.json || true
 npx vite build --sourcemap hidden --outDir /tmp/bundle-modules --emptyOutDir
 python3 -I ../../scripts/audit/audit.py npm-production /tmp/prod.json --modules /tmp/bundle-modules
+```
+
+## Python exceptions
+
+`pip-audit-exceptions.txt` holds the parser's, one line each: `<advisory id> <package> <last day, YYYY-MM-DD> <reason>`
+(the id or an alias). Only for an advisory with **no fixed version** whose vulnerable code the parser cannot reach, by the
+user's decision for each, with a test in `src/parser/tests/test_audit_exceptions.py` that fails when it can. It stops
+applying after its last day, and at once when a fixed version exists. The first is Pillow's CVE-2026-137940 (#1648).
+
+```bash
+cd src/parser && uv export --frozen --no-emit-project --format requirements.txt -o /tmp/requirements.txt
+uv run pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --format json -o /tmp/pip.json || true
+python3 -I ../../scripts/audit/audit.py pip /tmp/pip.json
 ```
 
 ## Image scan exceptions
