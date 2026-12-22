@@ -47,6 +47,9 @@ With something still to choose from:
   with their set-up and what each needs first; which to pilot is the user's pick (2026-12-03).
 - [`opendata-umea-mcp.md`](proposals/opendata-umea-mcp.md): Umeå's open data portal through a read-only MCP server of
   Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
+- [`signed-in-sources.md`](proposals/signed-in-sources.md): websites that need a sign-in (#1658, 2026-12-22): access
+  rules for closed sources, a door for the robot before single sign-on, what is never automated, and today's
+  weaknesses at a sign-in wall; seven questions to the user.
 
 Adopted, being built (their rules are in the decisions and designs each names):
 - [`events-tool.md`](proposals/events-tool.md): questions about the municipality's holiday events through a hosted tool

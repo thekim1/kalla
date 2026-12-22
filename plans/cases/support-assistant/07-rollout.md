@@ -25,7 +25,7 @@ tickets only**: real ticket text waits for G1 (0.2).
 | # | Step | Needs |
 |---|---|---|
 | P1 | Local stack against the interim gateway (`docs/develop/local-development.md`; `Seed__Enabled=false`) | ready |
-| P2 | The documents: the Word, PDF and Markdown files copied to the machine; intranet pages crawled if the intranet is reachable from it, else saved as PDF or HTML and uploaded | the source inventory (0.5) |
+| P2 | The documents: the Word, PDF and Markdown files copied to the machine; intranet pages saved as PDF or HTML and uploaded, since the intranet needs a sign-in (user, 2026-12-22; [`02-knowledge-base.md`](02-knowledge-base.md) §2) | the source inventory (0.5) |
 | P3 | DoIT knowledge base `support` (`internal`, a DoIT gateway key that reaches the models, V39): upload source, crawl source if reachable; preview, first sync, run reports, personal-data report ([`02-knowledge-base.md`](02-knowledge-base.md) §5) | main session |
 | P4 | Assistant `support`: the instructions of [`04-assistant.md`](04-assistant.md) §3, `generalKnowledge` `fallback`, a not-found text with the real escalation links; condense model per [`01-gateway-setup.md`](01-gateway-setup.md) §1 (local stack) | main session |
 | P5 | About twenty anonymised tickets in the test panel, then through `POST /v1/chat/completions` with `"kalla": {"related_documents": 5, "follow_ups": 3}` on an `integration` client and key ([`05-frontend-integration.md`](05-frontend-integration.md) §2, §8) | tickets from support, anonymised |
@@ -52,7 +52,7 @@ Not in the proof of concept: real tickets (G1), staff use (the test host, §1), 
 
 | # | Step | Detail |
 |---|---|---|
-| 2.1 | Collection with DoIT's gateway key, crawl source, preview, first sync | [`02-knowledge-base.md`](02-knowledge-base.md) §2, §5 |
+| 2.1 | Collection with DoIT's gateway key; the crawl source with preview and first sync once the server can read the pages (SA-8, or a page set the owner opens) | [`02-knowledge-base.md`](02-knowledge-base.md) §2, §5 |
 | 2.2 | Upload source with the Word, PDF and Markdown files (or the publish-and-crawl route for Markdown) | [`02-knowledge-base.md`](02-knowledge-base.md) §3–§4 |
 | 2.3 | Check the run reports, failures by reason, personal-data report, extracted text of a sample | admin §5.4 steps 5–6 |
 | 2.4 | Daily schedule; noise selectors so unchanged pages stay unchanged | [`03-updates.md`](03-updates.md) §2 |
