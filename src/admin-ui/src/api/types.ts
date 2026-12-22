@@ -784,10 +784,14 @@ export interface Job<TResult = unknown> {
 
 export type CheckState = 'pass' | 'warn' | 'fail'
 
-/** A preflight entry's facts; a `render` entry has the page's main-text words as fetched and as rendered (connectors design §8.1). */
+/**
+ * A preflight entry's facts; a `render` entry has the page's main-text words as fetched and as rendered (connectors design
+ * §8.1), an `http.sign_in_page` entry the host whose page asks for the sign-in.
+ */
 export interface PreflightFacts {
   rawWords?: number
   renderedWords?: number
+  signInHost?: string
   [fact: string]: unknown
 }
 

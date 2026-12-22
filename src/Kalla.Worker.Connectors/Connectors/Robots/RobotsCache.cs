@@ -32,11 +32,14 @@ public sealed record RobotsEntry(RobotsTxt Rules, RobotsStatus Status, DateTimeO
     /// otherwise. It changes nothing the entry decides; it says what happened (#1200).
     /// </summary>
     public string? UnreachableCause { get; init; }
+
+    /// <summary>Unreachable because the answer was a sign-in page, or a web page of another host (<see cref="RobotsTxt.IsWebPage"/>).</summary>
+    public bool IsWebPage { get; init; }
 }
 
 /// <summary>
 /// robots.txt per origin (scheme, host, port), fetched through the egress guard and kept for 24 h (connectors design §5.1):
-/// 2xx parsed (the first 500 KiB), 4xx allow all, 5xx, 429 and network failures disallow all; an unreachable answer is
+/// 2xx parsed (the first 500 KiB), 4xx allow all, 5xx, 429, network failures and a sign-in page disallow all; an unreachable answer is
 /// kept for 10 minutes only, so the next run asks again. A robots.txt the egress guard refused is not kept at all: the
 /// guard's rules follow <c>Settings.Crawl</c>, so a port allowed or a host unblocked there counts from the next request (#360).
 /// In memory per worker instance: the <c>CrawlHosts</c> row and the <c>crawl/{host}/robots.txt</c> blob take over with the
@@ -48,11 +51,14 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
     public static readonly TimeSpan UnreachableLifetime = TimeSpan.FromMinutes(10);
 
+    /// <summary>Nothing is known of what robots.txt allows: a skip, never the site's word that a page may no longer be fetched.</summary>
+    private const string Unreachable = Crawl.CrawlConnector.RobotsUnreachable;
+
     private readonly ConcurrentDictionary<string, Lazy<Task<RobotsEntry>>> _entries = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Null when robots.txt of <paramref name="url"/>'s origin allows it, or when the host's profile ignores robots.txt
-    /// (robots.txt is then not asked); else <c>robots.disallow</c>, or the guard's <c>egress.*</c> reason when robots.txt
+    /// (robots.txt is then not asked); else <c>robots.disallow</c>, <c>robots.unreachable</c> when robots.txt could not be read, or the guard's <c>egress.*</c> reason when robots.txt
     /// itself was refused (<see cref="HttpFetchRequest.Robots"/>).
     /// </summary>
     public async ValueTask<string?> CheckAsync(Uri url, CancellationToken cancellationToken)
@@ -64,7 +70,7 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
         }
 
         var entry = await GetAsync(url, cancellationToken);
-        return entry.EgressRefusal ?? (entry.Rules.IsAllowed(url) ? null : "robots.disallow");
+        return entry.EgressRefusal ?? (entry.Rules.IsAllowed(url) ? null : entry.Status == RobotsStatus.Unreachable ? Unreachable : "robots.disallow");
     }
 
     public async Task<RobotsEntry> GetAsync(Uri url, CancellationToken cancellationToken)
@@ -123,7 +129,10 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
                     await using var stream = ok.Body.OpenRead();
                     using var buffer = new MemoryStream();
                     await stream.CopyToAsync(buffer, cancellationToken);
-                    return new(RobotsTxt.Parse(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), policy.Current.ProductToken), RobotsStatus.Ok, now);
+                    var rules = RobotsTxt.Parse(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), policy.Current.ProductToken);
+                    return rules.IsWebPage && await IsSignInAsync(ok, cancellationToken)
+                        ? new(RobotsTxt.DisallowAll, RobotsStatus.Unreachable, now) { UnreachableCause = "a sign-in page", IsWebPage = true }
+                        : new(rules, RobotsStatus.Ok, now);
                 }
 
             case HttpFetchResult.Refused { Outcome: RunItemOutcome.Blocked, Reason: var reason } when reason.StartsWith("egress.", StringComparison.Ordinal):
@@ -134,6 +143,16 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
                 return new(RobotsTxt.DisallowAll, RobotsStatus.Unreachable, now) { UnreachableCause = Cause(result) };
         }
     }
+
+    /// <summary>
+    /// Whether the web page in robots.txt's place is a sign-in page or a page of another host (its <c>www.</c> name is the same
+    /// host). Many ordinary sites answer every address with one page: theirs holds no rules, and everything may be fetched.
+    /// </summary>
+    private static async Task<bool> IsSignInAsync(HttpFetchResult.Ok ok, CancellationToken cancellationToken) =>
+        (ok.Redirects.Count > 0 && !string.Equals(Name(ok.Redirects[0]), Name(ok.FinalUrl), StringComparison.OrdinalIgnoreCase))
+        || await SignInPage.KindAsync(ok, null, cancellationToken) == PageKind.SignIn;
+
+    private static string Name(Uri url) => url.IdnHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? url.IdnHost[4..] : url.IdnHost;
 
     private static string Cause(HttpFetchResult result) => result switch
     {

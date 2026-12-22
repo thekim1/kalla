@@ -227,6 +227,13 @@ public abstract record FetchOutcome
     /// <summary>Retry later: with an attempt (5xx, timeouts) or without (rate limits, ClamAV down).</summary>
     public sealed record Transient(string Reason, TimeSpan? RetryAfter, bool CountsAttempt) : FetchOutcome;
 
-    /// <summary>A failure no retry fixes: 401/403, TLS, too many redirects (run item <c>failed</c>).</summary>
-    public sealed record Failed(string Reason) : FetchOutcome;
+    /// <summary>A failure no retry fixes: 401/403, a sign-in page, TLS, too many redirects (run item <c>failed</c>).</summary>
+    public sealed record Failed(string Reason) : FetchOutcome
+    {
+        /// <summary>The host whose page asked for a sign-in (<c>http.sign_in_page</c>): after a redirect it may be another than the page's own.</summary>
+        public string? SignInHost { get; init; }
+
+        /// <summary>The page was rendered, so the fetch's time is not the host's response time (<see cref="Hosts.PageLatency"/>).</summary>
+        public bool Rendered { get; init; }
+    }
 }

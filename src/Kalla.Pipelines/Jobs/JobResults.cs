@@ -364,7 +364,7 @@ public sealed record PreviewStageResult
     [Description("Served from the stage cache or from the base preview's outputs.")]
     public bool CacheHit { get; init; }
 
-    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\".")]
+    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\"; of a fetch that failed with http.sign_in_page, signInHost: the host whose page asks for the sign-in.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 
@@ -463,7 +463,7 @@ public sealed record PreflightCheckResult
     [MaxLength(2048)]
     public string? Target { get; init; }
 
-    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered); never page content.")]
+    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered; an http.sign_in_page entry's signInHost: the host whose page asks for the sign-in); never page content.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 }

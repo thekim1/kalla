@@ -52,8 +52,10 @@ internal sealed partial class SyncJobHandler(
 
     private static readonly TimeSpan RunInProgressDelay = TimeSpan.FromMinutes(1);
 
+    // Each document's latest answer. A blocked item is a redirect whose target could not be asked (robots.disallow of another
+    // page, often the sign-in host's), so it says nothing of the page itself.
     private const string ExplicitSql = """
-        SELECT DISTINCT ON ("DocumentId") "DocumentId", "Reason" FROM content."RunItems"
+        SELECT DISTINCT ON ("DocumentId") "DocumentId", CASE WHEN "Outcome" <> 'blocked' THEN "Reason" END FROM content."RunItems"
         WHERE "RunId" = $1 AND "DocumentId" IS NOT NULL
         ORDER BY "DocumentId", "CreatedAt" DESC, "Id" DESC
         """;
@@ -200,8 +202,12 @@ internal sealed partial class SyncJobHandler(
         List<DeletionCandidate> candidates;
         bool emptyListing;
         string? crawlReport = null;
+        IReadOnlySet<Guid> redirectFailures = new HashSet<Guid>();
         if (source.Type == SourceTypes.Crawl)
         {
+            // Counted below with the job's completion, and already in this run's decision.
+            redirectFailures = await crawls.RedirectFailuresAsync(source, run.Id, cancellationToken);
+            all = [.. all.Select(d => redirectFailures.Contains(d.Id) ? d with { ConsecutiveFailures = (short)Math.Min(d.ConsecutiveFailures + 1, short.MaxValue) } : d)];
             var crawl = await crawls.PrepareReconcileAsync(source, run, all, explicitGone, cancellationToken);
             candidates = [.. crawl.Candidates];
             emptyListing = crawl.EmptyListing;
@@ -269,6 +275,11 @@ internal sealed partial class SyncJobHandler(
             {
                 Reason = reasons.GetValueOrDefault(deleted),
             }, cancellationToken);
+        }
+
+        foreach (var failed in redirectFailures)
+        {
+            await commit.DocumentFailedAsync(failed, cancellationToken);
         }
 
         if (crawlReport is not null)

@@ -1142,6 +1142,7 @@ export const SOURCE = {
   } as Record<'default' | 'nightly' | 'weekly' | 'custom', string>,
   scrollToLoad: 'Scroll to load more content',
   scrollToLoadHint: 'For pages that load more content as you scroll. Slower.',
+  signInHost: (host: string) => `The sign-in page is on ${host}`,
   sitemaps: 'Sitemaps',
   sitemapsHint: 'Optional, one address per line, for example https://www.example.org/sitemap.xml or a compressed …/sitemap.xml.gz. Use it when the check finds no sitemap: the website’s robots.txt and /sitemap.xml are always tried.',
   sitemapsInvalid: 'Each sitemap address must start with http:// or https://. At most 20.',
