@@ -65,6 +65,7 @@ public sealed class ParseObservationEngineTests(RagDatabaseFixture database, Fak
         finally
         {
             await EngineKit.PauseAsync(database, seed);
+            await DeleteProfileAsync(seed);
         }
     }
 
@@ -153,6 +154,7 @@ public sealed class ParseObservationEngineTests(RagDatabaseFixture database, Fak
     /// <summary>Applies a profile to the test site's host at the seed's level.</summary>
     private async Task ProfileAsync(SourceSeed seed)
     {
+        await DeleteProfileAsync(seed);
         var (profileId, version) = (Guid.CreateVersion7(), Guid.CreateVersion7());
         await Sql.ExecuteAsync(database.Connection(null), """
             INSERT INTO content."SiteProfiles" ("Id", "Classification", "Host", "UpdatedAt") VALUES ($1, $2, $3, now())
@@ -163,6 +165,11 @@ public sealed class ParseObservationEngineTests(RagDatabaseFixture database, Fak
             """, version, profileId, ContractJson.Serialize(new Pipelines.SiteProfiles.SiteProfile { MainRoot = "main" }));
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "AppliedVersionId" = $1 WHERE "Id" = $2""", version, profileId);
     }
+
+    /// <summary>The classes of the group share the database and the test site's host: no profile of another test, and none left to one.</summary>
+    private Task DeleteProfileAsync(SourceSeed seed) =>
+        Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2""",
+            seed.Classification, TestSite.Host);
 
     private static JobRequest Command(SourceSeed seed, Guid document, string fromStage) =>
         new(JobClasses.Command, seed.DepartmentId, seed.Classification,
