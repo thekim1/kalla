@@ -985,6 +985,76 @@ const DATA = {
    "waits": []
   },
   {
+   "id": "K-59",
+   "status": "ready",
+   "order": 801,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A site that starts to need a sign-in loses no content (#1660)",
+   "file": "k-59-sign-in-wall.md",
+   "waits": []
+  },
+  {
+   "id": "K-60",
+   "status": "waiting",
+   "order": 813,
+   "area": "knowledge",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "Closed sources: who can read them, and rules that follow the content (#1658)",
+   "file": "k-60-closed-sources.md",
+   "waits": ["K-59"]
+  },
+  {
+   "id": "K-61",
+   "status": "waiting",
+   "order": 814,
+   "area": "admin",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "The connection is approved for a year, and its hosts are reserved (#1658)",
+   "file": "k-61-closed-source-approval.md",
+   "waits": ["K-60"]
+  },
+  {
+   "id": "K-62",
+   "status": "waiting",
+   "order": 815,
+   "area": "worker",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A closed source has its own frontier and raw content (#1658)",
+   "file": "k-62-closed-source-partition.md",
+   "waits": ["K-60"]
+  },
+  {
+   "id": "K-63",
+   "status": "waiting",
+   "order": 816,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "The first credentials: a header and HTTP Basic (#1658)",
+   "file": "k-63-header-and-basic.md",
+   "waits": ["K-61", "K-62"]
+  },
+  {
+   "id": "K-64",
+   "status": "waiting",
+   "order": 817,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A closed source notices that it is signed out (#1658)",
+   "file": "k-64-signed-out.md",
+   "waits": ["K-63"]
+  },
+  {
+   "id": "K-65",
+   "status": "ready",
+   "order": 818,
+   "area": "connectors",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "Spike: a service account at single sign-on, against a Keycloak of our own (#1658)",
+   "file": "k-65-single-sign-on-spike.md",
+   "waits": []
+  },
+  {
    "id": "K-54",
    "status": "done",
    "order": 802,
@@ -1056,7 +1126,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
-     self-learning crawl (K-48 to K-51), the events tool (K-55 to K-58), the held A-55 and the live checks.</p></div>`,
+     self-learning crawl (K-48 to K-51), the events tool (K-55 to K-58), sources that need a sign-in (K-59 to K-65), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

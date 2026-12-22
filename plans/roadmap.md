@@ -112,7 +112,10 @@ learning did on the run page and in the profile's history (K-48), a parse-rule p
 tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)): questions about the
 municipality's holiday calendar through a second hosted tool server, off by default: the server and its tool on a fixture
 (K-54, done), the hourly fetch (K-55), the deployment (K-56), the event's link in the answer (K-57) and a live run that waits
-for the user (K-58). Beside them, what is open without an input:
+for the user (K-58). **Sources that need a sign-in** (user, 2026-12-22, #1658;
+[`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)): today's faults at a sign-in wall (K-59, #1660), closed
+sources with rules that follow the content (K-60 to K-62), the first credentials (K-63, K-64) and a spike of single sign-on
+(K-65). Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The

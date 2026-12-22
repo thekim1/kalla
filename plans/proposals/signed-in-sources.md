@@ -1,7 +1,8 @@
 # Sources that need a sign-in
 
-> **Status:** **proposal, not decided** (design session, 2026-12-22, issue #1658). Nothing here binds: it becomes
-> decisions, design text and items once the user has answered *Questions for the user*.
+> **Status:** **decided** (user, 2026-12-22, #1658): every question below was answered with the recommended option (a), and
+> every *Choice* with its option A. Decisions "Sources that need a sign-in"; items K-59 to K-65. Until an item moves its
+> part into the design documents, this page is that item's design, and its rules bind.
 > **Scope:** how Källa can take in websites that need a sign-in, for any organisation that runs it; what must hold for
 > access; what the admin decides, and what Källa warns about or refuses. Replaces the sketch SA-8 in
 > [`../cases/support-assistant/06-gaps.md`](../cases/support-assistant/06-gaps.md).
@@ -368,7 +369,7 @@ here. The test does not have to wait; its team can do this today, in this order:
 
 In all three, everyone who can open the test app can get the answers: the app has one shared key.
 
-## Questions for the user
+## Questions for the user (all answered with (a), 2026-12-22)
 
 1. **The order.** (a) phases 0, 1a, 1b with the single sign-on test beside them (**recommended**); (b) the easy
    sign-ins only, single sign-on later; (c) single sign-on in the browser first; (d) no sign-in in the crawler, only
