@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Http;
 using Kalla.Domain.Entities;
-using Kalla.TestKit;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;
