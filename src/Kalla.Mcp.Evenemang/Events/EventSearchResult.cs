@@ -41,13 +41,13 @@ public sealed record EventEntry(
     [property: JsonPropertyName("free"), Description("Sant när aktiviteten är gratis. Priset för andra finns inte i kalendern.")] bool Free,
     [property: JsonPropertyName("occurrences"), Description("Tillfällena bland dagarna som söktes, högst 14.")] IReadOnlyList<OccurrenceEntry> Occurrences,
     [property: JsonPropertyName("more_occurrences"), Description("Antal tillfällen utöver de som visas.")] int MoreOccurrences,
-    [property: JsonPropertyName("url"), Description("Sidan för det första tillfället. Saknas när kalendern inte har någon."), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);
+    [property: JsonPropertyName("url"), Description("Sidan för det första tillfället som har en. Saknas när kalendern inte har någon."), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);
 
 public sealed record OccurrenceEntry(
     [property: JsonPropertyName("date"), Description("Datum (ÅÅÅÅ-MM-DD).")] string Date,
     [property: JsonPropertyName("weekday"), Description("Veckodag.")] string Weekday,
     [property: JsonPropertyName("start"), Description("Börjar (TT:MM).")] string Start,
-    [property: JsonPropertyName("end"), Description("Slutar (TT:MM).")] string End,
+    [property: JsonPropertyName("end"), Description("Slutar (TT:MM). Saknas när sluttiden inte är känd."), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? End = null,
     [property: JsonPropertyName("end_date"), Description("Datum då tillfället slutar, när det är en annan dag."), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EndDate = null);
 
 public sealed record CalendarEntry(

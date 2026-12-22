@@ -123,6 +123,23 @@ public sealed class TimeTests
     }
 
     [Fact]
+    public async Task An_event_without_a_known_end_is_there_until_its_day_is_over()
+    {
+        EventRow[] rows = [Sample.Row("Invigning", "2026-12-22 13:00", "2026-12-22 13:00"), Sample.Row("Senare", "2027-01-05 10:00", "2027-01-05 11:00")];
+        using (var late = Sample.Server("2026-12-22T23:59", rows))
+        {
+            var found = (await late.SearchAsync("""{"period":"idag"}""")).GetProperty("events").EnumerateArray().ShouldHaveSingleItem();
+            var occurrence = found.GetProperty("occurrences").EnumerateArray().ShouldHaveSingleItem();
+            Sample.At(occurrence, "start").ShouldBe("13:00");
+            occurrence.TryGetProperty("end", out _).ShouldBeFalse();
+            occurrence.TryGetProperty("end_date", out _).ShouldBeFalse();
+        }
+
+        using var after = Sample.Server("2026-12-23T00:00", rows);
+        Sample.At(await after.SearchAsync("""{"from":"2026-12-22","to":"2026-12-23"}"""), "status").ShouldBe("no_match");
+    }
+
+    [Fact]
     public async Task An_event_of_several_days_is_found_on_each()
     {
         using var factory = Sample.Server("2026-12-22T12:00", Sample.Row("Utställning", "2026-12-20 10:00", "2027-01-05 16:00"));

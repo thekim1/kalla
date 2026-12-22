@@ -5,7 +5,7 @@ namespace Kalla.Mcp.Evenemang.Tests;
 
 /// <summary>
 /// The 15 questions of <c>Fixtures/questions.json</c> (tools design §8.6), each over the MCP protocol against the server
-/// reading <c>events-page.html</c>, with the row's clock as <c>Events:Now</c> and the arguments a good call has.
+/// reading <c>events-page.html</c>, with the clock stopped at the row's time and the arguments a good call has.
 /// </summary>
 public sealed class QuestionTests
 {

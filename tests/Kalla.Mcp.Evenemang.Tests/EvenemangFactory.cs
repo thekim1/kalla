@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -14,7 +15,8 @@ namespace Kalla.Mcp.Evenemang.Tests;
 
 /// <summary>
 /// kalla-mcp-evenemang in process, in Development because it reads a file (tools design §8.6): the invented page of
-/// <c>Fixtures/</c>, with the clock at 2026-12-22 08:00. <see cref="Source"/> and <see cref="Time"/> replace the two.
+/// <c>Fixtures/</c>, with the clock stopped at <c>Events:Now</c>, 2026-12-22 08:00, so that a slow machine changes nothing.
+/// <see cref="Source"/> and <see cref="Time"/> replace the two.
 /// </summary>
 public sealed class EvenemangFactory : McpServerFactory<Program>
 {
@@ -33,8 +35,11 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
     /// <summary>The copy the tool searches, instead of the file's.</summary>
     public IEventSource? Source { get; init; }
 
-    /// <summary>The clock, instead of <c>Events:Now</c>.</summary>
+    /// <summary>The clock, instead of the stopped one.</summary>
     public TimeProvider? Time { get; init; }
+
+    /// <summary>Leaves the server its own clock, which starts at <c>Events:Now</c> and goes on.</summary>
+    public bool OwnClock { get; init; }
 
     /// <summary>Collects the log when set, under the server's own levels.</summary>
     public LogCapture? Logs { get; init; }
@@ -55,9 +60,9 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
                 services.AddSingleton(source);
             }
 
-            if (Time is { } time)
+            if (!OwnClock)
             {
-                services.AddSingleton(new EventClock(time));
+                services.AddSingleton(new EventClock(Time ?? new FakeTimeProvider(Sample.Instant(Settings["Events:Now"]!))));
             }
         });
     }
@@ -113,7 +118,7 @@ public static class Sample
     public static EvenemangFactory Server(string now, params EventRow[] rows) => new()
     {
         Source = new FixedSource(new EventCatalogue(rows, Instant(now))),
-        Time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Instant(now)),
+        Time = new FakeTimeProvider(Instant(now)),
     };
 
     public static string?[] Titles(JsonElement result) => [.. result.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("title").GetString())];

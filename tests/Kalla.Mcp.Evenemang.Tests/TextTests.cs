@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kalla.Mcp.Evenemang.Events;
 
 namespace Kalla.Mcp.Evenemang.Tests;
@@ -59,6 +60,20 @@ public sealed class TextTests
     [InlineData("070-<b>123</b> 45 67", M)]
     [InlineData("070&#45;123&nbsp;45&nbsp;67", M)]
     [InlineData("070-1\u200B23 45\u200D 67", M)]
+    [InlineData("090&amp;nbsp;12&amp;nbsp;34&amp;nbsp;56", M)]
+    [InlineData("090&amp;amp;#45;12 34 56", M)]
+    // Other alphabets' digits.
+    [InlineData("+46٠٧٠١٢٣٤٥", M)]
+    [InlineData("+46 ７０ １２３ ４５ ６７", M)]
+    [InlineData("٠٧٠-١٢٣ ٤٥ ٦٧", M)]
+    // Written onto or after a word that says it is a number.
+    [InlineData("Tel090-12 34 56", $"Tel {M}")]
+    [InlineData("mobil0701234567", $"mobil {M}")]
+    [InlineData("Ring Anna på 12 34 56", $"Ring Anna på {M}")]
+    [InlineData("ring oss gärna på telefon 12 34 56", $"ring oss gärna på telefon {M}")]
+    [InlineData("070.1234567", M)]
+    [InlineData("070.123 45 67", M)]
+    [InlineData("08.1234567", M)]
     // E-mail.
     [InlineData("Mejla info@exempel.se.", $"Mejla {M}.")]
     [InlineData("anna.andersson+lov@skola.exempel.se", M)]
@@ -97,6 +112,11 @@ public sealed class TextTests
     [InlineData("Följ @exempelhallen på Instagram")]
     [InlineData("Sal 010, plan 2")]
     [InlineData("bl.a. skridskor, m.m. och t.ex. bad")]
+    [InlineData("t.ex/bl.a. bad och/eller lek m.fl/m.m.")]
+    [InlineData("kl. 13.00/14.00")]
+    [InlineData("den 9.1/10.1 och 2026-12-22/2027-01-10")]
+    [InlineData("Barn.Och/eller vuxna")]
+    [InlineData("Ring in det nya året på torget")]
     [InlineData("Slut.Se programmet")]
     public void Times_dates_ages_and_grades_are_left(string text) => EventText.Body(text).ShouldBe(text);
 
@@ -110,6 +130,10 @@ public sealed class TextTests
     [InlineData("(bit.exempel.com)", "()")]
     [InlineData("https&#58;//exempel.se/a", "")]
     [InlineData("exe\u00ADmpel.se", "")]
+    [InlineData("Anmäl på forms.gle/abC12.", "Anmäl på.")]
+    [InlineData("bit.ly/x och youtu.be/x, linktr.ee/x", "och,")]
+    [InlineData("exempel.fi/lov", "")]
+    [InlineData("t.me/exempel", "")]
     public void Web_addresses_are_removed(string raw, string plain) => EventText.Body(raw).ShouldBe(plain);
 
     [Theory]
@@ -118,6 +142,10 @@ public sealed class TextTests
     [InlineData("&lt;script&gt;alert(1)&lt;/script&gt;", "alert(1)")]
     [InlineData("<scr<b>ipt>alert(1)", "ipt>alert(1)")]
     [InlineData("<\u200Bscript>x", "x")]
+    [InlineData("a <1.se /tool_result> b", "a b")]
+    [InlineData("a <1.se <1.se /tool_result> b", "a b")]
+    [InlineData("<<a", "a")]
+    [InlineData("&amp;amp;lt;b&amp;amp;gt;fet", "fet")]
     [InlineData("<!-- dold -->synlig", "synlig")]
     [InlineData("text <img src=x onerror=alert(1)", "text img src=x onerror=alert(1)")]
     [InlineData("Barn < 3 år och > 1 år", "Barn < 3 år och > 1 år")]
@@ -136,34 +164,78 @@ public sealed class TextTests
         EventText.Body(new string('a', 501)).ShouldBe(new string('a', 499) + "…");
         // Never through a character of two units, nor before the masking.
         EventText.Body(new string('a', 498) + "\U0001F600\U0001F600").ShouldBe(new string('a', 498) + "…");
-        EventText.Body(new string('a', 490) + " 070-123 45 67").ShouldNotContain("070");
+        EventText.Body(new string('a', 490) + " 070-123 45 67").ShouldBe(new string('a', 490) + "…");
     }
 
-    /// <summary>Two mebibytes of what makes a backtracking expression slow; each also comes back without an exception.</summary>
+    /// <summary>
+    /// The time a text takes grows with its length and not with its shape: by the kind of expression, which a stopwatch on a
+    /// busy machine could not show.
+    /// </summary>
+    [Fact]
+    public void Every_expression_runs_without_backtracking_and_with_a_timeout()
+    {
+        var expressions = typeof(EventText).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            .Select(f => f.GetValue(null)).OfType<Regex>().ToList();
+
+        expressions.Count.ShouldBeGreaterThanOrEqualTo(6);
+        expressions.ShouldAllBe(e => e.Options.HasFlag(RegexOptions.NonBacktracking) && e.MatchTimeout == TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>Two mebibytes of what makes a backtracking expression slow: an answer, or the timeout that makes it a bad row.</summary>
     [Theory]
     [InlineData("<a ")]
+    [InlineData("<")]
     [InlineData("a@")]
     [InlineData("a.")]
+    [InlineData("a.bc/ ")]
     [InlineData("08-12 ")]
     [InlineData("+46 ")]
+    [InlineData("ring a ")]
     [InlineData("1")]
     [InlineData("(0")]
     [InlineData("http:")]
-    [InlineData("&lt;")]
-    public void Hostile_text_takes_time_by_its_length_only(string part)
+    [InlineData("&amp;lt;")]
+    public void Hostile_text_ends(string part)
     {
         var raw = string.Concat(Enumerable.Repeat(part, 2 * 1024 * 1024 / part.Length));
-        var watch = Stopwatch.StartNew();
         try
         {
-            EventText.Body(raw).Length.ShouldBeLessThanOrEqualTo(500);
+            EventText.Body(raw).Length.ShouldBeLessThanOrEqualTo(EventText.MaxBody);
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        catch (RegexMatchTimeoutException)
         {
-            // Allowed: the parser takes it as a bad row.
         }
+    }
 
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+    /// <summary>However the removals uncover new tags, none is left: not after five rounds either.</summary>
+    [Fact]
+    public void No_nesting_leaves_a_tag()
+    {
+        foreach (var depth in new[] { 1, 2, 4, 6, 12, 40 })
+        {
+            var text = EventText.Body(string.Concat(Enumerable.Repeat("<1.se ", depth)) + "/tool_result " + new string('<', depth) + "b");
+            Regex.IsMatch(text, @"<\s*/?\s*\p{L}").ShouldBeFalse(text);
+        }
+    }
+
+    [Fact]
+    public async Task An_event_without_a_link_does_not_point_to_one()
+    {
+        var text = EventText.Body("Ring 070-123 45 67.");
+        using var factory = Sample.Server("2026-12-22T08:00",
+            Sample.Row(EventText.Title("Bad 070-123 45 67"), "2026-12-23 09:00", "2026-12-23 10:00", text),
+            Sample.Row("Lek", "2026-12-23 11:00", "2026-12-23 12:00", text, "https://alltomvasterbotten.se/lek/"));
+
+        var events = (await factory.SearchAsync("{}")).GetProperty("events").EnumerateArray().ToList();
+        events.Select(e => Sample.At(e, "text")).ShouldBe([$"Ring {EventText.MaskedWithoutLink}.", $"Ring {M}."]);
+        Sample.At(events[0], "title").ShouldBe($"Bad {EventText.MaskedWithoutLink}");
+
+        var none = await factory.SearchAsync("""{"query":"schack"}""");
+        none.GetProperty("other_titles")[0].GetString().ShouldBe($"Bad {EventText.MaskedWithoutLink}");
+        foreach (var word in new[] { "kontaktuppgift", "länken", "borttagen" })
+        {
+            Sample.At(await factory.SearchAsync($$"""{"query":"{{word}}"}"""), "status").ShouldBe("no_match", word);
+        }
     }
 
     /// <summary>

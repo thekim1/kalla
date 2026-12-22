@@ -77,6 +77,44 @@ public sealed class SearchTests
         Sample.At(bad, "url").ShouldBe("https://alltomvasterbotten.se/evenemang/0/");
     }
 
+    [Fact]
+    public async Task The_link_is_the_first_shown_one_there_is()
+    {
+        const string site = "https://alltomvasterbotten.se/";
+        using var factory = Sample.Server(Now,
+            Sample.Row("Bad", "2026-12-23 09:00", "2026-12-23 10:00"),
+            Sample.Row("Bad", "2026-12-24 09:00", "2026-12-24 10:00"),
+            Sample.Row("Bad", "2026-12-24 09:00", "2026-12-24 10:00", url: site + "b/"),
+            Sample.Row("Bad", "2026-12-25 09:00", "2026-12-25 10:00", url: site + "c/"));
+
+        var all = (await factory.SearchAsync("{}")).GetProperty("events").EnumerateArray().ShouldHaveSingleItem();
+        all.GetProperty("occurrences").GetArrayLength().ShouldBe(3);
+        Sample.At(all, "url").ShouldBe(site + "b/");
+
+        var first = (await factory.SearchAsync("""{"period":"imorgon"}""")).GetProperty("events").EnumerateArray().ShouldHaveSingleItem();
+        first.TryGetProperty("url", out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("2026-12-22T19:00", """{"period":"idag"}""", EventSearch.TodayOver)]
+    [InlineData("2026-12-22T19:00", """{"from":"2026-12-22","query":"bad"}""", EventSearch.TodayOver)]
+    [InlineData("2026-12-22T14:00", """{"period":"idag","query":"bad"}""", EventSearch.TodaysMatchesOver)]
+    [InlineData("2026-12-22T19:00", """{"period":"idag","query":"schack"}""", EventSearch.NoMatch)]
+    [InlineData("2026-12-22T19:00", """{"period":"imorgon"}""", EventSearch.NoMatch)]
+    [InlineData("2026-12-22T19:00", """{"from":"2026-12-22","to":"2026-12-24"}""", EventSearch.NoMatch)]
+    public async Task Late_in_the_day_the_note_says_that_it_is_over(string now, string arguments, string note)
+    {
+        using var factory = Sample.Server(now,
+            Sample.Row("Bad", "2026-12-22 10:00", "2026-12-22 12:00"),
+            Sample.Row("Lek", "2026-12-22 15:00", "2026-12-22 16:00"),
+            Sample.Row("Senare", "2027-01-05 10:00", "2027-01-05 11:00"));
+
+        var result = await factory.SearchAsync(arguments);
+
+        Sample.At(result, "status").ShouldBe("no_match");
+        Sample.At(result, "note").ShouldBe(note);
+    }
+
     [Theory]
     [InlineData("SKRIDSKOR", "Åk skridskor")]
     [InlineData("åk", "Åk skridskor")]

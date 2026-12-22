@@ -14,18 +14,27 @@ public enum EventPageFault
     NoCategories,
     NoEvents,
     BadRows,
+
+    /// <summary>Reading it threw something no rule foresees: a fault of the parser's.</summary>
+    Unexpected,
 }
 
 /// <summary>A catalogue, or the reason there is none.</summary>
 public sealed class EventPageResult
 {
-    public EventPageResult(EventCatalogue catalogue) => Catalogue = catalogue;
+    public EventPageResult(EventCatalogue catalogue, params IReadOnlyList<string> errorTypes) => (Catalogue, ErrorTypes) = (catalogue, errorTypes);
 
-    public EventPageResult(EventPageFault fault) => Fault = fault;
+    public EventPageResult(EventPageFault fault, params IReadOnlyList<string> errorTypes) => (Fault, ErrorTypes) = (fault, errorTypes);
 
     public EventCatalogue? Catalogue { get; }
 
     public EventPageFault? Fault { get; }
+
+    /// <summary>
+    /// The types of the exceptions that a row, or the page, threw against expectation, each once. For the log of whoever
+    /// asked; a message could quote the page, so none is kept.
+    /// </summary>
+    public IReadOnlyList<string> ErrorTypes { get; }
 
     /// <summary>What was missing, for a log: fixed words, never the page's.</summary>
     public string? Reason => Fault switch
@@ -37,13 +46,15 @@ public sealed class EventPageResult
         EventPageFault.NotJson => "no whole JSON object follows the calendar's script",
         EventPageFault.NoCategories => "categories is missing or empty",
         EventPageFault.NoEvents => "events is not a list",
+        EventPageFault.Unexpected => "reading it failed",
         _ => "too many events lack a name, a readable time, isFree or an address on an allowed host",
     };
 }
 
 /// <summary>
 /// Reads the calendar out of a whole HTML page (tools design §8.6): the script's marker once, then one JSON value after it.
-/// The page is untrusted and its format has no contract, so it is taken whole or refused; nothing here throws on its content.
+/// The page is untrusted and its format has no contract, so it is taken whole or refused. Whatever a row
+/// throws makes that row a bad one, and whatever the page throws refuses it; only a cancellation passes.
 /// </summary>
 public static class EventPageParser
 {
@@ -62,7 +73,12 @@ public static class EventPageParser
     /// <param name="html">The page, UTF-8.</param>
     /// <param name="fetchedAt">When it was read.</param>
     /// <param name="linkHosts"><see cref="EventOptions.LinkHosts"/>.</param>
-    public static EventPageResult Parse(ReadOnlyMemory<byte> html, DateTimeOffset fetchedAt, IEnumerable<string> linkHosts)
+    public static EventPageResult Parse(ReadOnlyMemory<byte> html, DateTimeOffset fetchedAt, IEnumerable<string> linkHosts) =>
+        Parse(html, fetchedAt, linkHosts, Row);
+
+    /// <summary>With the reader of one row given, for the tests of what it may throw.</summary>
+    internal static EventPageResult Parse(ReadOnlyMemory<byte> html, DateTimeOffset fetchedAt, IEnumerable<string> linkHosts,
+        Func<JsonElement, HashSet<string>, EventRow?> readRow)
     {
         if (html.Length > MaxPageBytes)
         {
@@ -86,16 +102,23 @@ public static class EventPageParser
         {
             var reader = new Utf8JsonReader(rest, new JsonReaderOptions { MaxDepth = MaxDepth });
             using var document = JsonDocument.ParseValue(ref reader);
-            return Read(document.RootElement, fetchedAt, new HashSet<string>(linkHosts, StringComparer.OrdinalIgnoreCase));
+            return Read(document.RootElement, fetchedAt, new HashSet<string>(linkHosts, StringComparer.OrdinalIgnoreCase), readRow);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             // InvalidOperationException: text that is no text (half a surrogate pair, broken UTF-8) outside a row.
             return new(EventPageFault.NotJson);
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new(EventPageFault.Unexpected, TypeOf(e));
+        }
     }
 
-    private static EventPageResult Read(JsonElement config, DateTimeOffset fetchedAt, HashSet<string> linkHosts)
+    private static string TypeOf(Exception e) => e.GetType().FullName ?? e.GetType().Name;
+
+    private static EventPageResult Read(JsonElement config, DateTimeOffset fetchedAt, HashSet<string> linkHosts,
+        Func<JsonElement, HashSet<string>, EventRow?> readRow)
     {
         if (config.ValueKind != JsonValueKind.Object)
         {
@@ -114,22 +137,33 @@ public static class EventPageParser
 
         var rows = new List<EventRow>(events.GetArrayLength());
         var skipped = 0;
+        var errors = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var item in events.EnumerateArray())
         {
-            if (Row(item, linkHosts) is { } row)
+            EventRow? row = null;
+            try
             {
-                rows.Add(row);
+                row = readRow(item, linkHosts);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                errors.Add(TypeOf(e));
+            }
+
+            if (row is null)
+            {
+                skipped++;
             }
             else
             {
-                skipped++;
+                rows.Add(row);
             }
         }
 
         var unlinked = rows.Count(r => r.Url is null);
         return (skipped + unlinked) * 100L > events.GetArrayLength() * (long)MaxBadPercent
-            ? new(EventPageFault.BadRows)
-            : new(new EventCatalogue(rows, fetchedAt, skipped, unlinked));
+            ? new(EventPageFault.BadRows, [.. errors])
+            : new(new EventCatalogue(rows, fetchedAt, skipped, unlinked), [.. errors]);
     }
 
     /// <summary>The row, or null when its name, times or <c>isFree</c> cannot be read. Its text may be empty.</summary>

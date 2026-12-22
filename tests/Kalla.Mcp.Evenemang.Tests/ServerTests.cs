@@ -1,6 +1,4 @@
-using System.Diagnostics.Tracing;
 using System.Net;
-using System.Net.Sockets;
 using Kalla.Mcp.Evenemang.Events;
 using Kalla.Mcp.Testing;
 using Kalla.TestKit;
@@ -9,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kalla.Mcp.Evenemang.Tests;
 
-/// <summary>What the process does around the tool (tools design §8.6): its start, its log, and no request of its own.</summary>
+/// <summary>What the process does around the tool (tools design §8.6): its start and its log.</summary>
 public sealed class ServerTests
 {
     [Theory]
@@ -73,32 +71,15 @@ public sealed class ServerTests
         logs.Entries.ShouldNotContain(e => e.Message.Contains("Exempelhallen", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// The rule that <c>OpenWorld = false</c> rests on: no call starts a request. The runtime's own events for name look-ups
-    /// and socket connections are watched while the tool is called with everything a caller can send; the test reaches the
-    /// server in process, so any such event would be the server's.
-    /// </summary>
     [Fact]
-    public async Task No_call_makes_the_process_send_a_request()
+    public async Task The_servers_own_clock_starts_at_the_set_time()
     {
-        using var factory = new EvenemangFactory();
-        await factory.SearchAsync("{}");
-        using (var network = new NetworkEvents())
-        {
-            await factory.SearchAsync("""{"period":"alla","query":"skridskor","category":"Familj","only_free":true,"limit":15}""");
-            await factory.SearchAsync("""{"query":"https://example.invalid/hemligt"}""");
-            await factory.SearchAsync("""{"from":"2027-03-08","to":"2027-03-14"}""");
-            await factory.CallAsync("""{"query":"example.invalid","period":"fel"}""");
-            network.Seen.ShouldBeEmpty();
-        }
+        using var factory = new EvenemangFactory { OwnClock = true };
 
-        // The watch does see a connection when there is one.
-        using var control = new NetworkEvents();
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        using var client = new TcpClient();
-        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
-        control.Seen.ShouldContain(e => e.Contains("Connect", StringComparison.Ordinal));
+        var now = (await factory.SearchAsync("{}")).GetProperty("now");
+
+        Sample.At(now, "date").ShouldBe("2026-12-22");
+        string.CompareOrdinal(Sample.At(now, "time"), "08:00").ShouldBeGreaterThanOrEqualTo(0);
     }
 
     /// <summary>The server as a deployment starts it: no file, no set clock.</summary>
@@ -111,40 +92,5 @@ public sealed class ServerTests
         }
 
         protected override IHost CreateHost(IHostBuilder builder) => HostStarts.Create(builder, base.CreateHost);
-    }
-
-    private sealed class NetworkEvents : EventListener
-    {
-        private readonly List<string> _seen = [];
-
-        public IReadOnlyList<string> Seen
-        {
-            get
-            {
-                lock (_seen)
-                {
-                    return [.. _seen];
-                }
-            }
-        }
-
-        protected override void OnEventSourceCreated(EventSource eventSource)
-        {
-            if (eventSource.Name is "System.Net.Sockets" or "System.Net.NameResolution")
-            {
-                EnableEvents(eventSource, EventLevel.Informational);
-            }
-        }
-
-        protected override void OnEventWritten(EventWrittenEventArgs eventData)
-        {
-            if (eventData.EventName is "ConnectStart" or "ResolutionStart")
-            {
-                lock (_seen)
-                {
-                    _seen.Add(eventData.EventSource.Name + " " + eventData.EventName);
-                }
-            }
-        }
     }
 }

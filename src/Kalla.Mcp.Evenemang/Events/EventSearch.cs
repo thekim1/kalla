@@ -16,6 +16,8 @@ public static class EventSearch
 
     public const string SignUp = "Vissa aktiviteter kräver anmälan; det står på aktivitetens sida.";
     public const string NoMatch = "Inget i kalendern passar sökningen.";
+    public const string TodayOver = "Dagens aktiviteter är slut.";
+    public const string TodaysMatchesOver = "De av dagens aktiviteter som passar sökningen är slut.";
     public const string Passed = "Dagarna har passerat.";
     public const string Empty = "Det finns inga kommande lovaktiviteter i kalendern just nu.";
     public const string Scope = "Lovaktiviteter i Umeå kommun";
@@ -57,8 +59,11 @@ public static class EventSearch
             events = Group(within.Where(r => Fits(r, query)));
             if (events.Count == 0)
             {
-                (status, note) = (EventStatus.NoMatch, NoMatch);
-                otherTitles = [.. within.OrderBy(r => r.From).ThenBy(r => r.Title, Swedish).Select(r => r.Title).Distinct(StringComparer.Ordinal).Take(MaxOtherTitles)];
+                // Late in the day "nothing" would read as if the day had been empty.
+                var wereToday = days.To == today
+                                && catalogue.Rows.Any(r => r.HasEnded(now) && r.IsWithin(today, today) && Fits(r, query));
+                (status, note) = (EventStatus.NoMatch, !wereToday ? NoMatch : within.Count == 0 ? TodayOver : TodaysMatchesOver);
+                otherTitles = [.. within.OrderBy(r => r.From).ThenBy(r => r.Title, Swedish).Select(r => EventText.WithoutLink(r.Title)).Distinct(StringComparer.Ordinal).Take(MaxOtherTitles)];
             }
         }
 
@@ -90,16 +95,26 @@ public static class EventSearch
     /// <summary>Rows with the same name, text, categories and price are one event. The name alone is not enough: the page has one name with two texts that say opposite things.</summary>
     private static List<EventEntry> Group(IEnumerable<EventRow> rows) =>
         [.. rows.GroupBy(r => (r.Title, r.Text, Categories: string.Join('|', r.Categories), r.Free))
-            .Select(g => g.DistinctBy(r => (r.From, r.To)).OrderBy(r => r.From).ThenBy(r => r.To).ToList())
+            .Select(g => g.OrderBy(r => r.From).ThenBy(r => r.To).ThenBy(r => r.Url is null).DistinctBy(r => (r.From, r.To)).ToList())
             .OrderBy(g => g[0].From).ThenBy(g => g[0].Title, Swedish).ThenBy(g => g[0].Text, Swedish)
             .Select(Entry)];
 
-    private static EventEntry Entry(List<EventRow> rows) => new(
-        rows[0].Title, rows[0].Text, rows[0].Categories, rows[0].Free,
-        [.. rows.Take(MaxOccurrences).Select(Occurrence)], Math.Max(0, rows.Count - MaxOccurrences), rows[0].Url);
+    private static EventEntry Entry(List<EventRow> rows)
+    {
+        var shown = rows.Take(MaxOccurrences).ToList();
+        var url = shown.Find(r => r.Url is not null)?.Url;
+        string Linked(string text) => url is null ? EventText.WithoutLink(text) : text;
+        return new(Linked(rows[0].Title), Linked(rows[0].Text), rows[0].Categories, rows[0].Free,
+            [.. shown.Select(Occurrence)], rows.Count - shown.Count, url);
+    }
 
     private static OccurrenceEntry Occurrence(EventRow row)
     {
+        if (!row.HasKnownEnd)
+        {
+            return new(Date(row.FirstDay), SwedishTime.Weekday(row.FirstDay), Time(row.From));
+        }
+
         var end = DateOnly.FromDateTime(row.To);
         return new(Date(row.FirstDay), SwedishTime.Weekday(row.FirstDay), Time(row.From), Time(row.To), end == row.FirstDay ? null : Date(end));
     }

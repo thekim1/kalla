@@ -15,6 +15,9 @@
     <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Kalla.Mcp.Evenemang.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The golden file is for the tests and the owner, not the image. -->
     <Content Remove="Contracts\**" />
     <None Include="Contracts\tools.golden.json" />

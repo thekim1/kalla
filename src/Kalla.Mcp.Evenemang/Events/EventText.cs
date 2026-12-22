@@ -14,10 +14,19 @@ public static class EventText
 {
     public const int MaxTitle = 120;
     public const int MaxBody = 500;
+
+    /// <summary>What stands for contact details; <see cref="WithoutLink"/> makes it <see cref="MaskedWithoutLink"/> where there is no link to see.</summary>
     public const string Masked = "[kontaktuppgift, se länken]";
+    public const string MaskedWithoutLink = "[kontaktuppgift borttagen]";
 
     /// <summary>The digits of a Swedish number with its leading zero, at most; what follows is something else.</summary>
     private const int MaxNationalDigits = 10;
+
+    /// <summary>Rounds of decoding, and of taking out what the last round uncovered; an honest text needs one.</summary>
+    private const int MaxDecodings = 3;
+    private const int MaxRounds = 5;
+
+    private const string PhoneWords = "tel|tfn|telefon|telefonnummer|mobil|mobilnummer|ring|sms|sms:a|växel|växeln";
 
     private const int MinLocalDigits = 5;
 
@@ -31,10 +40,20 @@ public static class EventText
     private static readonly Regex Email = Linear(
         @"[\p{L}\p{N}._%+'-]+(?:@| @ | ?[\[(] ?(?:at|snabel-a) ?[\])] ?)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+", RegexOptions.IgnoreCase);
 
-    /// <summary>An address with a scheme or www, or a bare name under a common top domain (its case tells it from a sentence without a space).</summary>
+    /// <summary>
+    /// An address with a scheme or www, a name with a path under any top domain, or a bare name under a common one. The top
+    /// domain's case tells it from a sentence without a space.
+    /// </summary>
     private static readonly Regex WebAddress = Linear(
         @" ?(?:(?i:[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+)"
+        + @"|\b(?<host>[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*\.(?:[a-z]{2,}|[A-Z]{2,}))/\S*"
         + @"|\b[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*\.(?:se|nu|com|org|net|eu|info|app|io|SE|NU|COM|ORG|NET|EU)\b(?:/\S*)?)");
+
+    /// <summary>Abbreviations that look like a name under a top domain when a slash follows ("t.ex/bl.a").</summary>
+    private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase) { "t.ex", "m.fl", "o.dyl", "e.dyl", "o.likn" };
+
+    /// <summary>A number written onto the word before it: <c>Tel090-12 34 56</c>.</summary>
+    private static readonly Regex JoinedPhoneWord = Linear($@"\b({PhoneWords})([0-9]{{2}}|\+|\()", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Digits that are contact details, and those that look alike and are not, in one expression: the first alternative
@@ -53,11 +72,14 @@ public static class EventText
         // 13.00, 9:30
         @"\b(?:[01]?\d|2[0-4])[.:][0-5]\d\b",
         // 090-12 34 56, 070-123 45 67, 0920/123 45, (090) 12 34 56, 0701234567
-        $@"(?<phone>\(?\b0[1-9]\d{{1,2}}\)?(?: ?(?:/|{Dash}) ?| )?(?:\d{{2,4}}(?:(?:[ .]|{Dash})\d{{2,4}}){{1,5}}|\d{{5,8}})\b)",
+        $@"(?<phone>\(?\b0[1-9]\d{{1,2}}\)?(?: ?(?:[/.]|{Dash}) ?| )?(?:\d{{2,4}}(?:(?:[ .]|{Dash})\d{{2,4}}){{1,5}}|\d{{5,8}})\b)",
         // 08-12 34 56, 08-123 456 78: a first pair needs two more after it, so that opening hours (08-16) are left
         $@"(?<phone>\(?\b08\)?(?: ?(?:/|{Dash}) ?| )?(?:\d{{3,4}}(?:(?:[ .]|{Dash})\d{{2,4}}){{1,4}}|[1-9]\d(?: (?:\d{{2}}|[1-9]\d{{2}})){{2,3}}|\d{{5,8}})\b)",
-        // tel. 12 34 56: a number without its area code is known only by the word before it
-        @"\b(?:tel|tfn|telefon|telefonnummer|mobil|mobilnummer|ring|sms|sms:a|växel|växeln)(?:\.|:)? ?(?:på |till |nr |nummer )?(?<local>\d{2,3}(?: \d{2,3}){1,3}|\d{5,8})\b"),
+        // 08.1234567
+        @"(?<phone>\b08\.\d{5,8}\b)",
+        // tel. 12 34 56, ring Anna på 12 34 56: a number without its area code is known only by the words before it
+        $@"\b(?:{PhoneWords})(?:\.|:)? ?(?:(?:\p{{L}}+ ){{0,4}}(?:på|till|nr|nummer):? )?(?<local>\d{{2,3}}(?: \d{{2,3}}){{1,3}}|\d{{5,8}})\b")
+            .Replace(@"\d", "[0-9]", StringComparison.Ordinal), // Any other digit is ASCII by then (Visible), and what counts them counts ASCII.
         RegexOptions.IgnoreCase);
 
     /// <summary>An event's name, at most <see cref="MaxTitle"/> characters.</summary>
@@ -65,6 +87,13 @@ public static class EventText
 
     /// <summary>An event's text, at most <see cref="MaxBody"/> characters.</summary>
     public static string Body(string raw) => Cut(Plain(raw), MaxBody);
+
+    /// <summary>A cleaned text for an event that has no link.</summary>
+    public static string WithoutLink(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Replace(Masked, MaskedWithoutLink, StringComparison.Ordinal);
+    }
 
     /// <summary>The words of a text, for searching: runs of letters and digits in lower case, å, ä and ö kept.</summary>
     public static IEnumerable<string> Words(string text)
@@ -90,16 +119,46 @@ public static class EventText
     /// <summary>Everything but the cut, which comes last: a cut first could leave half a phone number that no longer looks like one.</summary>
     private static string Plain(string raw)
     {
-        // Entities first, so that what they hide is seen by every later step.
-        var text = Visible(WebUtility.HtmlDecode(raw)).Normalize(NormalizationForm.FormC);
-        text = OpenTag.Replace(Tag.Replace(text, " "), " $1");
-        text = Collapse(text);
-        text = Email.Replace(text, Masked);
-        text = WebAddress.Replace(text, m => m.Value[m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'', '”', '»').Length..]);
-        return Collapse(MaskPhones(text));
+        // Entities first, encoded twice or not, so that what they hide is seen by every later step.
+        var text = Visible(raw);
+        for (var i = 0; i < MaxDecodings; i++)
+        {
+            var decoded = Visible(WebUtility.HtmlDecode(text));
+            if (decoded == text)
+            {
+                break;
+            }
+
+            text = decoded;
+        }
+
+        text = Collapse(text.Normalize(NormalizationForm.FormC));
+
+        // What one removal leaves can be read as a tag or an address again: on until nothing changes.
+        var round = 0;
+        for (var before = ""; before != text && round < MaxRounds; round++)
+        {
+            before = text;
+            text = Collapse(OpenTag.Replace(Tag.Replace(text, " "), " $1"));
+            text = Email.Replace(text, Masked);
+            text = Collapse(WebAddress.Replace(text, WithoutAddress));
+        }
+
+        if (round == MaxRounds)
+        {
+            text = text.Replace('<', ' ');
+        }
+
+        return Collapse(MaskPhones(JoinedPhoneWord.Replace(text, "$1 $2")));
     }
 
-    /// <summary>Control characters and line breaks as spaces; formatting, private-use and unassigned characters gone.</summary>
+    /// <summary>What stays of a web address: the punctuation after it, or all of it when it is an abbreviation.</summary>
+    private static string WithoutAddress(Match match) =>
+        match.Groups["host"] is { Success: true } host && Abbreviations.Contains(host.Value)
+            ? match.Value
+            : match.Value[match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'', '”', '»').Length..];
+
+    /// <summary>Control characters and line breaks as spaces; formatting, private-use and unassigned characters gone; every alphabet's digits as 0–9.</summary>
     private static string Visible(string text)
     {
         var visible = new StringBuilder(text.Length);
@@ -111,6 +170,9 @@ public static class EventText
                     visible.Append(' ');
                     break;
                 case UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned:
+                    break;
+                case UnicodeCategory.DecimalDigitNumber:
+                    visible.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
                     break;
                 default:
                     visible.Append(rune.ToString());
@@ -152,7 +214,7 @@ public static class EventText
             var digits = string.Concat(foreign.Value.Where(char.IsAsciiDigit));
             var country = digits.StartsWith("0046", StringComparison.Ordinal) ? 4 : digits.StartsWith("46", StringComparison.Ordinal) ? 2 : 0;
             // After Sweden's code at most nine digits, and the zero some write there.
-            var most = country == 0 ? int.MaxValue : country + 9 + (digits[country] == '0' ? 1 : 0);
+            var most = country == 0 ? int.MaxValue : country + 9 + (digits.Length > country && digits[country] == '0' ? 1 : 0);
             return (foreign.Index, WithoutTail(foreign.Value, most));
         }
 
@@ -205,7 +267,14 @@ public static class EventText
         }
 
         var end = max - 1;
-        if (char.IsLowSurrogate(text[end]))
+        // Not through a placeholder either: half of one says nothing.
+        if (text.LastIndexOf(Masked, Math.Min(end + Masked.Length, text.Length) - 1, StringComparison.Ordinal) is var mask and >= 0
+            && mask < end && mask + Masked.Length > end)
+        {
+            end = mask;
+        }
+
+        if (end > 0 && char.IsLowSurrogate(text[end]))
         {
             end--;
         }

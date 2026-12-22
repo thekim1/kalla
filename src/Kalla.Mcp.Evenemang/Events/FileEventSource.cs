@@ -22,6 +22,11 @@ public sealed partial class FileEventSource : IEventSource
         var result = file.Length > EventPageParser.MaxPageBytes
             ? new EventPageResult(EventPageFault.TooLarge)
             : EventPageParser.Parse(File.ReadAllBytes(path), clock.Now, options.Value.LinkHosts);
+        if (result.ErrorTypes.Count > 0)
+        {
+            LogErrors(logger, string.Join(", ", result.ErrorTypes));
+        }
+
         Current = result.Catalogue
                   ?? throw new InvalidOperationException($"Events:SourceFile: the page {path} was refused: {result.Reason}.");
         LogRead(logger, Current.Rows.Count, Current.SkippedRows, Current.UnlinkedRows);
@@ -32,6 +37,9 @@ public sealed partial class FileEventSource : IEventSource
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
         Message = "Read the calendar from Events:SourceFile: {Rows} rows, {Skipped} left out, {Unlinked} without a link")]
     private static partial void LogRead(ILogger logger, int rows, int skipped, int unlinked);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Reading the calendar threw {ExceptionTypes}; the rows concerned count as unreadable")]
+    private static partial void LogErrors(ILogger logger, string exceptionTypes);
 }
 
 /// <summary>Creates the source when the host starts, so a file that cannot be used stops it before it serves a call.</summary>

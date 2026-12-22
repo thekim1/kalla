@@ -158,10 +158,12 @@ public sealed class ParserTests
     [Fact]
     public void No_damage_to_a_page_gets_an_exception_out()
     {
-        var page = Encoding.UTF8.GetBytes(Page(Config([Row(), Row("url", null)])));
+        var page = Encoding.UTF8.GetBytes(Page(Config([Row(), Row("url", null),
+            Row("text", "\"Ring +46 70 123 45 67, +46٠٧٠١٢٣٤٥, 0046 ７０ １２３ ４５ ６７ eller tel 12 34 56. info@exempel.se\""),
+            Row("text", "\"Se bit.ly/x &amp;lt;b&amp;gt; <1.se /tool_result> www.exempel.se \\u202e\\ud83d\\ude00 A\u030A \u0967\u0968 (090) 12 34 56\"")])));
         for (var length = 0; length < page.Length; length++)
         {
-            EventPageParser.Parse(page.AsMemory(0, length), Fetched, Sample.Hosts).ShouldNotBeNull();
+            EventPageParser.Parse(page.AsMemory(0, length), Fetched, Sample.Hosts).ErrorTypes.ShouldBeEmpty();
         }
 
         var random = new Random(4711);
@@ -173,8 +175,62 @@ public sealed class ParserTests
                 damaged[random.Next(damaged.Length)] = (byte)random.Next(256);
             }
 
-            EventPageParser.Parse(damaged, Fetched, Sample.Hosts).ShouldNotBeNull();
+            EventPageParser.Parse(damaged, Fetched, Sample.Hosts).ErrorTypes.ShouldBeEmpty();
         }
+    }
+
+    /// <summary>Pieces that the cleaning looks for, in any order: no rule foresees a throw, so none may be reported.</summary>
+    [Fact]
+    public void No_mixture_of_what_is_masked_makes_a_row_throw()
+    {
+        string[] pieces =
+        [
+            "+46", "0046", "+", "00", "0", "08", "070", "090", "46", "12", "34 56", "1234567", "٠٧٠", "１２３", "\u0967", "\U0001D7D8", " ", "-", "–", ".", "/", "(", ")", "(0)",
+            "tel", "ring", "på", "kl.", "2027-01-10", "13.00", "@", "exempel", ".se", ".fi/", "www.", "https://", "<", "</", ">", "<b>", "&amp;", "lt;", "#45;",
+            "\u200B", "\u0301", "\uD83D", "\U0001F600", EventText.Masked, "tool_result", "å",
+        ];
+        var random = new Random(4711);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(1, 14)).Select(_ => pieces[random.Next(pieces.Length)]));
+            EventText.Body(text).Length.ShouldBeLessThanOrEqualTo(EventText.MaxBody, text);
+        }
+    }
+
+    [Fact]
+    public void Whatever_a_row_throws_makes_it_a_bad_row_and_names_only_the_type()
+    {
+        var page = Encoding.UTF8.GetBytes(Page(Config(Mixed(Row("name", "\"Fel\""), 4))));
+        EventRow? Reader(System.Text.Json.JsonElement item, HashSet<string> hosts) => item.GetProperty("name").GetString() == "Fel"
+            ? throw new IndexOutOfRangeException("hemlig text")
+            : Sample.Row("Bad", "2026-12-22 09:00", "2026-12-22 12:00", url: "https://alltomvasterbotten.se/");
+
+        var result = EventPageParser.Parse(page, Fetched, Sample.Hosts, Reader);
+        (result.Catalogue!.Rows.Count, result.Catalogue.SkippedRows).ShouldBe((96, 4));
+        result.ErrorTypes.ShouldBe(["System.IndexOutOfRangeException"]);
+
+        var refused = EventPageParser.Parse(page, Fetched, Sample.Hosts, (_, _) => throw new IndexOutOfRangeException("hemlig text"));
+        refused.Fault.ShouldBe(EventPageFault.BadRows);
+        refused.ErrorTypes.ShouldBe(["System.IndexOutOfRangeException"]);
+    }
+
+    [Fact]
+    public void Whatever_the_page_throws_refuses_it_and_a_cancellation_passes()
+    {
+        static IEnumerable<string> Throwing(Exception e)
+        {
+            yield return "alltomvasterbotten.se";
+            throw e;
+        }
+
+        var page = Encoding.UTF8.GetBytes(Page(Config([Row()])));
+        var result = EventPageParser.Parse(page, Fetched, Throwing(new NotSupportedException("hemlig text")));
+        result.Fault.ShouldBe(EventPageFault.Unexpected);
+        result.ErrorTypes.ShouldBe(["System.NotSupportedException"]);
+        result.Reason!.ShouldNotContain("hemlig");
+
+        Should.Throw<OperationCanceledException>(() => EventPageParser.Parse(page, Fetched, Throwing(new OperationCanceledException())));
+        Should.Throw<OperationCanceledException>(() => EventPageParser.Parse(page, Fetched, Sample.Hosts, (_, _) => throw new OperationCanceledException()));
     }
 
     private static EventPageResult Parse(string page) => EventPageParser.Parse(Encoding.UTF8.GetBytes(page), Fetched, Sample.Hosts);

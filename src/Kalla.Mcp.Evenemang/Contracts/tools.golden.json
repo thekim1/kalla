@@ -179,8 +179,12 @@
                         "type": "string"
                       },
                       "end": {
-                        "description": "Slutar (TT:MM).",
-                        "type": "string"
+                        "description": "Slutar (TT:MM). Saknas när sluttiden inte är känd.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
                       },
                       "end_date": {
                         "description": "Datum då tillfället slutar, när det är en annan dag.",
@@ -194,8 +198,7 @@
                     "required": [
                       "date",
                       "weekday",
-                      "start",
-                      "end"
+                      "start"
                     ]
                   }
                 },
@@ -204,7 +207,7 @@
                   "type": "integer"
                 },
                 "url": {
-                  "description": "Sidan för det första tillfället. Saknas när kalendern inte har någon.",
+                  "description": "Sidan för det första tillfället som har en. Saknas när kalendern inte har någon.",
                   "type": [
                     "string",
                     "null"

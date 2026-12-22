@@ -49,11 +49,12 @@ public sealed class EventRow
     {
         ArgumentNullException.ThrowIfNull(categories);
         (Title, Text, Categories, Free, From, To, Url) = (title, text, categories, free, from, to, url);
-        _end = SwedishTime.Instant(to);
+        // An event without a length has no known end: it is there until its day is over.
+        _end = SwedishTime.Instant(HasKnownEnd ? to : from.Date.AddDays(1));
         FirstDay = DateOnly.FromDateTime(from);
         // Until midnight is that evening, not also the day after.
         LastDay = DateOnly.FromDateTime(to > from ? to.AddTicks(-1) : to);
-        _words = [.. EventText.Words(title), .. EventText.Words(text), .. categories.SelectMany(EventText.Words)];
+        _words = [.. OwnWords(title), .. OwnWords(text), .. categories.SelectMany(EventText.Words)];
     }
 
     public string Title { get; }
@@ -70,12 +71,18 @@ public sealed class EventRow
 
     public DateTime To { get; }
 
+    /// <summary>False when the calendar gives the start as the end too.</summary>
+    public bool HasKnownEnd => To > From;
+
     /// <summary>An <c>https</c> address on an allowed host, or null.</summary>
     public string? Url { get; }
 
     public DateOnly FirstDay { get; }
 
     public DateOnly LastDay { get; }
+
+    /// <summary>The organiser's words, without the placeholder's.</summary>
+    private static IEnumerable<string> OwnWords(string text) => EventText.Words(text.Replace(EventText.Masked, " ", StringComparison.Ordinal));
 
     public bool HasEnded(DateTimeOffset now) => _end <= now;
 
