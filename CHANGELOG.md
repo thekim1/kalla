@@ -10,13 +10,13 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 **Personal-data review with decisions, a crawler that learns websites and keeps what it has, and Fors 0.16.0.** A
 document flagged for personal data is approved, marked as a false positive or rejected, and a rejected one leaves the
-search at once. When a website is redesigned, Källa learns it again, shows what that changed, and one click restores the
-version before; when a website starts to ask for a sign-in, its content stays. *Platform → Health* shows every deployed
-part, the Portainer stack has a tested backup and restore, and Källa's telemetry has variables and alerts of its own.
-The database image carries pgvector 1.0.0. The handbook search's recall@5 on this release's handbook is **RECALL**.
-**Rolling update: no**: the database restarts once with its new image. Seven migrations; no variable is required.
-**Before the update, replace gateway keys that begin with `ume-sk-`**: Fors 0.16.0 refuses them ([upgrade
-guide](docs/upgrade-guide.md#0150)).
+search at once. When a website is redesigned, Källa learns it again, shows what that changed, and one click restores
+the version before; when a website starts to ask for a sign-in, its content stays. *Platform → Health* shows every
+deployed part, the Portainer stack has a tested backup and restore, and Källa's telemetry has variables and alerts of
+its own. The database image carries pgvector 1.0.0. The handbook search's recall@5 on this release's handbook is
+**82.5%** (Swedish 79.4%, English 85.7%). **Rolling update: no**: the database restarts once with its new image. Seven
+migrations; no variable is required. **Before the update, replace gateway keys that begin with `ume-sk-`**: Fors
+0.16.0 refuses them ([upgrade guide](docs/upgrade-guide.md#0150)).
 
 ### Added
 
