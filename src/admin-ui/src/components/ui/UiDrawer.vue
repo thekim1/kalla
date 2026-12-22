@@ -18,7 +18,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
     <header class="flex items-start justify-between gap-4 border-b border-border p-6 pb-5">
       <div class="flex min-w-0 flex-col items-start gap-2">
         <slot name="badge" />
-        <h2 :id="titleId" class="text-title-2 outline-none">{{ title }}</h2>
+        <h2 :id="titleId" class="max-w-full break-words text-title-2 outline-none">{{ title }}</h2>
         <span v-if="subtitle" class="text-small text-fg-3">{{ subtitle }}</span>
         <p :id="descriptionId" class="sr-only">{{ description ?? title }}</p>
       </div>
