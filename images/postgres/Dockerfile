@@ -4,10 +4,10 @@
 # Dockerfile.dockerignore next to this file limits the context to the one file copied below.
 # postgresql.conf, pg_hba.conf, init.sql, certificates and the pgBackRest repository settings are mounted, not baked.
 
-# pgBackRest 2.59.3 (upstream 2026-10-04, PGDG's trixie build of 2026-10-05), by checksum from PGDG's archive, which keeps
-# every version: its live repository lists only the newest three, so a pinned version leaves it and the build breaks. The
-# checksum is the one in the archive's signed index (trixie-pgdg-archive). 2.60 stops a restore at a page checksum error by
-# default, so moving to it is a change of its own.
+# pgBackRest 2.59.3 (upstream 2026-10-04, PGDG's trixie build of 2026-10-05, amd64), by checksum from PGDG's archive, which
+# keeps old versions: the live repository lists only the newest three, so a pinned version leaves it and the build breaks.
+# The checksum is the one in the archive's signed index (trixie-pgdg-archive). From 2.60 a page checksum error stops a
+# restore and the expiry of backups by default, so moving to it is a change of its own.
 FROM scratch AS pgbackrest
 ADD --checksum=sha256:3ed9233fb041238cfb12207682f6183629be5e4623e4a4b7f48e8f14c9c02919 \
     https://apt-archive.postgresql.org/pub/repos/apt/pool/main/p/pgbackrest/pgbackrest_2.59.3-1.pgdg13+1_amd64.deb /pgbackrest.deb
