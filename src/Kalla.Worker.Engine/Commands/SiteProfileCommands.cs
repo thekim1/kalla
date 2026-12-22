@@ -107,18 +107,16 @@ internal static class SiteProfileRows
     public const string UnknownCode = "site_profile.unknown";
 
     private const string ByIdSql = """
-        SELECT p."Id", p."Classification", p."Host", p."AppliedVersionId", v."Number"
-        FROM content."SiteProfiles" p LEFT JOIN content."SiteProfileVersions" v ON v."Id" = p."AppliedVersionId"
-        WHERE p."Id" = $1
-        FOR UPDATE OF p
+        SELECT "Id", "Classification", "Host", "AppliedVersionId" FROM content."SiteProfiles" WHERE "Id" = $1 FOR UPDATE
         """;
 
     private const string ByHostSql = """
-        SELECT p."Id", p."Classification", p."Host", p."AppliedVersionId", v."Number"
-        FROM content."SiteProfiles" p LEFT JOIN content."SiteProfileVersions" v ON v."Id" = p."AppliedVersionId"
-        WHERE p."Classification" = $1 AND p."Host" = $2
-        FOR UPDATE OF p
+        SELECT "Id", "Classification", "Host", "AppliedVersionId" FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2 FOR UPDATE
         """;
+
+    // After the lock, in its own statement: a join in the locking one keeps the version it read before it waited, so a writer
+    // that waited for another would see the new AppliedVersionId without a number, as a host without a version.
+    private const string NumberSql = """SELECT "Number" FROM content."SiteProfileVersions" WHERE "Id" = $1""";
 
     private const string SupersedeSql = """
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "Id" = $1 AND "State" = 'applied'
@@ -157,12 +155,22 @@ internal static class SiteProfileRows
 
     private static async Task<LockedProfile?> ReadAsync(EngineCommit commit, string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)
     {
-        await using var command = new NpgsqlCommand(sql, commit.Connection, commit.Transaction);
-        command.Parameters.AddRange(parameters);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken)
-            ? new LockedProfile(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), Db.Nullable<Guid>(reader, 3), Db.Nullable<int>(reader, 4))
-            : null;
+        LockedProfile profile;
+        await using (var command = new NpgsqlCommand(sql, commit.Connection, commit.Transaction))
+        {
+            command.Parameters.AddRange(parameters);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            profile = new LockedProfile(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), Db.Nullable<Guid>(reader, 3), null);
+        }
+
+        return profile.AppliedVersionId is { } applied
+            ? profile with { AppliedNumber = (int?)await CommandCommit.ScalarAsync(commit, NumberSql, cancellationToken, Db.P(applied)) }
+            : profile;
     }
 }
 

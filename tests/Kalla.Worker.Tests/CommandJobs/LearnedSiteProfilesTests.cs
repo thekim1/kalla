@@ -75,6 +75,96 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
     }
 
     [Fact]
+    public async Task A_re_learning_that_would_replace_a_hand_edited_version_and_change_identity_gives_both_reasons_in_order()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            (await _runner.RunAsync(Edit(host, null, null), seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+            var learned = Learned("article", 1);
+            learned = learned with { Profile = learned.Profile with { IgnoreQueryParams = ["besok"] } };
+
+            (await Store.RelearnAsync(await LeaseAsync(seed), seed.Classification, host, learned, null, Ct)).ShouldBeOfType<JobResult.Committed>();
+
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT v."State" || '|' || (v."Sample" -> 'reasons')::text || '|' || (a."Details" -> 'after' -> 'reasons')::text
+                FROM content."SiteProfiles" p JOIN content."SiteProfileVersions" v ON v."SiteProfileId" = p."Id" AND v."Number" = 2
+                JOIN audit."AuditLog" a ON a."EntityId" = p."Id"::text AND a."Action" = 'site-profile.relearn' WHERE p."Host" = $1
+                """, host)).ShouldBe("""proposed|["manual", "identity"]|["manual", "identity"]""");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_sampling_that_fails_after_a_manual_edit_reports_the_edited_version_and_does_not_hold_it_off()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            var runId = await ReportedRunAsync(database, seed, host);
+            var applied = await Store.AppliedAsync(seed.Classification, host, Ct);
+            var job = await LeaseAsync(seed);
+            (await _runner.RunAsync(Edit(host, profileId, 1), seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+
+            await Store.FailedAsync(job, seed.Classification, host, applied, runId, Ct);
+
+            (await EntryAsync(runId, host)).ShouldBe("failed|2");
+            (await WaitsAsync(seed, host)).ShouldBeFalse();
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_writer_that_waited_for_an_edit_sees_the_version_it_applied()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            // A host whose first learning failed: the admin's create and an edit of its row both build on no version.
+            await Store.FailedAsync(await LeaseAsync(seed), seed.Classification, host, null, null, Ct);
+            var profileId = await Sql.ScalarAsync<Guid>(database.Connection(null), """SELECT "Id" FROM content."SiteProfiles" WHERE "Host" = $1""", host);
+            var second = await _runner.LeaseAsync(Edit(host, null, null), seed.DepartmentId, seed.Classification);
+            var versionId = Guid.CreateVersion7();
+            Task<JobResult> waiting;
+            await using (var connection = new NpgsqlConnection(database.Connection(null)))
+            {
+                await connection.OpenAsync(Ct);
+                await using var transaction = await connection.BeginTransactionAsync(Ct);
+                await using var first = new NpgsqlCommand("""
+                    WITH v AS (
+                        INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt", "AppliedAt", "AppliedBy")
+                        VALUES ($1, $2, 1, '{"mainRoot":"main.first"}', 'manual', 'applied', 'first-admin', now(), now(), 'first-admin'))
+                    UPDATE content."SiteProfiles" SET "AppliedVersionId" = $1 WHERE "Id" = $2
+                    """, connection, transaction)
+                {
+                    Parameters = { new NpgsqlParameter { Value = versionId }, new NpgsqlParameter { Value = profileId } },
+                };
+                await first.ExecuteNonQueryAsync(Ct);
+                waiting = _runner.RunAsync(second);
+                await WaitForBlockedAsync(1, "SiteProfiles");
+                await transaction.CommitAsync(Ct);
+            }
+
+            (await waiting).ShouldBe(new JobResult.FatalError(SiteProfileRows.ConflictCode));
+            (await VersionsAsync(profileId)).ShouldBe("1:manual:applied|1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task An_applied_and_an_unchanged_re_learning_report_their_outcome_in_their_own_commit()
     {
         var host = Host();
@@ -276,18 +366,18 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
             new DequeueRequest(JobClasses.Preview, seed.DepartmentId, _runner.Identity.InstanceId, TimeSpan.FromMinutes(5)), Ct)).ShouldNotBeNull();
     }
 
-    private async Task WaitForBlockedAsync(int sessions)
+    private async Task WaitForBlockedAsync(int sessions, string table = "Runs")
     {
         for (var i = 0; ; i++)
         {
             if (await Sql.ScalarAsync<long>(database.Connection(null), """
-                    SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%"Runs" r%'
-                    """) >= sessions)
+                    SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%content."' || $1 || '"%'
+                    """, table) >= sessions)
             {
                 return;
             }
 
-            i.ShouldBeLessThan(200, "the writers never waited for the run's row");
+            i.ShouldBeLessThan(200, $"the writers never waited for the row of {table}");
             await Task.Delay(50, Ct);
         }
     }

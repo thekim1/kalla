@@ -456,7 +456,7 @@ export const ATTENTION = {
         ? 'Backups: there is no full backup of the database'
         : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
     /** The tool items (§5.5.1, B-98), for platform admins and the server's system owners. */
-    /** A re-learned site profile that did not apply itself (connectors design §5.6; B-101), platform admins only. */
+    /** A re-learned site profile that did not apply itself (connectors design §5.6), platform admins only. */
     site_profile_proposal: (d: Record<string, string>, name: string) =>
       `A newly learned site profile for ${name} waits for your decision (version ${d.version ?? '?'})`,
     tool_drift: (d: Record<string, string>, name: string) =>

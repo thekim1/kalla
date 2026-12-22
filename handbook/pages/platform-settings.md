@@ -202,9 +202,11 @@ one back. A change affects the next fetch of every source on that website. A pro
 refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
 Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages read
-worse than before, for example after the website is redesigned. A sample needs at least ten pages; with fewer nothing is
-learned and the next try waits a week. A website that has no profile yet for that reason is listed with "None yet:
-learning did not succeed" under *Made by*, and saving a profile in its row's panel gives it its first version.
+worse than before, for example after the website is redesigned. Learning needs at least ten different pages of the
+website read within its time limit of two minutes; with fewer nothing is learned and the next try waits a week. A small
+website stays below that, and so does one whose robots.txt asks for a long wait between pages. It is then listed with
+"None yet: learning did not succeed" under *Made by*; set its profile by hand in the row's panel, which gives it its
+first version.
 
 A profile learned again is used at once only when no sample page loses more than 10 % of its text, no page ends up
 empty, the share of noise does not rise, the profile in use was not edited by hand, and pages are told apart as before.

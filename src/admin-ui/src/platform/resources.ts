@@ -239,7 +239,7 @@ export const platformResources: PlatformResource[] = [
         value: (row) => ((row.proposal as SiteProfileProposal | null) ? PLATFORM.siteProfiles.proposalCell((row.proposal as SiteProfileProposal).number) : ''),
       },
     ],
-    // A re-learned version that did not apply itself waits for a platform admin (connectors design §5.6; B-101).
+    // A re-learned version that did not apply itself waits for a platform admin (connectors design §5.6).
     details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
     createTitle: L.siteProfiles.createTitle,

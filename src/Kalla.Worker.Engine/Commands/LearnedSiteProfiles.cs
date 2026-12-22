@@ -147,17 +147,20 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, T
     /// <summary>
     /// A learning that failed (too small a sample, or its last attempt threw) waits a week like one that ran: the host's row
     /// gets its <c>NextLearnAfter</c>, created without an applied version when the host had none, and a re-learning's run
-    /// (<paramref name="relearnedForRunId"/>) gets the outcome <c>failed</c>. One transaction under the job's lease, which the
-    /// caller ends as failed afterwards: a job that runs again in between finds the host not due and leaves the outcome.
+    /// (<paramref name="relearnedForRunId"/>) gets the outcome <c>failed</c> with the version applied now, which an admin may have
+    /// changed since the learning started. One transaction under the job's lease; the caller ends the job as failed afterwards.
+    /// When the job runs again in between, a re-learning finds the host not due and leaves the outcome, while a first learning
+    /// samples the host again: only a crawl's first-sync trigger reads a first learning's week.
     /// </summary>
     public async Task FailedAsync(LeasedJob job, string level, string host, AppliedSiteProfile? applied, Guid? relearnedForRunId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var now = time.GetUtcNow().ToUniversalTime();
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
+        var current = await SiteProfileRows.LockAsync(commit, level, host, cancellationToken);
         await CommandCommit.ExecuteAsync(commit, DeferSql, cancellationToken, Db.P(Guid.CreateVersion7()), Db.P(level), Db.P(host), Db.P(now),
             Db.P(now + RelearnAfter), Db.P(applied?.VersionId));
-        await OutcomeAsync(commit, relearnedForRunId, host, RelearnOutcomes.Failed, applied?.Number, cancellationToken);
+        await OutcomeAsync(commit, relearnedForRunId, host, RelearnOutcomes.Failed, current?.AppliedNumber, cancellationToken);
         if (await commit.HoldJobAsync(job, cancellationToken))
         {
             await commit.CommitAsync(cancellationToken);

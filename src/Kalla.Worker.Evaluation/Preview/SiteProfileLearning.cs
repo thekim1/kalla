@@ -92,7 +92,17 @@ internal sealed partial class SiteProfileLearning(
         catch (Exception) when (job.Attempts >= job.MaxAttempts && !cancellationToken.IsCancellationRequested)
         {
             // The job dies with this attempt: the host waits a week like one that could not be sampled, not until its next sync.
-            await store.FailedAsync(job, level, host, applied, relearnedForRunId, cancellationToken);
+            try
+            {
+                await store.FailedAsync(job, level, host, applied, relearnedForRunId, cancellationToken);
+            }
+#pragma warning disable CA1031 // The write is beside the failure: whatever stops it, the job's own exception is the one to report.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                LogNotDeferred(logger, ex, job.Id, host);
+            }
+
             throw;
         }
     }
@@ -103,6 +113,7 @@ internal sealed partial class SiteProfileLearning(
         var started = time.GetTimestamp();
         var listed = await ListAsync(job.Id, level, host, payload, cancellationToken);
         var sample = new List<SiteProfileSampleInput>();
+        var sampled = new HashSet<string>(StringComparer.Ordinal);
         var fetched = 0;
         foreach (var (url, lastmod) in SiteProfileLearner.Spread(listed, l => l.Url, SiteProfileLearner.MaxFetches))
         {
@@ -112,7 +123,8 @@ internal sealed partial class SiteProfileLearning(
             }
 
             fetched++;
-            if (await FetchHtmlAsync(url, cancellationToken) is { } page)
+            // Listed URLs that redirect to one page (a login, a moved section) are one page of the sample.
+            if (await FetchHtmlAsync(host, url, cancellationToken) is { } page && sampled.Add(page.Identity))
             {
                 sample.Add(new SiteProfileSampleInput(page.Url, SiteProfileLearner.Section(url), page.Html, lastmod));
             }
@@ -128,7 +140,7 @@ internal sealed partial class SiteProfileLearning(
 
         var learned = learner.Learn(host, sample, listed.Count);
         learned = await VerifyIdentityAsync(host, learned, sample, started, cancellationToken);
-        learned = await NoiseAsync(learned, sample, started, cancellationToken);
+        learned = await NoiseAsync(host, learned, sample, started, cancellationToken);
         LogLearned(logger, job.Id, host, sample.Count, fetched, learned.PresetId ?? "none", learned.Sample.FellToBody);
         if (applied is not null)
         {
@@ -159,8 +171,12 @@ internal sealed partial class SiteProfileLearning(
         return listed;
     }
 
-    /// <summary>One GET after the host's slot; the final URL and body when the answer is HTML, else null.</summary>
-    private async Task<(Uri Url, byte[] Html)?> FetchHtmlAsync(Uri url, CancellationToken cancellationToken)
+    /// <summary>
+    /// One GET after the host's slot; the final URL, its canonical form and the body when the answer is HTML, else null. A
+    /// redirect is followed only while it stays on <paramref name="host"/>, on any scheme and port (<see cref="SiteProfileHost"/>):
+    /// another host's page, <c>www.</c> and the bare domain among them, has a profile of its own and is not requested.
+    /// </summary>
+    private async Task<(Uri Url, string Identity, byte[] Html)?> FetchHtmlAsync(string host, Uri url, CancellationToken cancellationToken)
     {
         var (lease, _) = await PreviewHosts.SlotAsync(budget, url.Authority, time, cancellationToken);
         if (lease is null)
@@ -172,7 +188,8 @@ internal sealed partial class SiteProfileLearning(
         using (lease)
         {
             var fetchStarted = time.GetTimestamp();
-            result = await fetcher.FetchAsync(new HttpFetchRequest(url, EgressPurpose.Preview, null, MediaTypes.DocumentFormats, new CanonicalizerOptions(), robots.CheckAsync),
+            result = await fetcher.FetchAsync(new HttpFetchRequest(url, EgressPurpose.Preview, null, MediaTypes.DocumentFormats, new CanonicalizerOptions(), robots.CheckAsync,
+                    InScope: target => SiteProfileHost.Of(target) == host),
                 cancellationToken);
             var outcome = result is HttpFetchResult.Ok ? null : FetchOutcomes.From(result);
             await lease.CompleteAsync(outcome is null
@@ -196,7 +213,7 @@ internal sealed partial class SiteProfileLearning(
             await using var stream = ok.Body.OpenRead();
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, cancellationToken);
-            return (ok.FinalUrl, buffer.ToArray());
+            return (ok.FinalUrl, ok.FinalIdentity, buffer.ToArray());
         }
     }
 
@@ -226,7 +243,7 @@ internal sealed partial class SiteProfileLearning(
             }
 
             tries++;
-            if (await FetchHtmlAsync(new UriBuilder(page.Url) { Path = path, Query = string.Empty }.Uri, cancellationToken) is { } idOnly)
+            if (await FetchHtmlAsync(host, new UriBuilder(page.Url) { Path = path, Query = string.Empty }.Uri, cancellationToken) is { } idOnly)
             {
                 answered++;
                 matched += learner.SameOutput(host, page.Html, idOnly.Html, learned.Profile) ? 1 : 0;
@@ -242,7 +259,7 @@ internal sealed partial class SiteProfileLearning(
     }
 
     /// <summary>The preset's parameters plus those whose values differ between two fetches of the first sampled pages.</summary>
-    private async Task<LearnedSiteProfile> NoiseAsync(LearnedSiteProfile learned, List<SiteProfileSampleInput> sample, long started, CancellationToken cancellationToken)
+    private async Task<LearnedSiteProfile> NoiseAsync(string host, LearnedSiteProfile learned, List<SiteProfileSampleInput> sample, long started, CancellationToken cancellationToken)
     {
         var noisy = new SortedSet<string>(learned.Profile.IgnoreQueryParams, StringComparer.Ordinal);
         foreach (var page in sample.Take(NoiseRefetches))
@@ -252,7 +269,7 @@ internal sealed partial class SiteProfileLearning(
                 break;
             }
 
-            if (await FetchHtmlAsync(page.Url, cancellationToken) is { } again)
+            if (await FetchHtmlAsync(host, page.Url, cancellationToken) is { } again)
             {
                 noisy.UnionWith(SiteProfileLearner.NoisyParameters(page.Url, page.Html, again.Html));
             }
@@ -263,6 +280,9 @@ internal sealed partial class SiteProfileLearning(
 
     [LoggerMessage(LogLevel.Warning, "Site-profile learning {JobId}: {Pages} HTML pages of {Host} answered, {Needed} are needed ({Listed} listed, {Fetched} fetched)")]
     private static partial void LogTooSmall(ILogger logger, Guid jobId, string host, int pages, int needed, int listed, int fetched);
+
+    [LoggerMessage(LogLevel.Error, "Site-profile learning {JobId}: the failure of {Host} could not be recorded; its next learning is not held off")]
+    private static partial void LogNotDeferred(ILogger logger, Exception exception, Guid jobId, string host);
 
     [LoggerMessage(LogLevel.Debug, "Site-profile learning: {Url} not sampled ({Outcome})")]
     private static partial void LogNotFetched(ILogger logger, Uri url, string outcome);

@@ -177,10 +177,11 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
     /// The saved umea.se pages under their own paths, a sitemap with their <c>lastmod</c> (HTML and the PDF), and the node-id
     /// paths: the three saved node-id pages, every other page's id-only path serving the page itself. The sitemap lists
     /// <paramref name="htmlPages"/> HTML pages, the start page among them (null: all 17 and the PDF); a node-id path answers when
-    /// <paramref name="servesIdOnly"/> says so (null: always).
+    /// <paramref name="servesIdOnly"/> says so (null: always); a path <paramref name="redirect"/> gives a URL for redirects there,
+    /// and <c>/inloggning</c> is a page of its own.
     /// </summary>
     private static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<SiteRequest> requests, Func<byte[], byte[]>? redesign = null, int? htmlPages = null,
-        Func<string, bool>? servesIdOnly = null)
+        Func<string, bool>? servesIdOnly = null, Func<TestSite, HttpRequest, string?>? redirect = null, string listedQuery = "")
     {
         TestSite? self = null;
         var listed = UmeaCorpusTests.Manifest.Where(p => p.SitemapLastmod is not null);
@@ -196,18 +197,28 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
             app.Use(async (context, next) =>
             {
                 requests.Enqueue(new SiteRequest(context.Request.Path.Value ?? "", Stopwatch.GetTimestamp(),
-                    $"{context.Request.Method} on connection {context.Connection.Id} from port {context.Connection.RemotePort}, {context.Request.Headers.UserAgent}"));
+                    $"{context.Request.Method} on connection {context.Connection.Id} from port {context.Connection.RemotePort}, {context.Request.Headers.UserAgent}", context.Request.Host.Host));
                 await next(context);
             });
             app.MapGet("/robots.txt", () => Results.Text($"User-agent: *\nAllow: /\nSitemap: {self!.Url("/sitemap.xml")}\n"));
             app.MapGet("/sitemap.xml", () => Results.Text(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
                 + string.Concat(sitemap
-                    .Select(p => $"<url><loc>{self!.Url(new Uri(p.Url).PathAndQuery)}</loc><lastmod>{p.SitemapLastmod:yyyy-MM-ddTHH:mm:sszzz}</lastmod></url>\n"))
+                    .Select(p => $"<url><loc>{self!.Url(new Uri(p.Url).PathAndQuery + listedQuery)}</loc><lastmod>{p.SitemapLastmod:yyyy-MM-ddTHH:mm:sszzz}</lastmod></url>\n"))
                 + "</urlset>\n", "application/xml"));
             app.MapFallback("{**path}", (HttpContext context) =>
             {
                 var path = context.Request.Path.Value ?? "/";
+                if (redirect?.Invoke(self!, context.Request) is { } location)
+                {
+                    return Results.Redirect(location);
+                }
+
+                if (path == "/inloggning")
+                {
+                    return Results.Content("<html><body><main><h1>Logga in</h1><p>Ange ditt användarnamn och lösenord.</p></main></body></html>", "text/html; charset=utf-8");
+                }
+
                 if (servesIdOnly is not null && NodeIdPath().IsMatch(path) && !servesIdOnly(path))
                 {
                     return Results.NotFound();
@@ -518,6 +529,89 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Listed_pages_that_redirect_to_one_page_or_to_another_host_are_no_sample_of_the_host(bool otherHost)
+    {
+        var requests = new ConcurrentQueue<SiteRequest>();
+        await using var site = await UmeaSiteAsync(requests, redirect: (self, request) => request.Host.Host != TestSite.Host || request.Path == StartPath || !request.Path.Value!.EndsWith(".html", StringComparison.Ordinal) ? null
+            : otherHost ? $"http://{TestSite.SecureHost}:{self.Port}{request.Path}" : "/inloggning");
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            (await FailedAsync(await LearnAsync(seed, site.Url(StartPath)))).ShouldBe(SiteProfileLearning.SmallSample);
+
+            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."SiteProfiles" WHERE "Host" = 'site.test' AND "AppliedVersionId" IS NULL"""))
+                .ShouldBe(1);
+            requests.Count(r => r.Path.EndsWith(".html", StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(17, "every listed page was asked for");
+            requests.Where(r => r.Host == TestSite.SecureHost).ShouldBeEmpty("another host is not requested");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        }
+    }
+
+    [Fact]
+    public async Task Listed_pages_that_moved_on_the_host_itself_are_sampled_where_they_are()
+    {
+        // The sitemap lists each page with a parameter its site redirects away, as a move to https or to new paths does.
+        await using var site = await UmeaSiteAsync(new ConcurrentQueue<SiteRequest>(), redirect: (_, request) => request.Query.ContainsKey("gammal") ? request.Path.Value : null,
+            listedQuery: "?gammal=1");
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            var result = await ResultAsync<SiteProfileLearnResult>(await LearnAsync(seed, site.Url(StartPath)));
+
+            (result.Outcome, result.Sampled).ShouldBe((SiteProfileLearnOutcome.Applied, 17));
+            var sample = await SampleAsync(result.VersionId!.Value);
+            sample.Listed.ShouldBe(19, "the start page is listed with and without the parameter");
+            sample.Pages.Select(p => p.Url).ShouldAllBe(url => !url.Contains("gammal", StringComparison.Ordinal));
+            sample.Pages.Select(p => p.Url).ShouldBeUnique();
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        }
+    }
+
+    [Fact]
+    public async Task A_learning_that_dies_and_cannot_record_it_reports_its_own_exception()
+    {
+        await using var site = await UmeaSiteAsync(new ConcurrentQueue<SiteRequest>());
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await Sql.ExecuteAsync(database.Connection(null), """
+            CREATE FUNCTION content.refuse_site_profile() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$;
+            CREATE TRIGGER refuse_site_profile BEFORE INSERT ON content."SiteProfiles" FOR EACH ROW EXECUTE FUNCTION content.refuse_site_profile();
+            """);
+        try
+        {
+            var logs = new Microsoft.Extensions.Logging.Testing.FakeLogCollector();
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: logs,
+                services: services => services.AddSingleton(new SiteProfileLearner(null!)));
+            await FailedAsync(await EnqueueAsync(seed, new SiteProfileLearnPayload { Url = site.Url(StartPath).AbsoluteUri, SourceId = seed.SourceId }, maxAttempts: 1),
+                JobStates.Dead);
+
+            var errors = logs.GetSnapshot().Where(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error).ToList();
+            errors.Where(e => e.Exception is Npgsql.PostgresException).ShouldHaveSingleItem().Message.ShouldContain("could not be recorded");
+            // The dispatcher names the type it caught: what the learning died of, not what its recording did.
+            errors.Where(e => e.Message.Contains(" threw ", StringComparison.Ordinal)).ShouldHaveSingleItem().Message.ShouldContain(nameof(NullReferenceException));
+        }
+        finally
+        {
+            await Sql.ExecuteAsync(database.Connection(null), """DROP TRIGGER refuse_site_profile ON content."SiteProfiles"; DROP FUNCTION content.refuse_site_profile();""");
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
     [Fact]
     public async Task A_learning_that_dies_waits_a_week_like_one_that_failed()
     {
@@ -706,5 +800,5 @@ public sealed partial class SiteProfileLearningTests(RagDatabaseFixture database
     }
 }
 
-/// <summary>A request the fixture site received: its path, when it came (<see cref="Stopwatch.GetTimestamp"/>) and who sent it.</summary>
-internal sealed record SiteRequest(string Path, long At, string Client);
+/// <summary>A request the fixture site received: its path and host, when it came (<see cref="Stopwatch.GetTimestamp"/>) and who sent it.</summary>
+internal sealed record SiteRequest(string Path, long At, string Client, string Host);
