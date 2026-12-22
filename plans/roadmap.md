@@ -102,10 +102,10 @@ connectors §5.5); exclusions, duplicates, short pages and noise stay later. **I
 admin assistant's page context sends the page's default tab too (K-41, done). **Issue triage** (user, 2026-12-18):
 `search_handbook` puts the open tab's file first (K-42, done, #1551). **Issue triage** (user, 2026-12-20): the audit
 log's and quarantined files' retention applied, the preview budget off the page (K-43, done, #1601), and the admin follow-ups
-of K-26 (K-44, done). **User, 2026-12-21:** pgvector 1.0.0, with the extension updated by the deployment itself (K-52,
-#1626), and *Reject* offered on a document already approved or marked a false positive (K-53, #1639). **Self-learning crawl** (user, 2026-12-20;
+of K-26 (K-44, done). **User, 2026-12-21:** pgvector 1.0.0, with the extension updated by the deployment itself (K-52, done,
+#1626), and *Reject* offered on a document already approved or marked a false positive (K-53, done, #1639). **Self-learning crawl** (user, 2026-12-20;
 [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)): a re-learning that proposes instead of
-replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45), the source
+replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45, done), the source
 preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47), what
 learning did on the run page and in the profile's history (K-48), a parse-rule page with a preview of an unsaved rule
 (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51). Beside them,

@@ -111,8 +111,8 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 <script>
 const DATA = {
  "meta": {
-  "asOf": "2026-12-21",
-  "commit": "0fe5dc15",
+  "asOf": "2026-12-22",
+  "commit": "13fd0894",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -896,7 +896,7 @@ const DATA = {
   },
   {
    "id": "K-52",
-   "status": "ready",
+   "status": "done",
    "order": 782,
    "area": "deploy",
    "wave": "User decisions (user, 2026-12-21)",
@@ -906,7 +906,7 @@ const DATA = {
   },
   {
    "id": "K-53",
-   "status": "ready",
+   "status": "done",
    "order": 784,
    "area": "admin",
    "wave": "User decisions (user, 2026-12-21)",
@@ -916,7 +916,7 @@ const DATA = {
   },
   {
    "id": "K-45",
-   "status": "ready",
+   "status": "done",
    "order": 790,
    "area": "connectors",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -926,7 +926,7 @@ const DATA = {
   },
   {
    "id": "K-46",
-   "status": "waiting",
+   "status": "ready",
    "order": 800,
    "area": "connectors",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -946,7 +946,7 @@ const DATA = {
   },
   {
    "id": "K-48",
-   "status": "waiting",
+   "status": "ready",
    "order": 820,
    "area": "admin",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -1005,8 +1005,8 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), pgvector 1.0.0 (K-52),
-     reject after a decision (K-53), the self-learning crawl (K-45 to K-51), the held A-55 and the live checks.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
+     self-learning crawl (K-46 to K-51), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

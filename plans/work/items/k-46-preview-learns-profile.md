@@ -1,6 +1,6 @@
 ---
 id: K-46
-status: waiting
+status: ready
 order: 800
 waits-on: [K-45]
 area: connectors
@@ -45,5 +45,5 @@ wave: "Self-learning crawl (user, 2026-12-20)"
     60), its time and the learned fields recorded as `plans/work/results/k-46-160-…`.
 
   The changed test classes pass 10 repeats.
-- **Waits on:** K-45 (both change `SiteProfileLearning.cs`, and the 10-page floor is K-45's).
+- **Waits on:** nothing any more: K-45 is merged (#1649; both change `SiteProfileLearning.cs`, and the 10-page floor is K-45's).
 - **Read:** connectors §5.6, §6.3; admin design §6.4; engine design §11 (the preview's deadline and isolation).
