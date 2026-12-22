@@ -5,6 +5,19 @@ using AngleSharp.Html.Parser;
 
 namespace Kalla.Worker.Connectors.Http;
 
+/// <summary>What a fetched page is to the crawler (<see cref="SignInPage.KindAsync"/>).</summary>
+public enum PageKind
+{
+    /// <summary>A page with text of its own.</summary>
+    Text,
+
+    /// <summary>A page without text in its main part: nothing says what it is (a page built by JavaScript looks so).</summary>
+    Empty,
+
+    /// <summary>A sign-in page.</summary>
+    SignIn,
+}
+
 /// <summary>
 /// Whether an HTML answer is a sign-in page instead of the page that was asked for (connectors design §3.2, §5.3): one rule for
 /// every fetched page, raw or rendered. A page stored by mistake replaces good content, and a page taken for a sign-in page by
@@ -12,11 +25,12 @@ namespace Kalla.Worker.Connectors.Http;
 /// <list type="bullet">
 /// <item>one visible password field (two are a form that changes or registers a password, so is <c>autocomplete=new-password</c>);</item>
 /// <item>the field stands in the page's main part: in <c>main</c> when there is one; else outside <c>header</c>, <c>nav</c>,
-/// <c>footer</c> and <c>aside</c>; and never before the page's first <c>h1</c>, where a box in the page's top would be;</item>
+/// <c>footer</c>, <c>aside</c> and an element whose class or id is <c>sidebar</c>; and never before the page's first <c>h1</c>, where a box in the page's top would be;</item>
 /// <item>the main part holds fewer than <see cref="MinWords"/> words besides the labels and buttons.</item>
 /// </list>
 /// A form that carries a SAML request, and a page that answered at the address of a sign-in request (SAML, OpenID Connect,
-/// WS-Federation), are sign-in pages by their protocol. What it misses: a page that asks for the user name first, a sign-in page
+/// WS-Federation), are sign-in pages by their protocol. What it misses: a page that asks for the user name first or shows
+/// only buttons to other ways of signing in (an e-identification), a sign-in page
 /// with much text around the form, and, without a browser, one built by JavaScript.
 /// </summary>
 public static partial class SignInPage
@@ -30,7 +44,7 @@ public static partial class SignInPage
     private const string Hidden =
         "script, style, noscript, template, svg, iframe, object, nav, [role=navigation], [hidden], [aria-hidden=true], dialog, [role=dialog], [aria-modal=true]";
 
-    private const string Chrome = "header, footer, aside, [role=banner], [role=contentinfo], [role=complementary]";
+    private const string Chrome = "header, footer, aside, [role=banner], [role=contentinfo], [role=complementary], [class~=sidebar i], [id=sidebar i]";
 
     /// <summary>The form's own words.</summary>
     private const string FormText = "label, legend, button, select, textarea, option";
@@ -68,18 +82,29 @@ public static partial class SignInPage
             && !(main.QuerySelector("h1") is { } heading && password.CompareDocumentPosition(heading).HasFlag(DocumentPositions.Following));
     }
 
-    /// <summary>As <see cref="Is"/>, of a fetched HTML body.</summary>
-    public static async Task<bool> IsAsync(FetchedBody body, Uri url, CancellationToken cancellationToken)
+    /// <summary>
+    /// As above, with the addresses <paramref name="redirects"/> that led to <paramref name="url"/>, the first the page asked for:
+    /// a sign-in request among them, too, when they ended at another host than the page's. Back at the page's own host, the page decides.
+    /// </summary>
+    public static bool Is(IHtmlDocument document, Uri url, IReadOnlyList<Uri> redirects)
     {
-        using var document = await ParseAsync(body, cancellationToken);
-        return Is(document, url);
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(redirects);
+        return Is(document, url)
+            || (redirects.Count > 0 && !string.Equals(redirects[0].IdnHost, url.IdnHost, StringComparison.OrdinalIgnoreCase) && redirects.Any(IsSignInRequest));
     }
 
-    /// <summary>Whether the body's main part holds no text, so that nothing says what the page is (a sign-in page built by JavaScript looks so).</summary>
-    public static async Task<bool> IsEmptyAsync(FetchedBody body, CancellationToken cancellationToken)
+    /// <summary>
+    /// What a fetched HTML page is; <paramref name="before"/> is the page that led to it by a redirect outside the fetch, null for none.
+    /// </summary>
+    public static async Task<PageKind> KindAsync(HttpFetchResult.Ok page, Uri? before, CancellationToken cancellationToken)
     {
-        using var document = await ParseAsync(body, cancellationToken);
-        return Main(document) is not { } main || Words(main) == 0;
+        ArgumentNullException.ThrowIfNull(page);
+        await using var stream = page.Body.OpenRead();
+        using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellationToken);
+        return Is(document, page.FinalUrl, before is null ? page.Redirects : [before, .. page.Redirects]) ? PageKind.SignIn
+            : Main(document) is not { } main || Words(main) == 0 ? PageKind.Empty
+            : PageKind.Text;
     }
 
     /// <summary>An address that is itself a request to sign in: SAML's redirect binding, OpenID Connect's authorization request or WS-Federation's.</summary>
@@ -96,13 +121,6 @@ public static partial class SignInPage
         return query.ContainsKey("SAMLRequest")
             || (query.ContainsKey("client_id") && query.ContainsKey("response_type") && query.ContainsKey("redirect_uri"))
             || (query.TryGetValue("wa", out var action) && action.Equals("wsignin1.0", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static async Task<IHtmlDocument> ParseAsync(FetchedBody body, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(body);
-        await using var stream = body.OpenRead();
-        return await new HtmlParser().ParseDocumentAsync(stream, cancellationToken);
     }
 
     /// <summary>
@@ -170,23 +188,32 @@ public static partial class SignInPage
 
 /// <summary>
 /// The outcomes that say a site asks for a sign-in, or may (connectors design §3.2, §5.4): a sign-in page, 401 or 403, a
-/// temporary redirect out of the scope, and a redirect to a page the other host's robots.txt does not allow. The page is
-/// neither gone nor seen: its document is kept, its last good links lead on, and the failure counts towards <c>persistent-failure</c>.
+/// temporary redirect out of the scope, a sign-on that ends in a loop (it wants a cookie), a redirect from https to http, and a
+/// page the crawler may not ask for: robots.txt of a redirect's target, or the egress guard. The page is neither gone nor
+/// seen: its document is kept, its last good links lead on, and the failure counts towards <c>persistent-failure</c>.
 /// </summary>
 public static class SignInWall
 {
     public const string OutOfScope = "redirect.out_of_scope";
-    public const string Unauthorized = "http.401";
-    public const string Forbidden = "http.403";
 
-    /// <summary>A redirect target refused by robots.txt is <c>blocked</c>; the URL itself refused is <c>skipped</c>, and a wall it is not.</summary>
-    public const string RobotsPrefix = "robots.";
+    /// <summary>
+    /// The one list: a run item's outcome and reason, separated by <c>|</c>, a trailing <c>%</c> for any end. The reconcile
+    /// reads it as SQL <c>LIKE</c> patterns. A URL its own robots.txt refuses is <c>skipped</c>, not <c>blocked</c>, and no wall.
+    /// </summary>
+    public const string Items = "failed " + SignInPage.Reason + "|failed http.401|failed http.403|failed " + HttpFetcher.RedirectCookieRequired
+        + "|failed " + HttpFetcher.RedirectLimit + "|skipped " + OutOfScope + "|blocked " + HttpFetcher.RedirectDowngrade + "|blocked robots.%|blocked egress.%";
 
-    public static bool Is(FetchOutcome outcome) => outcome switch
+    private static readonly string[] Patterns = Items.Split('|');
+
+    public static bool Is(FetchOutcome outcome)
     {
-        FetchOutcome.Failed { Reason: SignInPage.Reason or Unauthorized or Forbidden } => true,
-        FetchOutcome.Skipped { Reason: OutOfScope } => true,
-        FetchOutcome.Refused { Outcome: RunItemOutcome.Blocked, Reason: var reason } => reason.StartsWith(RobotsPrefix, StringComparison.Ordinal),
-        _ => false,
-    };
+        var item = outcome switch
+        {
+            FetchOutcome.Failed failed => "failed " + failed.Reason,
+            FetchOutcome.Skipped skipped => "skipped " + skipped.Reason,
+            FetchOutcome.Refused { Outcome: RunItemOutcome.Blocked } refused => "blocked " + refused.Reason,
+            _ => null,
+        };
+        return item is not null && Patterns.Any(p => p.EndsWith('%') ? item.StartsWith(p[..^1], StringComparison.Ordinal) : string.Equals(item, p, StringComparison.Ordinal));
+    }
 }

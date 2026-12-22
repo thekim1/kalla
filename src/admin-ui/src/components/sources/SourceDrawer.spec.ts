@@ -326,7 +326,7 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     const checks = document.body.querySelector('[data-test=checks]')!.textContent!
     expect(checks).toContain('Sign-in page found')
     expect(document.body.querySelector('[data-test=sign-in-host]')!.textContent).toBe('The sign-in page is on id.example.se')
-    expect(checks).toContain('The website answers with a web page')
+    expect(checks).toContain('The website answers with a sign-in page')
     expect(checks).not.toMatch(/http\.|robots\.web_page|The address answers/)
     expect(document.body.querySelector('[data-test=save]')!.getAttribute('aria-disabled')).toBe('true')
     wrapper.unmount()

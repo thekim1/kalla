@@ -618,8 +618,8 @@ public sealed class CrawlTraversal(
         // checks); with an ordinary claim open the normal GET answers this one too.
         if (row.RemovalCheck && (await frontier.OpenClaimsAsync(run.Classification, row.UrlHash, cancellationToken)).All(c => c.RemovalCheck))
         {
-            // A live URL is kept; a full traversal fetches it as usual so its content stays current, an incremental run only
-            // records it as reached.
+            // A live page with content is fetched as usual (ProbeAsync); of one without, an incremental run only records that it
+            // was reached.
             var probe = await connector.ProbeAsync(context.FetchContext, item, softNotFound, cancellationToken);
             if (probe is null && context.Incremental)
             {
@@ -638,7 +638,7 @@ public sealed class CrawlTraversal(
             page = await connector.FetchPageAsync(context.FetchContext, item, softNotFound, cancellationToken);
         }
 
-        var verdict = await lease.CompleteAsync(Response(page.Outcome, PageLatency.Of(page.Outcome, time.GetElapsedTime(started))), cancellationToken);
+        var verdict = await lease.CompleteAsync(Response(page.Outcome, PageLatency.Of(page.Outcome, time.GetElapsedTime(started) - page.Elsewhere)), cancellationToken);
         if (verdict.PausedUntil is { } until)
         {
             await runs.PauseHostAsync(run.RunId, row.Host, verdict.Reason!, until, cancellationToken);
@@ -672,6 +672,11 @@ public sealed class CrawlTraversal(
                 // The pages below a page that failed to render are neither missed nor proposed for deletion.
                 await AdmitAsync(context, row, lastGood, lastHash, runFacts, cancellationToken);
             }
+            else if (page.Elsewhere > TimeSpan.Zero && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (links, hash))
+            {
+                // Nor those below a page whose redirect could not be looked at, should its attempts run out.
+                await AdmitAsync(context, row, links, hash, runFacts, cancellationToken);
+            }
 
             return new CrawlFetchResult.Requeue(transient.RetryAfter, transient.Reason, transient.CountsAttempt);
         }
@@ -689,9 +694,15 @@ public sealed class CrawlTraversal(
             FetchOutcome.NotModified notModified => notModified.Validators,
             _ => new Validators(row.ETag, row.LastModified),
         };
-        var redirectTo = page.Outcome is FetchOutcome.Content { Facts.Redirects.Count: > 0 } redirected ? redirected.Facts.CanonicalIdentity : null;
+        var redirectTo = page.Outcome switch
+        {
+            FetchOutcome.Content { Facts: { Redirects.Count: > 0 } to } => to.CanonicalIdentity,
+            // Unchanged, or nothing learnt: the URL still leads where its last content came from, and that document is its own.
+            FetchOutcome.NotModified or FetchOutcome.Failed => row.RedirectTo,
+            _ => null,
+        };
         var facts = new FrontierFacts(now, status ?? StatusOf(page.Outcome), validators.ETag, validators.LastModified, contentHash ?? row.ContentHash, redirectTo);
-        if (redirectTo is not null && page.Outcome is FetchOutcome.Content final)
+        if (page.Outcome is FetchOutcome.Content final && redirectTo is not null)
         {
             await frontier.RecordTargetAsync(run, new FrontierAdmission(redirectTo, final.Facts.FinalUrl!.Authority, row.Depth, row.Leaf,
                 RemovalCheck: row.RemovalCheck), facts with { RedirectTo = null }, cancellationToken);
@@ -711,9 +722,9 @@ public sealed class CrawlTraversal(
             // A permanent render failure (a readySelector refused or never found) keeps the pages below too, as a transient one does.
             admitted = await AdmitAsync(context, row, kept, keptHash, runFacts, cancellationToken);
         }
-        else if (walled && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (lastGoodLinks, lastGoodHash))
+        else if (walled && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (goodLinks, goodHash))
         {
-            admitted = await AdmitAsync(context, row, lastGoodLinks, lastGoodHash, runFacts, cancellationToken);
+            admitted = await AdmitAsync(context, row, goodLinks, goodHash, runFacts, cancellationToken);
         }
         else if (page.Links is { } links && contentHash is not null)
         {

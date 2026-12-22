@@ -39,7 +39,11 @@ public sealed record CrawlSource(CrawlSettings Settings, CrawlScope Scope, Canon
 /// A fetched page: the outcome and, for content and 304s, its links and robots directives (§5.4); for a failed render the
 /// links stored with the document's last good content (§8.4).
 /// </summary>
-public sealed record CrawlPage(FetchOutcome Outcome, PageLinks? Links);
+public sealed record CrawlPage(FetchOutcome Outcome, PageLinks? Links)
+{
+    /// <summary>The time spent on another host (<see cref="PageResult.Elsewhere"/>).</summary>
+    public TimeSpan Elsewhere { get; init; }
+}
 
 /// <summary>
 /// The <c>crawl</c> source (connectors design §5): listing yields the seeds at depth 0 (start URLs and every sitemap URL
@@ -265,7 +269,7 @@ public sealed class CrawlConnector(
             case var failed when RenderReasons.Of(failed) is not null && item.Hints.ContentHash is { } hash:
                 return new CrawlPage(page.Outcome, await PageLinks.LoadAsync(blobs, context.Classification, hash, cancellationToken));
             default:
-                return new CrawlPage(page.Outcome, page.Links);
+                return new CrawlPage(page.Outcome, page.Links) { Elsewhere = page.Elsewhere };
         }
     }
 
@@ -278,8 +282,8 @@ public sealed class CrawlConnector(
 
     /// <summary>
     /// The removal check of a URL that left the sitemap (§5.4, weakness review §3): <c>HEAD</c>, and the full
-    /// <see cref="FetchPageAsync"/> when the server refuses <c>HEAD</c> (405, 501). Null when the <c>HEAD</c> answered 2xx
-    /// (the URL is still there); otherwise the page whose outcome follows §4 (404/410 <c>Gone</c>, a permanent redirect out
+    /// <see cref="FetchPageAsync"/> when the server refuses <c>HEAD</c> (405, 501) or answers it for a page with content. Null when
+    /// it answered 2xx for a page without (the URL is still there); otherwise the page whose outcome follows §4 (404/410 <c>Gone</c>, a permanent redirect out
     /// of scope <c>http.moved_out_of_scope</c>). <paramref name="softNotFound"/> is passed to the GET.
     /// </summary>
     public async Task<CrawlPage?> ProbeAsync(FetchContext context, WorkItem item, string? softNotFound, CancellationToken cancellationToken)
@@ -297,7 +301,9 @@ public sealed class CrawlConnector(
             HttpFetchResult.Status { Code: HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented } => await FetchPageAsync(context, item, softNotFound, cancellationToken),
             // Moved, or behind a sign-in: the GET looks at where the redirect leads (PageRequest.Known).
             HttpFetchResult.OutOfScope { Permanent: true } when item.Hints.ContentHash is not null => await FetchPageAsync(context, item, softNotFound, cancellationToken),
-            HttpFetchResult.Status { Code: var code } when (int)code is >= 200 and <= 299 => null,
+            // A HEAD says nothing of what a page shows: a page with content is asked for, in case a sign-in page answers in its place.
+            HttpFetchResult.Status { Code: var code } when (int)code is >= 200 and <= 299 =>
+                item.Hints.ContentHash is null ? null : await FetchPageAsync(context, item, softNotFound, cancellationToken),
             _ => new CrawlPage(FetchOutcomes.From(result), null),
         };
     }

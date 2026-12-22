@@ -103,7 +103,7 @@ internal sealed partial class Preflight(
     public const string NoneReachable = "preflight.none_reachable";
     public const string DeadlineReached = "preflight.deadline";
 
-    /// <summary>robots.txt is a web page, often the sign-in page: no rules, so nothing is fetched (connectors design §5.1).</summary>
+    /// <summary>robots.txt is a sign-in page, or a page of another host: nothing says what may be fetched, so nothing is (connectors design §5.1).</summary>
     public const string RobotsWebPage = "robots.web_page";
 
     public async Task<JobResult> RunAsync(LeasedJob job, PreflightPayload payload, CancellationToken cancellationToken)
@@ -322,7 +322,7 @@ internal sealed partial class Preflight(
                             found.Samples.Add(new RenderSample(url, target, await WordsAsync(document, level, ok.FinalUrl, cancellationToken)));
                         }
 
-                        if (mode == FetchMode.Http && SignInPage.Is(document, ok.FinalUrl))
+                        if (mode == FetchMode.Http && SignInPage.Is(document, ok.FinalUrl, ok.Redirects))
                         {
                             return (Reachability, SignInPage.Reason, target, ok.FinalUrl.Authority);
                         }

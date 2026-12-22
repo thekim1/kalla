@@ -30,6 +30,8 @@ public sealed class SignInPageTests
         { "a sign-in box in the header", $"<header>{Form}</header><main><h1>Öppettider</h1><p>Vardagar 8 till 16.</p></main>" },
         { "a sign-in box in the top of a page without landmarks", $"<div class=\"top\">{Form}</div><h1>Öppettider</h1><p>Vardagar 8 till 16.</p>" },
         { "a sign-in box in a sidebar", $"<h1>Öppettider</h1><p>Vardagar 8 till 16.</p><aside>{Form}</aside>" },
+        { "a sign-in box in a sidebar by its class", $"<h1>Öppettider</h1><p>Vardagar 8 till 16.</p><div class=\"col Sidebar\">{Form}</div>" },
+        { "a sign-in box in a sidebar by its id", $"<h1>Öppettider</h1><p>Vardagar 8 till 16.</p><div id=\"sidebar\">{Form}</div>" },
         { "a sign-in box beside main", $"<main><h1>Öppettider</h1><p>Vardagar 8 till 16.</p></main><div>{Form}</div>" },
         { "a hidden sign-in dialog", $"<main><h1>Öppettider</h1><p>Vardagar 8 till 16.</p><div aria-hidden=\"true\">{Form}</div><dialog>{Form}</dialog><div style=\"color:red; display: none\">{Form}</div></main>" },
         { "one form around a whole page with a box in its header", $"<form id=\"aspnetForm\"><header><input type=\"password\"></header><div><h1>Öppettider</h1><p>Vardagar 8 till 16.</p></div></form>" },
@@ -70,6 +72,18 @@ public sealed class SignInPageTests
         using var document = new HtmlParser().ParseDocument("<main id=\"app\"></main>");
 
         SignInPage.Is(document, new Uri(url)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("https://id.example.test/ui/start", true)]
+    [InlineData("https://www.example.test/ui/start", false)]
+    public void A_page_of_another_host_reached_by_a_sign_in_request_is_a_sign_in_page(string final, bool expected)
+    {
+        using var document = new HtmlParser().ParseDocument("<main id=\"app\"></main>");
+        Uri[] hops = [Address, new("https://id.example.test/sso?SAMLRequest=abc")];
+
+        // Back at the page's own host, the page that answers decides.
+        SignInPage.Is(document, new Uri(final), hops).ShouldBe(expected);
     }
 
     [Fact]

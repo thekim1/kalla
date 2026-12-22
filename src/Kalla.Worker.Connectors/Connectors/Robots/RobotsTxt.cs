@@ -36,8 +36,8 @@ public sealed class RobotsTxt
     public double? CrawlDelaySeconds { get; }
 
     /// <summary>
-    /// The content is a web page (it starts with a tag) without one <c>User-agent</c> or <c>Sitemap</c> line, such as a sign-in
-    /// page: no rule file, whatever type it was sent as.
+    /// The content is a web page (it starts with a tag) without one <c>User-agent</c> or <c>Sitemap</c> line, whatever type it was
+    /// sent as: no rules, and unreachable when it is a sign-in page (<see cref="RobotsCache"/>).
     /// </summary>
     public bool IsWebPage { get; }
 

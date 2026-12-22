@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain.Entities;
+using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Render;
 using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Processing;
@@ -33,6 +34,8 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         [WallKind.PermanentExcluded] = "failed " + SignIn,
         [WallKind.SamlPost] = "failed " + SignIn,
         [WallKind.Forbidden] = "failed http.403",
+        [WallKind.CookieLoop] = "failed redirect.cookie_required",
+        [WallKind.Loop] = "failed redirect.limit",
     };
 
     /// <summary>A list has no scope, so it follows every redirect that robots.txt allows.</summary>
@@ -44,8 +47,11 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
         [WallKind.MetaRefresh] = "failed " + SignIn,
         [WallKind.Permanent] = "failed " + SignIn,
         [WallKind.RobotsForbidden] = "blocked robots.disallow",
+        [WallKind.PrivateAddress] = "blocked egress.private_address",
         [WallKind.SamlPost] = "failed " + SignIn,
         [WallKind.Forbidden] = "failed http.403",
+        [WallKind.CookieLoop] = "failed redirect.cookie_required",
+        [WallKind.Loop] = "failed redirect.limit",
     };
 
     [Fact]
@@ -196,6 +202,37 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
 
             site.Walls.Clear();
             (await RunAsync(seed)).Counters.Unchanged.ShouldBe(1 + Listed.Count);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Theory]
+    [InlineData("url-list")]
+    [InlineData("crawl")]
+    public async Task A_page_over_https_that_redirects_to_a_sign_in_over_http_keeps_its_document_and_the_pages_below_it(string type)
+    {
+        await using var site = await SignInSite.StartAsync();
+        Uri Secure(string path) => site.Site.SecureUrl(path);
+        var seed = type == "crawl"
+            ? await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { Secure("/").AbsoluteUri, Secure("/p/z").AbsoluteUri }, crawlWindow = "00:00-00:00" })
+            : await EngineKit.SeedUrlListAsync(database, [Secure("/p/a"), Secure("/p/z")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot,
+            services: s => s.AddSingleton(sp => new CrawlHttpClient(sp.GetRequiredService<IEgressGuard>(), site.Site.TrustsOnlyThisSite)));
+        try
+        {
+            (await RunAsync(seed)).Counters.Added.ShouldBe(type == "crawl" ? 4 : 2);
+            var before = await DocumentsAsync(seed);
+
+            site.Walls["/p/a"] = WallKind.Downgrade;
+            var (runId, run) = await RunAsync(seed);
+
+            (await ItemAsync(runId, Secure("/p/a"))).ShouldBe("blocked redirect.downgrade");
+            (run.Deleted, run.ProposedDeletions).ShouldBe((0, 0));
+            (await DocumentsAsync(seed)).ShouldBe(before);
+            (await FailuresAsync(seed, Secure("/p/a"))).ShouldBe((short)1);
         }
         finally
         {
@@ -390,12 +427,130 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
             (await RunAsync(seed)).Counters.Added.ShouldBe(3);
             var before = await DocumentsAsync(seed);
 
+            // The page behind the redirect answers 304: the start address still leads to it.
+            (await RunAsync(seed)).Counters.Deleted.ShouldBe(0);
+            site.Hits.ShouldContain(h => h.StartsWith("site.test /p/a \"", StringComparison.Ordinal));
+
             // The document's own address, /p/a, is not asked for in this run: only the start address that led to it.
             site.Walls["/start"] = WallKind.OtherHost;
             var (_, run) = await RunAsync(seed);
 
             (run.Deleted, run.ProposedDeletions).ShouldBe((0, 0));
             (await DocumentsAsync(seed)).ShouldBe(before);
+            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)1);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Theory]
+    [InlineData(WallKind.OtherHost)]
+    [InlineData(WallKind.ServerError)]
+    public async Task A_page_that_only_failing_addresses_lead_to_counts_one_failure_a_run_and_goes_as_any_other(WallKind wall)
+    {
+        await using var site = await SignInSite.StartAsync();
+        site.Alias = "/p/a";
+        // Two addresses lead to /p/a: one failure a run, not two.
+        var seed = await EngineKit.SeedCrawlAsync(database, new
+        {
+            startUrls = new[] { site.Url("/start").AbsoluteUri, site.Url("/start2").AbsoluteUri, site.Url("/p/z").AbsoluteUri },
+            crawlWindow = "00:00-00:00",
+        });
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
+        try
+        {
+            (await RunAsync(seed)).Counters.Deleted.ShouldBe(0);
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(3);
+            site.Walls["/start"] = site.Walls["/start2"] = wall;
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "ConsecutiveFailures" = 2, "LastSeenAt" = "LastSeenAt" - interval '15 days' WHERE "SourceId" = $1 AND "CanonicalIdentity" = $2
+                """, seed.SourceId, site.Url("/p/a").AbsoluteUri);
+
+            (await RetriedRunAsync(seed)).Counters.Deleted.ShouldBe(0);
+            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)3);
+            var (fourth, run) = await RetriedRunAsync(seed);
+
+            run.Deleted.ShouldBe(1);
+            (await DeletionsAsync(fourth)).ShouldBe($"{site.Url("/p/a").AbsoluteUri} persistent-failure");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_page_that_fails_itself_and_by_the_address_that_led_to_it_counts_one_failure()
+    {
+        await using var site = await SignInSite.StartAsync();
+        site.Alias = "/p/a";
+        var seed = await EngineKit.SeedCrawlAsync(database, new
+        {
+            startUrls = new[] { site.Url("/start").AbsoluteUri, site.Url("/p/a").AbsoluteUri, site.Url("/p/z").AbsoluteUri },
+            crawlWindow = "00:00-00:00",
+        });
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
+        try
+        {
+            await RunAsync(seed);
+            site.Walls["/start"] = site.Walls["/p/a"] = WallKind.Form;
+
+            await RunAsync(seed);
+
+            (await FailuresAsync(seed, site.Url("/p/a"))).ShouldBe((short)1);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_closed_page_that_left_the_sitemap_is_not_asked_for_once_its_document_is_gone()
+    {
+        await using var site = await SignInSite.StartAsync();
+        site.Sitemap = ["/p/z", "/p/s"];
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/p/z").AbsoluteUri }, crawlWindow = "00:00-00:00" });
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
+        try
+        {
+            (await RunAsync(seed)).Counters.Added.ShouldBe(2);
+            site.Sitemap = ["/p/z"];
+            site.Walls["/p/s"] = WallKind.Form;
+            await RunAsync(seed);
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "DeletedAt" = now(), "PurgeAfter" = now() + interval '14 days' WHERE "SourceId" = $1 AND "CanonicalIdentity" = $2
+                """, seed.SourceId, site.Url("/p/s").AbsoluteUri);
+
+            // The check the last run asked for, and none after it.
+            await RunAsync(seed);
+            site.Hits.Clear();
+            await RunAsync(seed);
+
+            site.Hits.ShouldNotContain(h => h.StartsWith("site.test /p/s", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Theory]
+    [InlineData("url-list")]
+    [InlineData("crawl")]
+    public async Task A_site_that_answers_every_address_with_one_page_robots_txt_too_is_fetched_as_before(string type)
+    {
+        await using var site = await SignInSite.StartAsync();
+        site.RobotsHtml = "<!doctype html><html><head><title>Appen</title></head><body><div id=\"app\"></div><script src=\"/app.js\"></script></body></html>";
+        var seed = type == "crawl" ? await EngineKit.SeedCrawlAsync(database, Settings(site)) : await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/z")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot);
+        try
+        {
+            var (_, run) = await RunAsync(seed);
+
+            (run.State, run.Added).ShouldBe((RunStates.Succeeded, type == "crawl" ? 4 : 2));
         }
         finally
         {
@@ -429,6 +584,24 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
     {
         var id = await EngineKit.SyncNowAsync(database, seed);
         return (id, await EngineKit.WaitForRunAsync(database, id));
+    }
+
+    /// <summary>A run whose fetch retries (a 5xx) are due at once.</summary>
+    private async Task<(Guid Id, RunCounters Counters)> RetriedRunAsync(SourceSeed seed)
+    {
+        var id = await EngineKit.SyncNowAsync(database, seed);
+        await Commands.WaitUntilAsync(async () =>
+        {
+            await Sql.ExecuteAsync(database.Connection(null), """
+                WITH due AS (
+                    UPDATE content."Jobs" SET "AvailableAt" = now()
+                    WHERE "RunId" = $1 AND "Class" = 'fetch' AND "State" = 'queued' AND "LastError" = 'http.5xx' AND "AvailableAt" > now()
+                    RETURNING 1)
+                SELECT pg_notify('rag_jobs', 'fetch') FROM due LIMIT 1
+                """, id);
+            return await EngineKit.RunAsync(database, id) is not (null or { State: RunStates.Running });
+        }, TimeSpan.FromSeconds(90));
+        return (id, (await EngineKit.RunAsync(database, id))!);
     }
 
     /// <summary>The source's live documents: address, content hash, live chunk set and its searchable chunks.</summary>

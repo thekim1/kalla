@@ -34,12 +34,27 @@ public enum WallKind
 
     /// <summary>403 at the page's own address.</summary>
     Forbidden,
+
+    /// <summary>A redirect to the page itself with a cookie: a sign-on that wants a session.</summary>
+    CookieLoop,
+
+    /// <summary>A redirect to the page itself without a cookie.</summary>
+    Loop,
+
+    /// <summary>302 to an address on the organisation's own network, which the crawler may not reach.</summary>
+    PrivateAddress,
+
+    /// <summary>302 from https to a sign-in page over http, as a proxy that ends TLS gives.</summary>
+    Downgrade,
+
+    /// <summary>500: no wall, a lasting fault.</summary>
+    ServerError,
 }
 
 /// <summary>
 /// An invented website that starts to need a sign-in: <c>site.test</c>, whose start page links to the pages <c>/{section}/a</c> of
 /// <see cref="Sections"/>, each of which leads to its <c>/{section}/c</c>, with <c>/{section}/s</c> and <c>/{section}/z</c> on their
-/// own, and the sign-in host <c>secure.test</c> on the same port. <see cref="Walls"/> says which paths ask
+/// own, and the sign-in host <c>secure.test</c> on the same port. Over https the site itself answers at <c>secure.test</c>. <see cref="Walls"/> says which paths ask
 /// for a sign-in and how; every page sends an <c>ETag</c> and answers a request that names it with a 304.
 /// </summary>
 internal sealed class SignInSite(string tag) : IAsyncDisposable
@@ -79,7 +94,7 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
     /// <summary>What <c>site.test</c> answers for robots.txt (HTML); null for a 404.</summary>
     public string? RobotsHtml { get; set; }
 
-    /// <summary>Where <c>/start</c> redirects to while it has no wall; null for a 404.</summary>
+    /// <summary>Where <c>/start</c> and <c>/start2</c> redirect to while it has no wall; null for a 404.</summary>
     public string? Alias { get; set; }
 
     /// <summary>Every request as <c>host path if-none-match</c>.</summary>
@@ -123,7 +138,7 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
         var path = context.Request.Path.Value!;
         var sent = context.Request.Headers.IfNoneMatch.ToString();
         Hits.Enqueue($"{context.Request.Host.Host} {path} {sent}".TrimEnd());
-        if (context.Request.Host.Host != TestSite.Host)
+        if (context.Request.Host.Host != TestSite.Host && !context.Request.IsHttps)
         {
             return path switch
             {
@@ -150,7 +165,7 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
             return EngineKit.Html(SignInPage);
         }
 
-        var links = path == "/start" && Alias is not null ? string.Empty : Links(path);
+        var links = path is "/start" or "/start2" && Alias is not null ? string.Empty : Links(path);
         if (Gone.ContainsKey(path) || links is null)
         {
             return Results.NotFound();
@@ -163,8 +178,17 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
 
         if (Walls.TryGetValue(path, out var wall))
         {
+            if (wall == WallKind.CookieLoop)
+            {
+                context.Response.Headers.SetCookie = "session=1; Path=/";
+            }
+
             return wall switch
             {
+                WallKind.CookieLoop or WallKind.Loop => Results.Redirect(path),
+                WallKind.PrivateAddress => Results.Redirect("http://10.0.0.9/in"),
+                WallKind.Downgrade => Results.Redirect(other + "/in"),
+                WallKind.ServerError => Results.StatusCode(StatusCodes.Status500InternalServerError),
                 WallKind.Form => EngineKit.Html(SignInPage),
                 WallKind.Inside => Results.Redirect("/konto/in"),
                 WallKind.OtherHost => Results.Redirect(other + "/in?back=" + Uri.EscapeDataString(path)),
@@ -178,7 +202,7 @@ internal sealed class SignInSite(string tag) : IAsyncDisposable
             };
         }
 
-        if (path == "/start")
+        if (path is "/start" or "/start2")
         {
             return Results.Redirect(Alias!);
         }

@@ -86,7 +86,7 @@ internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider tim
         {
             await using var stream = body.OpenRead();
             using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellationToken);
-            if (SignInPage.Is(document, ok.FinalUrl))
+            if (SignInPage.Is(document, ok.FinalUrl, ok.Redirects))
             {
                 // Never stored, so it never replaces a document's good content; before the soft-404 check, whose fingerprint a site
                 // that shows its sign-in page at every address would have.

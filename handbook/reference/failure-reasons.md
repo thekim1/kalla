@@ -691,11 +691,11 @@ The failure reason `robots.ok` is shown as “The website’s robots.txt allows 
 
 ## robots.unreachable
 
-The failure reason `robots.unreachable` is shown as “The website’s robots.txt could not be read, or a web page (often a sign-in page) came in its place; fetching waits until it answers with its rules.”
+The failure reason `robots.unreachable` is shown as “The website’s robots.txt could not be read, or a sign-in page came in its place; fetching waits until it answers with its rules.”
 
 ## robots.web_page
 
-The failure reason `robots.web_page` is shown as “The website answers with a web page, often its sign-in page, where its robots.txt should be, so it is not known what may be fetched and nothing is. Ask the website’s owner to publish a robots.txt, or to answer 404 when there is none; a platform administrator can also choose to ignore robots.txt for the website.”
+The failure reason `robots.web_page` is shown as “The website answers with a sign-in page, or with another website’s page, where its robots.txt should be, so it is not known what may be fetched and nothing is. Ask the website’s owner to publish a robots.txt, or to answer 404 when there is none; a platform administrator can also choose to ignore robots.txt for the website.”
 
 ## rule.unaffected
 

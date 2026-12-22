@@ -7,31 +7,68 @@ using Kalla.Worker.Connectors.Robots;
 namespace Kalla.Worker.Tests.Connectors;
 
 /// <summary>
-/// A sign-in in the way of the crawler's own requests (connectors design §5.1, §8.3): a robots.txt answered with a web page
-/// holds no rules and counts as unreachable, whatever its type says about one that does; and what the browser sent for one
+/// A sign-in in the way of the crawler's own requests (connectors design §5.1, §8.3): a robots.txt answered with a
+/// sign-in page counts as unreachable, any other web page as no rules, and one with rules is read whatever its type; and what the browser sent for one
 /// host, its cookies, keys and body, never follows a redirect to another.
 /// </summary>
 public sealed class SignInFetchTests
 {
+    /// <summary>The one page of a site built by JavaScript.</summary>
+    private const string CatchAll = "<!doctype html><html><head><title>Appen</title></head><body><div id=\"app\"></div></body></html>";
+
     private const string Rules = "User-agent: *\nDisallow: /privat/\n";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData(SignInSite.SignInPage, "text/html")]
-    [InlineData("\n<html><body><div id=\"app\"></div></body></html>", "text/html")]
-    [InlineData("<!doctype html><title>Logga in</title>", "text/plain")]
-    public async Task A_robots_txt_that_is_a_web_page_is_unreachable_and_never_a_robots_disallow(string body, string type)
+    public static TheoryData<string, string> SignInAtRobots => new()
     {
-        await using var site = await TestSite.StartAsync(app => app.MapGet("/robots.txt", () => Results.Text(body, type)));
+        { "the form at its own address", "" },
+        { "the form, sent as text/plain", "" },
+        { "a redirect to the form", "/in" },
+        { "a redirect to another host's page", "other" },
+        { "a redirect to a sign-in request", "/authorize?client_id=a&response_type=code&redirect_uri=x" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SignInAtRobots))]
+    public async Task A_robots_txt_that_is_a_sign_in_page_is_unreachable_and_never_a_robots_disallow(string how, string redirect)
+    {
+        TestSite? self = null;
+        await using var site = await TestSite.StartAsync(app =>
+        {
+            app.MapGet("/robots.txt", () => redirect.Length == 0 ? Results.Text(SignInSite.SignInPage, how.EndsWith("plain", StringComparison.Ordinal) ? "text/plain" : "text/html")
+                : Results.Redirect(redirect == "other" ? $"http://{TestSite.SecureHost}:{self!.Port}/app" : redirect));
+            app.MapGet("/in", () => Results.Text(SignInSite.SignInPage, "text/html"));
+            app.MapGet("/authorize", () => Results.Text(CatchAll, "text/html"));
+            app.MapGet("/app", () => Results.Text(CatchAll, "text/html"));
+        });
+        self = site;
         await using var path = site.Fetch();
 
         var entry = await path.Robots.GetAsync(site.Url("/"), Ct);
 
-        entry.Status.ShouldBe(RobotsStatus.Unreachable);
+        entry.Status.ShouldBe(RobotsStatus.Unreachable, how);
         entry.Rules.IsAllowed(site.Url("/")).ShouldBeFalse();
         // robots.disallow would propose a listed page for deletion.
         (await path.Robots.CheckAsync(site.Url("/"), Ct)).ShouldBe("robots.unreachable");
+    }
+
+    [Theory]
+    [InlineData(TestSite.Host, "www." + TestSite.Host)]
+    [InlineData(TestSite.Host, TestSite.Host)]
+    public async Task A_site_that_answers_every_address_with_one_page_has_no_rules(string asked, string answers)
+    {
+        TestSite? self = null;
+        await using var site = await TestSite.StartAsync(app => app.MapFallback("{*path}", (HttpContext context) =>
+            context.Request.Host.Host != answers ? Results.Redirect($"http://{answers}:{self!.Port}{context.Request.Path}") : Results.Text(CatchAll, "text/html")));
+        self = site;
+        await using var path = site.Fetch(dns: site.Resolver().Add(answers, "127.0.0.1"), render: RenderTestKit.Options());
+        var url = new Uri($"http://{asked}:{site.Port}/data");
+
+        (await path.Robots.GetAsync(url, Ct)).Status.ShouldBe(RobotsStatus.Ok);
+        (await path.Robots.CheckAsync(url, Ct)).ShouldBeNull();
+        // A rendered page's request for data from such a host is let through.
+        (await Page(site, path).FetchAsync(new RenderSubrequest("GET", url, [], null, "fetch"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
     }
 
     [Theory]

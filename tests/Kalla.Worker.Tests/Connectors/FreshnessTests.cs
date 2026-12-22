@@ -26,6 +26,7 @@ public sealed class FreshnessTests : IAsyncLifetime
     private readonly ConcurrentDictionary<string, int> _status = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _version = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _hits = new();
+    private readonly ConcurrentDictionary<string, string> _pages = new(StringComparer.Ordinal);
     private readonly HashSet<string> _noHead = new(StringComparer.Ordinal);
     private int _sitemapStatus = 200;
     private TestSite _site = null!;
@@ -102,32 +103,31 @@ public sealed class FreshnessTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task In_an_incremental_run_the_removal_check_is_a_HEAD_and_a_live_page_is_only_kept()
+    public async Task In_an_incremental_run_the_removal_check_asks_for_a_stored_page_after_a_live_HEAD()
     {
         await using var rig = CrawlRig.Create(_site);
         rig.Profiles.Set("public", TestSite.Host, lastmodReliable: true);
         var source = Guid.NewGuid();
-        List("keep", "gone", "nohead", "stays");
+        List("keep", "gone", "nohead", "stays", "form");
         _noHead.Add("/p/nohead");
         await rig.CrawlAsync(Context(source));
 
-        Unlist("keep", "gone", "nohead");
+        Unlist("keep", "gone", "nohead", "form");
+        _pages["/p/form"] = SignInSite.SignInPage;
         _status["/p/gone"] = 410;
-        var fetchedBefore = rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt;
         _hits.Clear();
         var (context, results) = await rig.RunAsync(Context(source, incremental: true));
 
         context.Incremental.ShouldBeTrue();
         Done(results, "/p/gone").Outcome.ShouldBe(new FetchOutcome.Gone("http.410"));
         Done(results, "/p/keep").ShouldSatisfyAllConditions(
-            d => d.Outcome.ShouldBeOfType<FetchOutcome.NotModified>(), d => d.Facts.ShouldContain(CrawlTraversal.RemovalCheck));
+            d => d.Outcome.ShouldBeOfType<FetchOutcome.Content>(), d => d.Facts.ShouldContain(CrawlTraversal.RemovalCheck));
+        // A HEAD says nothing of what the page shows.
+        Done(results, "/p/form").Outcome.ShouldBeOfType<FetchOutcome.Failed>().Reason.ShouldBe("http.sign_in_page");
         Done(results, "/p/nohead").Outcome.ShouldBeOfType<FetchOutcome.Content>();
         _hits.ShouldContain("HEAD /p/keep");
-        _hits.ShouldNotContain("GET /p/keep");
+        _hits.ShouldContain("GET /p/keep");
         _hits.ShouldContain("GET /p/nohead");
-        rig.Store.Row(source, Url("/p/keep"))!.LastStatus.ShouldBe((short)200);
-        // A HEAD is no response for the shared frontier: another source must not take the stored content as fetched now.
-        rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt.ShouldBe(fetchedBefore);
         // Unchanged sitemap pages are not fetched at all in an incremental run.
         _hits.ShouldNotContain("GET /p/stays");
         (await rig.Traversal.EvaluateAsync(context, false, Ct)).Reasons.ShouldBe([TraversalCompleteness.Incremental]);
@@ -343,6 +343,11 @@ public sealed class FreshnessTests : IAsyncLifetime
             if (status != 200)
             {
                 return Results.StatusCode(status);
+            }
+
+            if (_pages.TryGetValue(path, out var page))
+            {
+                return Results.Content(page, "text/html");
             }
 
             var links = name == "a" ? "<a href=\"/p/linked\">L</a>" : string.Empty;

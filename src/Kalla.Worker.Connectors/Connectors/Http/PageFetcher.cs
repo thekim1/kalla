@@ -40,7 +40,11 @@ public sealed record PageRequest(FetchContext Context, HttpFetchRequest Http, IB
 }
 
 /// <summary>The outcome of a page and, for stored HTML of a crawl, its links.</summary>
-public sealed record PageResult(FetchOutcome Outcome, PageLinks? Links);
+public sealed record PageResult(FetchOutcome Outcome, PageLinks? Links)
+{
+    /// <summary>The time spent on another host than the page's (<see cref="PageRequest.Known"/>'s look): no part of the page's host's response time.</summary>
+    public TimeSpan Elsewhere { get; init; }
+}
 
 /// <summary>
 /// The one fetch path of every HTTP source (connectors design §8.2): the crawl and URL-list connectors, the preflight and
@@ -65,6 +69,7 @@ public sealed partial class PageFetcher(
     IMalwareScanner scanner,
     IRenderer renderer,
     RenderFetchers renderFetchers,
+    HostBudget budget,
     ICrawlPolicySource policy,
     RenderMetrics metrics,
     IOptions<RenderOptions> options,
@@ -73,6 +78,9 @@ public sealed partial class PageFetcher(
 {
     /// <summary>How long the end of a rendered visit may take on all its hosts before the rest is given up (logged).</summary>
     public static readonly TimeSpan EndVisitTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a look at a redirect's target waits for the target host's slot before the page is tried again later.</summary>
+    public static readonly TimeSpan LookSlotWait = TimeSpan.FromSeconds(10);
 
     private readonly RawContentWriter _writer = new(scanner, time);
 
@@ -83,7 +91,7 @@ public sealed partial class PageFetcher(
         var result = await fetcher.FetchAsync(browser ? request.Http with { Validators = null } : request.Http, cancellationToken);
         if (result is not HttpFetchResult.Ok ok)
         {
-            return new PageResult(await OutcomeAsync(request, result, cancellationToken), null);
+            return await UnreadAsync(request, result, cancellationToken);
         }
 
         await using (ok.Body)
@@ -95,41 +103,79 @@ public sealed partial class PageFetcher(
     }
 
     /// <summary>
-    /// The outcome of a result without a body. A known page's permanent redirect out of the scope (§3.2) is <c>Gone</c> only when
+    /// The page of a result without a body. A known page's permanent redirect out of the scope (§3.2) is <c>Gone</c> only when
     /// the page there is not a sign-in page: that one is <c>failed</c> <c>http.sign_in_page</c>, and a target that says
     /// nothing (it does not answer, asks for a sign-in by 401 or 403, may not be fetched, or holds no text) counts as a
-    /// temporary redirect. The target is asked once, through the guard and its robots.txt, and never stored.
+    /// temporary redirect. The target is asked once, in its host's own slot (<see cref="LookAsync"/>), and never stored.
     /// </summary>
-    private async Task<FetchOutcome> OutcomeAsync(PageRequest request, HttpFetchResult result, CancellationToken cancellationToken)
+    private async Task<PageResult> UnreadAsync(PageRequest request, HttpFetchResult result, CancellationToken cancellationToken)
     {
         var outcome = FetchOutcomes.From(result);
         if (!request.Known || result is not HttpFetchResult.OutOfScope { Permanent: true, Target: var target })
         {
-            return outcome;
+            return new PageResult(outcome, null);
         }
 
         if (SignInPage.IsSignInRequest(target))
         {
-            return new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = target.Authority };
+            return new PageResult(new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = target.Authority }, null);
         }
 
-        var look = await fetcher.FetchAsync(request.Http with { Url = target, Validators = null, AcceptedMediaTypes = MediaTypes.Html, InScope = null, Head = false },
-            cancellationToken);
-        switch (look)
-        {
-            case HttpFetchResult.Ok ok:
-                await using (ok.Body)
-                {
-                    return await SignInPage.IsAsync(ok.Body, ok.FinalUrl, cancellationToken) ? new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = ok.FinalUrl.Authority }
-                        : await SignInPage.IsEmptyAsync(ok.Body, cancellationToken) ? new FetchOutcome.Skipped(SignInWall.OutOfScope)
-                        : outcome;
-                }
+        var started = time.GetTimestamp();
+        var look = await LookAsync(request, target, outcome, cancellationToken);
+        return new PageResult(look, null) { Elsewhere = time.GetElapsedTime(started) };
+    }
 
-            // A file, a page too large to read, or nothing there: the page has moved.
-            case HttpFetchResult.Refused { Outcome: not RunItemOutcome.Blocked } or HttpFetchResult.Status { Code: HttpStatusCode.NotFound or HttpStatusCode.Gone }:
-                return outcome;
-            default:
-                return new FetchOutcome.Skipped(SignInWall.OutOfScope);
+    /// <summary>
+    /// One GET of a redirect's <paramref name="target"/>, in a slot of its host's budget (on the page's own host paced only: the
+    /// caller holds its connection), its answer recorded there as a hop's is. No slot within <see cref="LookSlotWait"/>, or a paused host:
+    /// transient, and the page is asked again. Otherwise what the answer makes of the page; <paramref name="moved"/> when it has moved.
+    /// </summary>
+    private async Task<FetchOutcome> LookAsync(PageRequest request, Uri target, FetchOutcome moved, CancellationToken cancellationToken)
+    {
+        var own = string.Equals(target.Authority, request.Http.Url.Authority, StringComparison.OrdinalIgnoreCase);
+        HostSlot slot;
+        while ((slot = own ? await budget.PaceAsync(target.Authority, cancellationToken) : await budget.AcquireAsync(target.Authority, cancellationToken))
+               is HostSlot.Later later)
+        {
+            if (later.Delay > LookSlotWait)
+            {
+                return new FetchOutcome.Transient(later.Reason, later.Delay, CountsAttempt: false);
+            }
+
+            await Task.Delay(later.Delay, time, cancellationToken);
+        }
+
+        if (slot is not HostSlot.Granted { Lease: var lease })
+        {
+            return Transient(HostBudget.Paused).Outcome;
+        }
+
+        using (lease)
+        {
+            var started = time.GetTimestamp();
+            var look = await fetcher.FetchAsync(request.Http with { Url = target, Validators = null, AcceptedMediaTypes = MediaTypes.Html, InScope = null, Head = false },
+                cancellationToken);
+            await lease.CompleteAsync(HostResponseOf(look is HttpFetchResult.Ok ? null : FetchOutcomes.From(look), time.GetElapsedTime(started)), cancellationToken);
+            switch (look)
+            {
+                case HttpFetchResult.Ok ok:
+                    await using (ok.Body)
+                    {
+                        return await SignInPage.KindAsync(ok, request.Http.Url, cancellationToken) switch
+                        {
+                            PageKind.SignIn => new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = ok.FinalUrl.Authority },
+                            PageKind.Empty => new FetchOutcome.Skipped(SignInWall.OutOfScope),
+                            _ => moved,
+                        };
+                    }
+
+                // A file, a page too large to read, or nothing there: the page has moved.
+                case HttpFetchResult.Refused { Outcome: not RunItemOutcome.Blocked } or HttpFetchResult.Status { Code: HttpStatusCode.NotFound or HttpStatusCode.Gone }:
+                    return moved;
+                default:
+                    return new FetchOutcome.Skipped(SignInWall.OutOfScope);
+            }
         }
     }
 
@@ -270,7 +316,7 @@ public sealed partial class PageFetcher(
 
         if (current.FinalUrl.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
         {
-            return (new PageResult(new FetchOutcome.Refused(RunItemOutcome.Blocked, "redirect.downgrade"), null), null);
+            return (new PageResult(new FetchOutcome.Refused(RunItemOutcome.Blocked, HttpFetcher.RedirectDowngrade), null), null);
         }
 
         if (request.Http.InScope is { } inScope && !inScope(UrlCanonicalizer.ResolvePathForm(current.FinalUrl, target.AbsoluteUri, canonicalizer).ToUri()))
@@ -287,11 +333,10 @@ public sealed partial class PageFetcher(
 
         var started = time.GetTimestamp();
         var result = await fetcher.FetchAsync(request.Http with { Url = next, Validators = null }, cancellationToken);
-        var outcome = result is HttpFetchResult.Ok ? null : await OutcomeAsync(request, result, cancellationToken);
-        await lease.CompleteAsync(HostResponseOf(outcome, time.GetElapsedTime(started)), cancellationToken);
+        await lease.CompleteAsync(HostResponseOf(result is HttpFetchResult.Ok ? null : FetchOutcomes.From(result), time.GetElapsedTime(started)), cancellationToken);
         if (result is not HttpFetchResult.Ok ok)
         {
-            return (new PageResult(outcome!, null), null);
+            return (await UnreadAsync(request, result, cancellationToken), null);
         }
 
         redirects.AddRange(ok.Redirects);

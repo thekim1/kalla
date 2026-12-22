@@ -468,10 +468,11 @@ answers still use it, and the pages reached from that page are kept too. When th
 on as before.
 
 The text does get old while the page is closed. A page that could not be read in four runs in a row, over at least 14
-days, is proposed for removal like any other page that keeps failing. Before that, ask the website's owner to let the
-crawler in, or take the closed part out under *Skip*. A sign-in page is recognised by its password field on a page with
-little other text. A page with a sign-in box beside its content is read as usual, but a sign-in that asks only for a user
-name at first can be missed: check a document that suddenly holds a sign-in text.
+days, is removed like any other page that keeps failing; when many are, the run waits for a decision. Before that, ask
+the website's owner to let the crawler in, or take the closed part out under *Skip*. A sign-in page is recognised by its
+password field on a page with little other text. A page with a sign-in box beside its content is read as usual, but a
+sign-in that asks only for a user name at first, or shows only buttons such as BankID, can be missed: check a document
+that suddenly holds a sign-in text.
 
 If the website shows its sign-in page also where its robots.txt should be, nothing is fetched from it until it answers
 with its rules or says that there are none, and nothing is removed.

@@ -1,7 +1,8 @@
-- **A robots.txt that is a web page now stops the fetching from that website.** Some websites answer every address,
-  `/robots.txt` too, with the same page: a sign-in page, or the one page of a JavaScript site. That used to count as
-  "no rules". A run then says that robots.txt could not be read, and nothing is removed. If the website has no
-  rules, ask its owner to answer `/robots.txt` with 404, or ignore robots.txt for the host under *Settings → Website
-  fetching → Host politeness*, with a reason.
-- **A sign-in page stored as a document before this release** stays until the page can be read again, or until it
-  has failed in four runs over 14 days and its removal is proposed.
+- **A sign-in page stored as a document before this release** is not found by itself. It goes when its address next
+  answers in full: the page is read again if it is open, or fails as a sign-in page and is removed after four such
+  runs over 14 days. A website that answers "not modified" keeps it until a run that asks for every page in full:
+  every fourth full run of a website source, but no scheduled run of an address list. Search the documents for the
+  sign-in page's text, and for an address list take the address out and add it again.
+- **A website that shows its sign-in page also as its robots.txt** is not fetched until robots.txt answers with
+  rules or with 404. A run then says that robots.txt could not be read, and nothing is removed. robots.txt can be
+  ignored for the host under *Settings → Website fetching → Host politeness*, with a reason.

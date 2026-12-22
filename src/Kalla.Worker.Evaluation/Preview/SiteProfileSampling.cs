@@ -182,7 +182,7 @@ internal sealed partial class SiteProfileSampling(
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, cancellationToken);
             // A sign-in page says nothing of how the site's pages are built.
-            return await SignInPage.IsAsync(ok.Body, ok.FinalUrl, cancellationToken) ? null : (ok.FinalUrl, ok.FinalIdentity, buffer.ToArray());
+            return await SignInPage.KindAsync(ok, null, cancellationToken) == PageKind.SignIn ? null : (ok.FinalUrl, ok.FinalIdentity, buffer.ToArray());
         }
     }
 
