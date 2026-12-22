@@ -128,6 +128,20 @@ u="$(update_extensions)" || fail "update-extensions.sql failed on a current data
 [ "$u" = "vector extension $expected_vector is current" ] || fail "update-extensions.sql printed '$u' the second time"
 [ "$(sql "$main" -c "SELECT vector_dims('{1:1}/3'::sparsevec)")" = 3 ] || fail "the update did not add 1.0.0's function"
 ok "update-extensions.sql updates 0.8.7 to $expected_vector, and changes nothing the second time"
+# set_vector VERSION: only the recorded version, as a database of another release has it.
+set_vector() { sql "$main" -c "UPDATE pg_extension SET extversion = '$1' WHERE extname = 'vector'"; }
+# A rollback: ragdb's extension is newer than the server's. A warning, and no failure.
+newer="${expected_vector%%.*}.10.0"
+set_vector "$newer"
+u="$(update_extensions 2>&1)" || fail "update-extensions.sql failed on an extension newer than the server's: $u"
+grep -q "ragdb has $newer and this database server offers the earlier $expected_vector" <<< "$u" || fail "update-extensions.sql printed '$u' on a newer extension"
+[ "$(sql "$main" -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'")" = "$newer" ] || fail "a newer extension was changed"
+# A version that can't be compared stops, with a message.
+set_vector 2-dev
+if u="$(update_extensions 2>&1)"; then fail "update-extensions.sql accepted the version 2-dev: $u"; fi
+grep -q "not numbers and dots" <<< "$u" || fail "update-extensions.sql printed '$u' on the version 2-dev"
+set_vector "$expected_vector"
+ok "update-extensions.sql leaves a newer extension with a warning, and stops at a version it can't compare"
 
 # HNSW on 1024-dim vectors (the BGE-M3 dimension). The reference to i makes each row's vector its own random draw.
 sql "$main" <<'EOF' || fail "HNSW build failed"

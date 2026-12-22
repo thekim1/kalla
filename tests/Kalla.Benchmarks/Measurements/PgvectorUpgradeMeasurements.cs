@@ -139,7 +139,7 @@ public static class PgvectorUpgradeMeasurements
                     }
 
                     list.Add((found[side.Name] / (10.0 * queries.Length), round == 1 ? foundAt10[side.Name] / (10.0 * queries.Length) : list[0].RecallAt10,
-                        sorted[sorted.Length / 2], sorted[(int)Math.Ceiling(0.95 * sorted.Length) - 1]));
+                        (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2, sorted[(int)Math.Ceiling(0.95 * sorted.Length) - 1]));
                 }
             }
         }
@@ -170,7 +170,7 @@ public static class PgvectorUpgradeMeasurements
     private static string Spread(IEnumerable<double> values)
     {
         var v = values.Order().ToArray();
-        return string.Create(CultureInfo.InvariantCulture, $"{v[v.Length / 2]:F2} ({v[0]:F2}–{v[^1]:F2})");
+        return string.Create(CultureInfo.InvariantCulture, $"{(v[(v.Length - 1) / 2] + v[v.Length / 2]) / 2:F2} ({v[0]:F2}–{v[^1]:F2})");
     }
 
     private static async Task<(Guid Profile, Guid[] Collections)> ProfileAsync(NpgsqlDataSource source)

@@ -181,30 +181,48 @@ New sessions pick up a per-role setting; restart the service to make all its con
 values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
 
 **Extensions: nothing to run.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE`
-once the new image runs and before the migrations, and every form of the deployment does it: on a Compose host and in
-the Portainer stack the one-shot `kalla-roles`, each time the stack starts (it changes nothing when the version is
-current); on a two-slot host `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh`. The last line of
-`kalla-roles`' log says which version ragdb has, for example *updated the vector extension from 0.8.7 to 1.0.0* or
-*vector extension 1.0.0 is current*. If it fails, `kalla-migrate` and the services behind it don't start, and its log
-says why. Recreating kalla-postgres restarts the database: a short outage of every service.
+once the new image runs and before the migrations. The deployment does it: on a Compose host and in the Portainer stack
+the one-shot `kalla-roles`, each time the stack starts (it changes nothing when the version is current); on a two-slot
+host `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh`. The last line of `kalla-roles`' log says
+which version ragdb has, for example *updated the vector extension from 0.8.7 to 1.0.0* or *vector extension 1.0.0 is
+current*. If it fails, `kalla-migrate` and the services behind it don't start, and its log says why. Recreating
+kalla-postgres restarts the database: a short outage of every service.
+
+Two cases need the statement by hand, once the new Postgres runs:
+
+- **Argo CD or Flux applies your overlay**, so `deploy.sh` doesn't run
+  ([Kubernetes](kubernetes.md#updates-without-downtime)).
+- **`rolling-update.sh` or `deploy.sh` stopped at the database step.** Run the statement before you run the script
+  again: the image is no longer new to it, so it would go on to the migrations without the update.
+
+On a Compose host the statement is `ALTER EXTENSION vector UPDATE` in the command above; on Kubernetes (`kalla`
+is the example overlay's namespace):
+
+```bash
+kubectl -n kalla exec statefulset/postgres -- psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c 'ALTER EXTENSION vector UPDATE;'
+```
 
 ## Change types
 
 | Change | Procedure |
 |---|---|
-| pgvector (a newer version) | new `KALLA_POSTGRES_IMAGE`; the extension is updated by itself (above). The release says whether the search index must be rebuilt |
+| pgvector (a newer version) | new `KALLA_POSTGRES_IMAGE`; the extension's update is above. The release says whether the search index must be rebuilt |
 | Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
 | Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
 | Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |
 | Embedding profile | never a migration: a background re-embed with the evaluation report |
 
-None of these has happened yet; the first release that brings one adds its commands to its section below.
+A release that brings one of these says so in its section below, with any commands it needs.
 
 ## Rolling back
 
 An image rollback is safe only when the previous version supports the new schema (a release with *Rolling update:
 yes*). Never run a destructive down-migration: restore the backup of step 4 of the *Upgrade procedure* in place
 (`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
+
+An earlier database image can find a newer vector extension in ragdb. `kalla-roles` then leaves the extension as it is
+and warns in its log (*ragdb has … and this database server offers the earlier …*); the stack starts. The release's
+section says whether the earlier image serves the updated database.
 
 ## Unreleased
 
