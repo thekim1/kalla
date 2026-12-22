@@ -856,7 +856,7 @@ Nightly, batched step functions in the gateway style (ADR 016): `SECURITY DEFINE
 | `content."CollectionDailyUsage"` | 3 years *proposed* (as `AssistantDailyUsage`, so the cost report spans both alike) | worker |
 | `content."ParseObservations"` | 180 days *proposed* | worker |
 | `content."RetrievalStats"` | 13 months *proposed* | worker |
-| `content."SiteProfileVersions"` | `superseded`/`rejected` versions older than 1 year, keeping the last 10 per host *proposed* | worker |
+| `content."SiteProfileVersions"` | `superseded`/`rejected` versions older than 1 year, keeping the last 10 per host *proposed*, and always the two the profile points at (`AppliedVersionId`, `PreviousVersionId`) | worker |
 | `config."ConfigOutbox"` | 30 days *proposed* | `config.rag_retention_config_step` |
 | `config."AssistantVersions"` | `superseded` versions older than 1 year, keeping the last 20 per assistant *proposed* (longer than any message that names its version) | `config.rag_retention_config_step` |
 | `config."Assistants"` with `DeletedAt` (+ `AssistantVersions`, `AssistantAudiences`, cascade) | 30 days after `DeletedAt`, once no `chat."Conversations"` row names the assistant (its messages go by their own `ExpiresAt`); statistics rows stay their time and then read *Deleted assistant* | `config.rag_retention_config_step` |

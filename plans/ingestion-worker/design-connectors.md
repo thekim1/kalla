@@ -462,7 +462,7 @@ of the 500-URL `lastmod` sample** (§5.4, `to-verify.md` #170); until then it is
 traversals.
 
 A **site profile** belongs to a (level, host), is shared by every source crawling that host, and is versioned JSON:
-`content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `NextLearnAfter`) and immutable
+`content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `PreviousVersionId`, `NextLearnAfter`) and immutable
 `content."SiteProfileVersions"` (`Profile jsonb`, `Origin` `learned`/`manual`/`preset`, `State`
 `proposed`/`applied`/`superseded`/`rejected`, `Sample jsonb` with the check result, `CreatedBy` `system:worker` or an
 admin `oid`, `AppliedAt`, `AppliedBy`; data-model §2.2). Platform admins may edit it (a `manual` version):
@@ -516,7 +516,8 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   outcome is `rejectedBefore` with that version's number; once another version is applied it can be proposed again. Approving a proposal that was checked against another
   version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
   jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
-  `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
+  `rollback-site-profile` (one click to the previous version, `PreviousVersionId`, which the request names by its number
+  with the applied version seen, so a change by somebody else in between is a conflict; an older one by its number). Each document records the
   version that extracted it (`Documents.SiteProfileVersionId`).
 - **Re-learning** runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
   at least a threshold, e.g. after a CMS redesign; the thresholds are checked on the fixture corpus and tuned on the
