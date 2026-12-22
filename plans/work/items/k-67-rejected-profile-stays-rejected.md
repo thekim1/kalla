@@ -1,13 +1,13 @@
 ---
 id: K-67
-status: ready
+status: done
 order: 822
 waits-on: [K-48]
 area: connectors
 wave: "Self-learning crawl (user, 2026-12-20)"
 ---
 
-# K-67 A rejected site profile is not proposed again (#1650)
+# K-67 A rejected site profile is not proposed again (#1650) (#1683)
 
 - **Do:** connectors §5.6 as changed on 2026-12-22 (#1650, its first point only). On a host whose quality drop stays, every
   due re-learning can store the profile an admin has already rejected again, with a new item on Home each week.

@@ -188,10 +188,12 @@ run and in it. The card is shown only when the run compared a website that has a
 
 *Learned again*, a line of the card *Site profile*, says whether the run asked for the profile to be learned again and
 what came of it: a new version was put to use, it was saved as a proposal for a platform administrator, the result was
-the same as before, or it did not succeed. A website is learned at most once a week, so the line can say until when the
-learning was put off. "No result is recorded for this run." means that the learning has not ended, or that another run
-had already asked for the same website; the result is then shown on that run. A platform administrator has a link to
-the website's profile, with its history, under [Settings](platform-settings.md#site-profile-history).
+the same as before, the result was one that a platform administrator had already rejected (the line then names the
+rejected version, and nothing was proposed), or it did not succeed. A website is learned at most once a week, so the
+line can say until when the learning was put off. "No result is recorded for this run." means that the learning has not
+ended, or that another run had already asked for the same website; the result is then shown on that run. A platform
+administrator has a link to the website's profile, with its history, under
+[Settings](platform-settings.md#site-profile-history).
 
 ### Documents in the run
 
