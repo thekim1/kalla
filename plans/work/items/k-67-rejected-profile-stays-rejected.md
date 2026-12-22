@@ -1,6 +1,6 @@
 ---
 id: K-67
-status: waiting
+status: ready
 order: 822
 waits-on: [K-48]
 area: connectors

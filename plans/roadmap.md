@@ -91,7 +91,7 @@ theme:
 |---|---|
 | **Sources that need a sign-in** (user, 2026-12-22, #1658; [`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)) | Today's faults at a sign-in wall first (K-59, #1660), then closed sources with rules that follow the content (K-60 to K-62), the first credentials (K-63, K-64) and a spike of single sign-on (K-65) |
 | **Events tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)) | The server and its tool are built on a fixture; left are the hourly fetch (K-55), the deployment, off by default (K-56), the event's link in the answer (K-57) and a live run that waits for the user (K-58) |
-| **Self-learning crawl** (user, 2026-12-20; [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)) | What learning did on the run page and in the profile's history (K-48), a parse-rule page with a preview of an unsaved rule (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51) |
+| **Self-learning crawl** (user, 2026-12-20; [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)) | A rejected profile that is not proposed again (K-67), a parse-rule page with a preview of an unsaved rule (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51) |
 | **Faults** | A flaky accessibility case (K-21); a personal-data decision that is audited but dropped (K-66, #1617) |
 | **Held** (user, 2026-11-29) | The renderer's asset cache (A-55) |
 
