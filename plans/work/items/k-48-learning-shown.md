@@ -1,6 +1,6 @@
 ---
 id: K-48
-status: waiting
+status: ready
 order: 820
 waits-on: [K-45]
 area: admin
@@ -39,5 +39,5 @@ wave: "Self-learning crawl (user, 2026-12-20)"
     the FakeGateway stack with the demo seed (light and dark, 390 px), and the browser tests run locally.
 
   The changed test classes pass 10 repeats.
-- **Waits on:** K-45 (the outcome in the report and the proposal's reasons).
+- **Waits on:** nothing any more: K-45 is merged (#1649; the outcome in the report and the proposal's reasons).
 - **Read:** admin design §4.5, §5.5.3, §5.8; connectors §5.5 (the report table) and §5.6; data-model `SiteProfiles`.
