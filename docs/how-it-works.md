@@ -206,7 +206,7 @@ A personal-data check records only which types it found and how many, never the 
 | The previous version of a document's chunks | 14 days, so a publication can be rolled back |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
 | Parser and pipeline outputs | 30 days after their last use, then made again when needed |
-| Quarantined files | 30 days |
+| Quarantined files | 30 days; their stored copies after the blob purge delay (35 days) |
 | Fetch reports | 13 months, and always the source's latest complete fetch; the per-document lines of a fetch 90 days |
 
 **Backups.**
