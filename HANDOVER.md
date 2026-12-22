@@ -106,7 +106,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 ## Next
 
 1. **The queue** is thekim1's unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
-   K-49, K-50, K-51 (live), K-55, K-57, K-65. K-60 to K-64 follow in order; K-56 waits on K-55. A-55 stays held.
+   K-49, K-50, K-51 (live), K-55, K-57, K-60, K-65. K-61 to K-64 follow in order; K-56 waits on K-55. A-55 stays held.
 2. **Review thekim1's pull requests and issues as they come:** a fresh-context review of each against the code, and a
    second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
    PR number. Before merging, re-read the PR's review state.
