@@ -43,6 +43,37 @@ public sealed class ContentRetentionTests(RagDatabaseFixture database) : Databas
             """, audited)).ShouldBe("system:retention retention content kalla-worker 6");
     }
 
+    [Fact]
+    public async Task A_version_edited_by_hand_long_ago_and_replaced_yesterday_stays_while_the_profile_points_at_it()
+    {
+        await DrainAsync();
+        var profile = Guid.NewGuid();
+        var (applied, previous) = (Guid.NewGuid(), Guid.NewGuid());
+        // Versions 1 to 3 are two years old: 1 was never pointed at again, 2 was in use until yesterday, and 3 stands for any
+        // version the profile applies. Version 4 to 16 are the weekly proposals since, so each old one has ten newer.
+        await Sql.ExecuteAsync(database.Connection(null), $$"""
+            INSERT INTO content."SiteProfiles" ("Id", "Classification", "Host", "UpdatedAt", "AppliedVersionId", "PreviousVersionId")
+            VALUES ('{{profile}}', 'internal', 'kept-{{profile}}.test', now(), '{{applied}}', '{{previous}}');
+            INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "State", "Origin", "Profile", "CreatedBy", "CreatedAt")
+            SELECT CASE n WHEN 2 THEN '{{previous}}'::uuid WHEN 3 THEN '{{applied}}'::uuid ELSE gen_random_uuid() END, '{{profile}}', n,
+                   CASE WHEN n <= 3 THEN 'superseded' ELSE 'rejected' END, CASE WHEN n <= 3 THEN 'manual' ELSE 'learned' END, '{}', 'test',
+                   now() - CASE WHEN n <= 3 THEN interval '2 years' ELSE interval '1 day' END
+            FROM generate_series(1, 16) AS n;
+            """);
+
+        await DrainAsync();
+        (await OldAsync()).ShouldBe("2,3");
+
+        // Once another version takes its place as the previous one, it goes like any other.
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "PreviousVersionId" = NULL WHERE "Id" = $1""", profile);
+        await DrainAsync();
+        (await OldAsync()).ShouldBe("3");
+
+        Task<string> OldAsync() => Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT string_agg("Number"::text, ',' ORDER BY "Number") FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1 AND "Number" <= 3
+            """, profile);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(10001)]

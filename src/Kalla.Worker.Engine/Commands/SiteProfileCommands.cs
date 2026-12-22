@@ -127,8 +127,12 @@ internal static class SiteProfileRows
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "SiteProfileId" = $1 AND "State" = 'proposed' AND "Id" <> $2
         """;
 
+    // The version it replaces is what the one-click rollback goes back to. Both come from the row as this statement updates it.
     private const string PointerSql = """
-        UPDATE content."SiteProfiles" SET "AppliedVersionId" = $2, "PresetId" = coalesce($3, "PresetId"), "UpdatedAt" = $4 WHERE "Id" = $1
+        UPDATE content."SiteProfiles"
+           SET "PreviousVersionId" = CASE WHEN "AppliedVersionId" IS DISTINCT FROM $2 THEN "AppliedVersionId" ELSE "PreviousVersionId" END,
+               "AppliedVersionId" = $2, "PresetId" = coalesce($3, "PresetId"), "UpdatedAt" = $4
+         WHERE "Id" = $1
         """;
 
     public static Task<LockedProfile?> LockAsync(EngineCommit commit, Guid siteProfileId, CancellationToken cancellationToken) =>
@@ -138,8 +142,9 @@ internal static class SiteProfileRows
         ReadAsync(commit, ByHostSql, cancellationToken, Db.P(classification), Db.P(host));
 
     /// <summary>
-    /// The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded, and so is any open proposal
-    /// of the host (it was checked against a version no longer applied).
+    /// The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded and becomes the host's previous
+    /// version (<c>PreviousVersionId</c>), and any open proposal of the host is superseded too (it was checked against a version no
+    /// longer applied). Every way of applying a version ends here: learning, approval, edit and rollback.
     /// </summary>
     public static async Task ApplyAsync(EngineCommit commit, LockedProfile profile, Guid versionId, string? presetId, DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -267,7 +272,9 @@ internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue que
 /// <summary>
 /// <c>rollback-site-profile</c> (connectors design §5.6): an earlier version of the profile is applied again (one click);
 /// the version it replaces is superseded and the host's reprocess syncs are enqueued, all with the job. A version that is
-/// already applied is the result as it is, with nothing enqueued. Result <see cref="SiteProfileCommandResult"/>.
+/// already applied is the result as it is, with nothing enqueued. With <c>baseVersion</c> (the one-click rollback), another
+/// version applied meanwhile fails it with <c>site_profile.version_conflict</c>, as an edit's. Result
+/// <see cref="SiteProfileCommandResult"/>.
 /// </summary>
 internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
@@ -296,6 +303,11 @@ internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue
         if (await SiteProfileRows.LockAsync(commit, rollback.SiteProfileId, cancellationToken) is not { } profile)
         {
             return new JobResult.FatalError(SiteProfileRows.UnknownCode);
+        }
+
+        if (rollback.BaseVersion is { } seen && seen != profile.AppliedNumber)
+        {
+            return new JobResult.FatalError(SiteProfileRows.ConflictCode);
         }
 
         if (await CommandCommit.ScalarAsync(commit, VersionSql, cancellationToken, Db.P(profile.Id), Db.P(rollback.ToVersion)) is not Guid versionId)

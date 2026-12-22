@@ -95,7 +95,8 @@ describe('GenericForm', () => {
     expect(url).toBe('/api/clients/c1')
     expect(init.method).toBe('PUT')
     expect(JSON.parse(init.body)).toEqual({ name: 'Open WebUI', allowedOrigins: ['https://a', 'https://b'], value: { x: 1 }, version: '7' })
-    expect(wrapper.emitted('saved')?.[0]).toEqual([{ id: 'c1' }])
+    // The answer, and what was sent: a parent names a new row by it.
+    expect(wrapper.emitted('saved')?.[0]).toEqual([{ id: 'c1' }, JSON.parse(init.body)])
   })
 
   it('stops at bad JSON and a missing required field, and shows the server field errors', async () => {

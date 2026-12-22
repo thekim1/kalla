@@ -100,6 +100,10 @@ public sealed record RollbackSiteProfileCommand : JobPayload
     [Range(1, int.MaxValue)]
     public required int ToVersion { get; init; }
 
+    [Description("The applied version's number the rollback was asked for on: another one applied meanwhile fails the command (site_profile.version_conflict). Absent = whatever is applied is replaced.")]
+    [Range(1, int.MaxValue)]
+    public int? BaseVersion { get; init; }
+
     [Description("The deciding platform admin's oid, written to SiteProfileVersions.AppliedBy; absent = system:worker.")]
     [MinLength(1)]
     [MaxLength(200)]

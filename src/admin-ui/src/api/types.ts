@@ -1257,6 +1257,54 @@ export interface DeletionDecisionCounts {
   superseded: number
 }
 
+/** A site profile's measure of a host's pages before the run (under the profile then in use) and in it. */
+export interface MeasurePair {
+  baseline: number
+  run: number
+}
+
+/**
+ * A host the run compared with its site profile (worker `SiteProfileRelearnTriggers`; connectors design §5.6). `relearn`
+ * says what the run asked for; `outcome` and `version` are there once the learning it asked for has ended, and stay
+ * absent when another run had already asked for the host.
+ */
+export interface SiteProfileReportEntry {
+  host: string
+  pages: number
+  baselinePages: number
+  emptyRootRate: MeasurePair
+  boilerplateShare: MeasurePair
+  /** The median characters of main text per page. */
+  textYield: MeasurePair
+  /** `emptyRoot`, `boilerplateShare`, `textYield`; empty when the pages read as before. */
+  drop: string[]
+  relearn: 'none' | 'enqueued' | 'scheduled' | string
+  /** With `scheduled`: the earliest time. */
+  relearnAfter?: IsoDateTime
+  outcome?: 'applied' | 'proposed' | 'unchanged' | 'failed' | string
+  /** The new version's number, or the one in use then (`unchanged`, `failed`); null when there was none. */
+  version?: number | null
+}
+
+/** `GET /api/site-profiles/{id}/versions`: one version of a site profile's history. */
+export interface SiteProfileVersion {
+  number: number
+  origin: 'learned' | 'manual' | 'preset' | string
+  state: 'proposed' | 'applied' | 'superseded' | 'rejected' | string
+  createdBy: string
+  createdByName: string | null
+  createdAt: IsoDateTime
+  appliedAt: IsoDateTime | null
+  appliedBy: string | null
+  appliedByName: string | null
+  check: { passed: boolean; againstVersion: number; largestLoss: number; emptyPages: number; boilerplateBefore: number; boilerplateAfter: number } | null
+  /** Why a learned version was not used at once: `check`, `manual`, `identity`. */
+  reasons: string[]
+  learnedFromRunId: string | null
+  /** Null when the run can no longer be opened. */
+  learnedFromRunStartedAt: IsoDateTime | null
+}
+
 /**
  * A crawl run's report (worker `CrawlSourceRunner`): completeness, the verdict, removal checks, demote counts, non-default
  * politeness, for a `browser` source the renderer counts, and the failures by reason, traps and summary (connectors design
@@ -1279,6 +1327,8 @@ export interface CrawlReport {
   summary?: { lastmodSkipped: number }
   /** By deletion reason: the run's proposals per decision; only when the run has proposals. */
   deletions?: Record<string, DeletionDecisionCounts>
+  /** The hosts compared with their site profile; only when the run compared one. */
+  siteProfiles?: SiteProfileReportEntry[]
   [section: string]: unknown
 }
 
@@ -1292,6 +1342,8 @@ export interface Run {
   continuesRunId: string | null
   /** The latest crawl run that ended with pages left or failed can be continued (#804). */
   canContinue: boolean
+  /** The site profiles of `report.siteProfiles`' hosts, by host; empty for anyone but a platform admin, who alone can open them. */
+  siteProfileIds?: Record<string, string>
 }
 
 export interface RunItem {

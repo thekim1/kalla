@@ -196,6 +196,33 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
     }
 
     [Fact]
+    public async Task A_re_learning_that_applies_records_the_version_it_replaces_and_a_first_or_a_proposed_one_does_not()
+    {
+        var host = Host();
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{host}/" } });
+        try
+        {
+            var profileId = await LearnedAsync(seed, host);
+            (await PreviousAsync(profileId)).ShouldBe("-", "the host's first version");
+
+            (await Store.RelearnAsync(await LeaseAsync(seed), seed.Classification, host, Learned("article", 1), null, Ct)).ShouldBeOfType<JobResult.Committed>();
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:superseded,2:learned:applied|2");
+            (await PreviousAsync(profileId)).ShouldBe("1");
+
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "NextLearnAfter" = NULL WHERE "Id" = $1""", profileId);
+            var proposed = Learned("section", 2);
+            proposed = proposed with { Profile = proposed.Profile with { IgnoreQueryParams = ["besok"] } };
+            (await Store.RelearnAsync(await LeaseAsync(seed), seed.Classification, host, proposed, null, Ct)).ShouldBeOfType<JobResult.Committed>();
+            (await VersionsAsync(profileId)).ShouldBe("1:learned:superseded,2:learned:applied,3:learned:proposed|2");
+            (await PreviousAsync(profileId)).ShouldBe("1");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_failed_outcome_is_fenced_and_repeatable_and_a_run_that_is_gone_or_did_not_compare_the_host_takes_none()
     {
         var host = Host();
@@ -385,6 +412,12 @@ public sealed class LearnedSiteProfilesTests(RagDatabaseFixture database) : Data
     private Task<string> VersionsAsync(Guid profileId) => Sql.ScalarAsync<string>(database.Connection(null), """
         SELECT string_agg(v."Number" || ':' || v."Origin" || ':' || v."State", ',' ORDER BY v."Number") || '|' || max(v."Number") FILTER (WHERE v."Id" = p."AppliedVersionId")
         FROM content."SiteProfiles" p JOIN content."SiteProfileVersions" v ON v."SiteProfileId" = p."Id" WHERE p."Id" = $1
+        """, profileId);
+
+    /// <summary>The number of the version applied before the current one, or a dash.</summary>
+    private Task<string> PreviousAsync(Guid profileId) => Sql.ScalarAsync<string>(database.Connection(null), """
+        SELECT coalesce(max(v."Number")::text, '-')
+        FROM content."SiteProfiles" p JOIN content."SiteProfileVersions" v ON v."Id" = p."PreviousVersionId" WHERE p."Id" = $1
         """, profileId);
 
     private Task<bool> WaitsAsync(SourceSeed seed, string host) => Sql.ScalarAsync<bool>(database.Connection(null), """

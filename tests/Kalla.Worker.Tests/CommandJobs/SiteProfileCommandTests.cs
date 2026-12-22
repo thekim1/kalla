@@ -308,6 +308,114 @@ public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : Datab
         }
     }
 
+    [Fact]
+    public async Task An_edit_an_approval_and_a_rollback_record_the_version_they_replace_and_nothing_else_does()
+    {
+        var host = Host();
+        var department = Guid.NewGuid();
+        var created = await _runner.RunAsync(Edit(host, null, null), department);
+        var profileId = (await CommandSeeds.ResultAsync(database, created.Job.Id)).GetProperty("siteProfileId").GetGuid();
+        (await PointersAsync(profileId)).ShouldBe("1|-", "a host's first version replaces none");
+
+        await CommittedAsync(Edit(host, profileId, 1));
+        (await PointersAsync(profileId)).ShouldBe("2|1");
+
+        await ProposeAsync(profileId, 3, againstVersion: 2);
+        await CommittedAsync(new ApproveSiteProfileCommand { SiteProfileId = profileId, Version = 3, DecidedBy = "admin-oid" });
+        (await PointersAsync(profileId)).ShouldBe("3|2");
+
+        // The one-click rollback goes back and forth between the last two applied versions.
+        await CommittedAsync(Rollback(profileId, 2) with { BaseVersion = 3 });
+        (await PointersAsync(profileId)).ShouldBe("2|3");
+        await CommittedAsync(Rollback(profileId, 3) with { BaseVersion = 2 });
+        (await PointersAsync(profileId)).ShouldBe("3|2");
+
+        // A chosen older version: the way back is to the version it replaced, not to the one numbered before it.
+        await CommittedAsync(Rollback(profileId, 1));
+        (await PointersAsync(profileId)).ShouldBe("1|3");
+
+        // Applying what is applied, a refused command and a rejected proposal move neither pointer.
+        await CommittedAsync(Rollback(profileId, 1));
+        (await _runner.RunAsync(Edit(host, profileId, 3), department)).Result.ShouldBe(new JobResult.FatalError(SiteProfileRows.ConflictCode));
+        await ProposeAsync(profileId, 4);
+        await CommittedAsync(new RejectSiteProfileCommand { SiteProfileId = profileId, Version = 4, DecidedBy = "admin-oid" });
+        (await PointersAsync(profileId)).ShouldBe("1|3");
+
+        // A version that was never applied, chosen by its number: what it replaces is recorded all the same.
+        await CommittedAsync(Rollback(profileId, 4));
+        (await PointersAsync(profileId)).ShouldBe("4|1");
+
+        async Task CommittedAsync<T>(T command) where T : JobPayload => (await _runner.RunAsync(command, department)).Result.ShouldBeOfType<JobResult.Committed>();
+    }
+
+    [Fact]
+    public async Task A_rollback_while_a_proposal_waits_supersedes_it_and_keeps_the_way_back()
+    {
+        var host = Host();
+        var created = await _runner.RunAsync(Edit(host, null, null), Guid.NewGuid());
+        var profileId = (await CommandSeeds.ResultAsync(database, created.Job.Id)).GetProperty("siteProfileId").GetGuid();
+        (await _runner.RunAsync(Edit(host, profileId, 1), Guid.NewGuid())).Result.ShouldBeOfType<JobResult.Committed>();
+        await ProposeAsync(profileId, 3, againstVersion: 2);
+
+        (await _runner.RunAsync(Rollback(profileId, 1) with { BaseVersion = 2 }, Guid.NewGuid())).Result.ShouldBeOfType<JobResult.Committed>();
+
+        (await PointersAsync(profileId)).ShouldBe("1|2", "the proposal was never applied, so it is no version to go back to");
+        (await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT string_agg("Number" || ':' || "State", ',' ORDER BY "Number") FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1
+            """, profileId)).ShouldBe("1:applied,2:superseded,3:superseded");
+    }
+
+    [Fact]
+    public async Task A_rollback_that_waited_for_another_admins_edit_is_a_conflict_and_leaves_the_edit_applied()
+    {
+        var host = Host();
+        var created = await _runner.RunAsync(Edit(host, null, null), Guid.NewGuid());
+        var profileId = (await CommandSeeds.ResultAsync(database, created.Job.Id)).GetProperty("siteProfileId").GetGuid();
+        (await _runner.RunAsync(Edit(host, profileId, 1), Guid.NewGuid())).Result.ShouldBeOfType<JobResult.Committed>();
+        // Asked for on version 2; another admin's version 3 commits while the rollback waits for the profile's row.
+        var job = await _runner.LeaseAsync(Rollback(profileId, 1) with { BaseVersion = 2 }, Guid.NewGuid(), Classification.Internal);
+        Task<JobResult> waiting;
+        await using (var connection = new Npgsql.NpgsqlConnection(database.Connection(null)))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+            await using var edit = new Npgsql.NpgsqlCommand("""
+                WITH v AS (
+                    INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt", "AppliedAt", "AppliedBy")
+                    VALUES ($1, $2, 3, '{"mainRoot":"main.other"}', 'manual', 'applied', 'other-admin', now(), now(), 'other-admin'))
+                UPDATE content."SiteProfiles" SET "PreviousVersionId" = "AppliedVersionId", "AppliedVersionId" = $1 WHERE "Id" = $2
+                """, connection, transaction)
+            {
+                Parameters = { new Npgsql.NpgsqlParameter { Value = Guid.CreateVersion7() }, new Npgsql.NpgsqlParameter { Value = profileId } },
+            };
+            await edit.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            waiting = _runner.RunAsync(job);
+            await BlockedAsync();
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        (await waiting).ShouldBe(new JobResult.FatalError(SiteProfileRows.ConflictCode));
+        (await PointersAsync(profileId)).ShouldBe("3|2");
+
+        async Task BlockedAsync()
+        {
+            for (var i = 0; await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%content."SiteProfiles"%'
+                """) == 0; i++)
+            {
+                i.ShouldBeLessThan(200, "the rollback never waited for the profile's row");
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    /// <summary>The numbers of the applied version and the one applied before it, <c>applied|previous</c>, a dash for none.</summary>
+    private Task<string> PointersAsync(Guid profileId) => Sql.ScalarAsync<string>(database.Connection(null), """
+        SELECT coalesce(a."Number"::text, '-') || '|' || coalesce(b."Number"::text, '-')
+        FROM content."SiteProfiles" p LEFT JOIN content."SiteProfileVersions" a ON a."Id" = p."AppliedVersionId"
+        LEFT JOIN content."SiteProfileVersions" b ON b."Id" = p."PreviousVersionId" WHERE p."Id" = $1
+        """, profileId);
+
     /// <summary>A re-learned version stored <c>proposed</c> (as a failed check leaves it): the umea.se profile, unlike the applied preset.</summary>
     private Task ProposeAsync(Guid profileId, int number, int againstVersion = 1) => Sql.ExecuteAsync(database.Connection(null), """
         INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt", "Sample")

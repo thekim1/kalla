@@ -483,9 +483,17 @@ The error code `setup_test_required` comes with HTTP status 409. The admin UI sh
 
 The error code `sign_in_not_configured` comes with HTTP status 409. The admin UI shows “Sign-in is not set up yet. Contact the platform team.” The admin API's own text is “Sign-in is not set up yet.”
 
+## site_profile_change_pending
+
+The error code `site_profile_change_pending` comes with HTTP status 409. The admin UI shows “An earlier change to this profile has not finished yet. Wait a moment, reload the page and try again.” The admin API's own text is “An earlier change to this site profile has not finished yet. Try again in a moment.”
+
 ## site_profile_invalid
 
 The error code `site_profile_invalid` comes with HTTP status 400. The admin UI shows “The site profile field {field} is not valid: {problem}” The admin API's own text is “The site profile field {field} is invalid: {problem}”
+
+## site_profile_no_previous_version
+
+The error code `site_profile_no_previous_version` comes with HTTP status 409. The admin UI shows “There is no version to go back to: either no other version has been in use, or it is not known which was. A version in the history can still be restored by its number.” The admin API's own text is “The site profile has no recorded previous version to go back to. Name the version to restore.”
 
 ## site_profile_not_proposed
 

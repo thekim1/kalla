@@ -52,7 +52,8 @@ Every role can see the documents waiting for a removal decision and download the
 
 The *Run* page shows, from the top: the breadcrumb, the title with the state badge and the buttons, the card of a
 continued run, the *Progress* card while the run is going, the five counts, the removal waiting for a decision, the
-website report, the cards about pages fetched with a browser and the websites' politeness, and *Documents in the run*.
+website report, the cards about failures, traps, deletions, the websites' site profiles, pages fetched with a browser and
+the websites' politeness, and *Documents in the run*.
 A card appears only when the run has something to put in it. Each part has a section below.
 
 ### The state badge
@@ -175,6 +176,22 @@ and one example address. The card is shown only when the run met one.
 *Removed*, *Kept by decision*, *Dropped* (when the removal was confirmed, the page had been found again or was already
 gone) and *Replaced by a later run* (a newer run reached its end while the decision still waited). A count of zero is
 shown in grey. The card is shown only when the run proposed a removal.
+
+### Site profile
+
+*Site profile*, a card on the *Run* page of a *Website* source, shows how well the pages of each website read in the
+run, compared with the pages read earlier under the same site profile. The profile says which part of a page is
+content. Three lines give the value before the run → the value in the run: *Pages where the main content was not found*,
+*Boilerplate share* (how much of the text is menus, footers and the like) and *Text on a typical page*. *Change* says in
+words what got worse, if anything did, or that there were too few pages to compare; at least 5 are needed both before the
+run and in it. The card is shown only when the run compared a website that has a site profile.
+
+*Learned again*, a line of the card *Site profile*, says whether the run asked for the profile to be learned again and
+what came of it: a new version was put to use, it was saved as a proposal for a platform administrator, the result was
+the same as before, or it did not succeed. A website is learned at most once a week, so the line can say until when the
+learning was put off. "No result is recorded for this run." means that the learning has not ended, or that another run
+had already asked for the same website; the result is then shown on that run. A platform administrator has a link to
+the website's profile, with its history, under [Settings](platform-settings.md#site-profile-history).
 
 ### Documents in the run
 

@@ -12,11 +12,13 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
+import { useFollowedJobs } from '@/composables/useFollowedJobs'
 import { useLoadable } from '@/stores/loadable'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { gatewayHref } from '@/utils/gateway'
 import { COMMON, PLATFORM } from '@/utils/labels'
+import { jobMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import CopyValue from './CopyValue.vue'
 import EmbeddingCanaryPanel from './EmbeddingCanaryPanel.vue'
@@ -24,6 +26,7 @@ import EmbeddingProfilesPanel from './EmbeddingProfilesPanel.vue'
 import GatewayContextPanel from './GatewayContextPanel.vue'
 import SecretOnce from './SecretOnce.vue'
 import GenericForm from './GenericForm.vue'
+import SiteProfileHistory from './SiteProfileHistory.vue'
 import { withModelFields } from './modelFields'
 import { gatewayAdminUrl, resourceById, rowsOf, urlOf, type Operation, type ResourceColumn, type ResourcePanel, type Row, type RowAction } from './resources'
 import { fieldsOf, loadOpenApi, requestSchema, type FieldSpec, type OpenApiDocument } from './schema'
@@ -53,6 +56,12 @@ const openForm = shallowRef<OpenForm | null>(null)
 const formKey = ref(0)
 const opening = ref(false)
 const openError = ref<unknown>(null)
+/** Whether the open form has unsaved changes. */
+const formDirty = ref(false)
+/** The open row changed under a form with unsaved changes. */
+const changedMeanwhile = ref(false)
+/** Counts the re-reads of the open row, so its history is read again with it. */
+const revision = ref(0)
 const secret = ref<string | null>(null)
 
 const columns = computed<ResourceColumn[]>(() => resource.value?.columns ?? [])
@@ -90,7 +99,7 @@ const rowId = computed(() => (typeof selected.value?.id === 'string' ? selected.
 async function load(): Promise<void> {
   if (!resource.value) return
   if (resource.value.gatewayPage) void gatewayAdminUrl().then((url) => (adminUrl.value = url))
-  await rows.run(() => rowsOf(resource.value!))
+  if (await rows.run(() => rowsOf(resource.value!))) openFromAddress()
 }
 
 function editable(row: Row): boolean {
@@ -119,11 +128,15 @@ function schemaOf(doc: OpenApiDocument, operation: Operation, url: string) {
   return requestSchema(doc, operation.method, operation.path) ?? requestSchema(doc, operation.method, url)
 }
 
+/** The newest `show`: an older one that ends later changes nothing. */
+let showing = 0
 async function show(title: string, submitLabel: string, operation: Operation, row: Row | null, initial: () => Promise<Row> | Row): Promise<void> {
   const r = resource.value!
+  const mine = ++showing
   drawerOpen.value = true
   secret.value = null
   openError.value = null
+  changedMeanwhile.value = false
   opening.value = true
   try {
     const doc = await loadOpenApi()
@@ -131,21 +144,26 @@ async function show(title: string, submitLabel: string, operation: Operation, ro
     const modelFields = (row && operation === r.update ? r.modelFields?.(row) : undefined) ?? []
     // Without `level`: availability at the platform ceiling, where V32 checks the settings' models.
     const [start, models] = await Promise.all([initial(), modelFields.length ? api.gateway.models() : []])
+    if (mine !== showing) return
+    const required = (operation as Partial<RowAction>).required ?? []
     openForm.value = {
       title,
       submitLabel,
       operation,
       url,
-      fields: withModelFields(fieldsOf(doc, schemaOf(doc, operation, url)), modelFields),
+      fields: withModelFields(fieldsOf(doc, schemaOf(doc, operation, url)), modelFields)
+        // An empty nullable field is sent as null; a required one is refused in the form.
+        .map((f) => (required.includes(f.name) ? { ...f, required: true, nullable: false } : f)),
       initial: start,
       models,
     }
     formKey.value++
   } catch (e) {
+    if (mine !== showing) return
     openForm.value = null
     openError.value = e
   } finally {
-    opening.value = false
+    if (mine === showing) opening.value = false
   }
 }
 
@@ -174,13 +192,17 @@ const rowActions = computed(() => (selected.value ? (resource.value?.actions ?? 
 async function runAction(action: RowAction): Promise<void> {
   const r = resource.value!
   const row = selected.value!
-  const doc = await loadOpenApi()
-  if (fieldsOf(doc, schemaOf(doc, action, urlOf(action.path, row, r.key))).length > 0) {
+  openError.value = null
+  const hasForm = async () => {
+    const doc = await loadOpenApi()
+    return fieldsOf(doc, schemaOf(doc, action, urlOf(action.path, row, r.key))).length > 0
+  }
+  if (!action.body && (await hasForm())) {
     await show(action.label, action.label, action, row, () => ({}))
   } else {
     if (action.confirm && !window.confirm(action.confirm(row))) return
     try {
-      saved(await request(action.method.toUpperCase() as 'POST' | 'PUT', urlOf(action.path, row, r.key)))
+      saved(await request(action.method.toUpperCase() as 'POST' | 'PUT', urlOf(action.path, row, r.key), action.body ? { body: action.body(row) } : undefined))
     } catch (e) {
       openError.value = e
     }
@@ -208,14 +230,62 @@ async function remove(): Promise<void> {
   }
 }
 
-function saved(response: unknown): void {
+function saved(response: unknown, body?: Row): void {
   const value = response && typeof response === 'object' ? (response as Row) : null
   // A new, rotated or revealed key carries its secret once (identity design §6.4).
   secret.value = typeof value?.secret === 'string' ? value.secret : null
   if (!secret.value) drawerOpen.value = false
   openForm.value = null
+  if (resource.value?.followJobs && typeof value?.jobId === 'string') {
+    ui.notify(PLATFORM.siteProfiles.sent)
+    // A row by its title; a new one by the first column's value as entered.
+    follow(value.jobId, selected.value ? rowTitle(selected.value) : String(body?.[resource.value.columns[0]!.key] ?? ''))
+    return
+  }
   ui.notify(PLATFORM.form.saved)
   void load()
+}
+
+// The commands of the rows' changes (resource.followJobs), each followed to its own end and named by its row: the rows are
+// read again when one has run. One the worker refused (another admin's version applied meanwhile), or whose end could not be
+// read, is said above the list, as the drawer is closed by then; it goes when the row is changed again.
+const commands = useFollowedJobs()
+const failures = ref<{ name: string; message: string }[]>([])
+function follow(jobId: string, name: string): void {
+  failures.value = failures.value.filter((f) => f.name !== name)
+  commands.follow(jobId, async (job) => {
+    const S = PLATFORM.siteProfiles
+    if (job?.state === 'succeeded') ui.notify(S.done(name))
+    else failures.value.push({ name, message: job ? S.notDone(name, jobMessage(job.lastError ?? job.state)) : S.notKnown(name) })
+    await load()
+    refreshDrawer()
+  })
+}
+
+/** After a re-read: an open row that changed is shown as it is now, its form too unless something is entered in it. */
+function refreshDrawer(): void {
+  const r = resource.value
+  const before = selected.value
+  if (!r || !before || !drawerOpen.value || secret.value) return
+  const now = rows.data.value.find((row) => row[r.key] === before[r.key])
+  if (!now || JSON.stringify(now) === JSON.stringify(before)) return
+  revision.value++
+  if (formDirty.value || (openForm.value && openForm.value.operation !== r.update)) {
+    selected.value = now
+    changedMeanwhile.value = true
+  } else edit(now)
+}
+
+// `?open=<id>` (the run page's link to a site profile) opens that row's drawer once the list has been read, so also after
+// Retry; the address keeps no trace, so a reload does not reopen it.
+let wanted = typeof route?.query.open === 'string' ? route.query.open : null
+function openFromAddress(): void {
+  const r = resource.value
+  if (!wanted || !r) return
+  const row = rows.data.value.find((x) => String(x[r.key]) === wanted)
+  wanted = null
+  void router?.replace({ query: { ...route!.query, open: undefined } })
+  if (row) edit(row)
 }
 
 // A shown-once secret does not stay in memory after the drawer closes.
@@ -226,6 +296,8 @@ watch(drawerOpen, (open) => {
 watch(() => props.resource, () => {
   drawerOpen.value = false
   adminUrl.value = null
+  failures.value = []
+  commands.stop()
   void load()
 }, { immediate: true })
 </script>
@@ -267,6 +339,7 @@ watch(() => props.resource, () => {
       <div v-if="testCount > 0" class="mb-4" data-test="show-test">
         <CheckField v-model="showTest" :label="PLATFORM.gatewayModels.showTest" :description="PLATFORM.gatewayModels.showTestHint(testCount)" />
       </div>
+      <InlineError v-for="f in failures" :key="f.name" :message="f.message" class="mb-4" data-test="change-failed" />
       <AsyncState :loading="rows.loading.value" :error="rows.error.value" :empty="shownRows.length === 0" @retry="load">
         <DataTable
           :columns="columns" :rows="shownRows" :row-key="(row) => String(row[resource!.key])" :caption="resource.label"
@@ -288,6 +361,7 @@ watch(() => props.resource, () => {
           <CopyValue :value="rowId" />
         </div>
         <p v-if="opening">{{ COMMON.loading }}</p>
+        <InlineError v-if="changedMeanwhile" :message="PLATFORM.siteProfiles.changedMeanwhile" tone="warn" class="mb-4" data-test="changed-meanwhile" />
         <InlineError v-if="openError" :message="problemMessage(openError)" class="mb-4" />
         <template v-if="showDetails">
           <section v-for="section in details" :key="section.title" class="mb-6" data-test="details">
@@ -307,12 +381,16 @@ watch(() => props.resource, () => {
         <div v-if="rowActions.length && openForm?.operation === resource.update" class="mb-6 flex flex-wrap gap-2">
           <UiButton v-for="action in rowActions" :key="action.id" :data-test="`action-${action.id}`" @click="runAction(action)">{{ action.label }}</UiButton>
         </div>
+        <SiteProfileHistory
+          v-if="selected?.appliedVersion && resource.history === 'site-profile' && openForm?.operation === resource.update" :key="`${String(selected.id)}-${revision}`"
+          :profile-id="String(selected.id)" class="mb-6"
+        />
         <div v-if="selected && resource.remove && openForm?.operation === resource.update" class="mb-6 flex justify-end">
           <UiButton variant="danger" icon="delete" :loading="removing" data-test="delete" @click="remove">{{ PLATFORM.actions.delete }}</UiButton>
         </div>
         <GenericForm
           v-if="openForm" :key="formKey" :form-id="`platform-${resource.id}`" :fields="openForm.fields" :initial="openForm.initial"
-          :method="openForm.operation.method" :url="openForm.url" :submit-label="openForm.submitLabel" :models="openForm.models" @saved="saved" @cancel="drawerOpen = false"
+          :method="openForm.operation.method" :url="openForm.url" :submit-label="openForm.submitLabel" :models="openForm.models" @saved="saved" @dirty="formDirty = $event" @cancel="drawerOpen = false"
         />
       </template>
     </UiDrawer>
