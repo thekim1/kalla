@@ -97,12 +97,17 @@ fail() {
   dc logs --no-color --tail 60 2>&1 | sed -E 's/(Setup code: )[0-9A-Za-z-]+/\1(hidden)/' >&2 || true
   exit 1
 }
+# remove_stack: the stack with every volume of its project, also those that only the earlier release's file names.
+remove_stack() {
+  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  docker volume ls -q --filter "label=com.docker.compose.project=$project" | xargs -r docker volume rm >/dev/null 2>&1 || true
+}
 cleanup() {
   if [ "$keep" = 1 ]; then
     echo "Kept: docker compose -p $project -f $stack --env-file $env_file --env-file $test_env ..."
     return
   fi
-  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  remove_stack
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -148,7 +153,7 @@ kept_files() {
 # migration: the migration kalla-migrate's last "Database schema is at migration ..." line names (a JSON log line).
 migration() { dc logs --no-color --no-log-prefix kalla-migrate 2>/dev/null | grep -F 'Database schema is at migration' | grep -o '"Migration":"[^"]*"' | tail -n 1 | cut -d'"' -f4; }
 
-dc down -v --remove-orphans >/dev/null 2>&1 || true
+remove_stack
 
 echo "== the earlier release"
 dc config --images | grep kalla/ | sort -u | sed 's/^/  /'

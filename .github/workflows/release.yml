@@ -45,7 +45,7 @@ on:
         type: string
         default: ''
       portainer_upgrade_from:
-        description: With portainer_boot, boot this earlier release's stack first (X.Y.Z) and upgrade it, instead of a first boot
+        description: With portainer_boot, boot this earlier release's stack first (X.Y.Z, 0.9.1 or later) and upgrade it, instead of a first boot
         type: string
         default: ''
       rebuild_postgres:
@@ -173,6 +173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$FROM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$FROM' is not X.Y.Z"; exit 1; }
+          [ "$(printf '%s\n' "$FROM" 0.9.1 | sort -V | head -n1)" = 0.9.1 ] || {
+            echo "::error::a stack from before 0.9.1 goes to 0.14.1 first (docs/portainer.md, Upgrade)"; exit 1; }
           bash scripts/ci/release-asset.sh "v$FROM" compose.portainer.yaml "dist/from-$FROM/compose.portainer.yaml"
           bash deploy/tests/portainer-upgrade-boot.sh "dist/from-$FROM/compose.portainer.yaml" dist/compose.portainer.yaml \
             --from-env "deploy/tests/fixtures/stack-$FROM.env" --version "$VERSION"

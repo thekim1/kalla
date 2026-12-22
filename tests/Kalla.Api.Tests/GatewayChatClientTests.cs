@@ -341,6 +341,34 @@ public sealed class GatewayChatClientTests
     }
 
     [Fact]
+    public async Task A_streams_total_limit_counts_from_the_call_and_not_from_its_headers()
+    {
+        // The headers take 1.2 s of the answer's 1 s: the whole body is there to read, and the stream is still over its limit.
+        var options = Options.Create(new ChatOptions { GatewayHeadersTimeoutSeconds = 30, MaxAnswerDurationSeconds = 1 });
+        using var gateway = new StubHandler(async (request, cancellationToken) =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(1200), cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Svar.\"}}]}\n\ndata: [DONE]\n\n", Encoding.UTF8, "text/event-stream"),
+            };
+        });
+        using var loggers = LoggerFactory.Create(_ => { });
+        var client = new GatewayChatClient(gateway, options, loggers.CreateLogger<GatewayChatClient>());
+        using var response = await client.OpenStreamAsync("fors/chat-eu", Residency.Eu, [new ChatMessageIn("user", "Hej?")], 2000, null, Guid.CreateVersion7(), Ct);
+
+        var cut = await Should.ThrowAsync<ChatException>(async () =>
+        {
+            await foreach (var _ in client.ReadAsync(response, Ct))
+            {
+            }
+        });
+
+        (cut.Status, cut.Code, cut.TimedOut).ShouldBe((502, "stream_interrupted", true));
+    }
+
+    [Fact]
     public async Task A_json_answer_that_never_comes_ends_at_the_answer_duration_as_upstream_unavailable()
     {
         var options = Options.Create(new ChatOptions { GatewayHeadersTimeoutSeconds = 15, MaxAnswerDurationSeconds = 1 });
