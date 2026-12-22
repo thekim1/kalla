@@ -55,6 +55,19 @@
       "maxItems": 5,
       "uniqueItems": true
     },
+    "sitemaps": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https?://"
+      },
+      "description": "A crawl source's sitemaps setting, for learning the site profile of a host without one (connectors design §5.6). Absent with a sourceId: the saved source's. Without a sourceId its presence, empty or not, says that the urls are a crawl's start URLs, whose hosts are learned.",
+      "maxItems": 20
+    },
     "uploadIds": {
       "type": [
         "array",

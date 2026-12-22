@@ -54,6 +54,9 @@ internal sealed record PreviewContent(int Index, string Level, byte[] ContentHas
     /// <summary>An existing document's stored sitemap <c>lastmod</c>.</summary>
     public DateTimeOffset? SitemapLastMod { get; init; }
 
+    /// <summary>The profile the preview learned for the URL's host, or why it did not; null when the host has one or is not learned.</summary>
+    public PreviewProfile? Learned { get; init; }
+
     /// <summary>An existing document (its PII clearance applies to the state shown).</summary>
     public Guid? DocumentId { get; init; }
 
@@ -148,7 +151,7 @@ internal sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider
 /// on its first 50 pages through the normal range planning; <c>embed</c> reports the chunk count and tokens and calls the
 /// gateway only with <c>embed: true</c> (its embedding cache is read, never written); <c>index</c> never runs. An HTML
 /// page with a URL also gets its extraction with the built-in defaults only, next to the one under the host's site
-/// profile (or the preset its fingerprint selects).
+/// profile (the applied one, else the one this preview learned, else the preset its fingerprint selects).
 /// </summary>
 internal sealed class PreviewSegment(
     DetectStage detect,
@@ -202,7 +205,7 @@ internal sealed class PreviewSegment(
                 // The host's applied profile: the HTML parse applies it, and its lastmodReliable admits a stored sitemap
                 // lastmod as the chunk date of any route, as in the live segment (processing design §7).
                 var applied = detected.Route == ParseRoute.Html || content.SitemapLastMod is not null
-                    ? await siteProfiles.AppliedAsync(level, content.Url, ct)
+                    ? await siteProfiles.AppliedAsync(level, content.Url, ct) ?? content.Learned?.Version
                     : null;
                 // The same key as the live segment (incl. the parser build), so a preview reuses live parses read-only.
                 string? parserBuildHash = null;
@@ -361,6 +364,8 @@ internal sealed class PreviewSegment(
         var host = profile?.Profile.Host ?? SiteProfileHost.Of(url) ?? url.IdnHost;
         var defaults = html.Extract(bytes, new HtmlProfileVersion(host, 0, HtmlPresets.Generic.Profile)).Document;
         var before = await run.Store.ShowAsync(content.Index, "site-profile-before", StageNames.Parse, defaults, defaults.Blocks.Count, CutBlocks, cancellationToken);
+        // The host's applied profile wins over the learned one, also when it was applied while the preview ran.
+        var learned = profile is { } used && used.Id == content.Learned?.Version?.Id ? content.Learned : null;
         string? preset = null;
         if (profile is null)
         {
@@ -373,10 +378,14 @@ internal sealed class PreviewSegment(
         {
             Host = host,
             Origin = profile is null ? SiteProfileOrigin.Preset
+                : learned is not null ? SiteProfileOrigin.Learned
                 : await siteProfiles.OriginAsync(profile.Value.Id, cancellationToken) == Domain.Entities.SiteProfileOrigins.Learned ? SiteProfileOrigin.Learned
                 : SiteProfileOrigin.Manual,
-            SiteProfileVersionId = profile?.Id,
+            SiteProfileVersionId = learned is null ? profile?.Id : null,
             PresetId = preset,
+            NotStored = learned is not null,
+            SampledPages = learned?.Pages,
+            Fallback = profile is null ? content.Learned?.Fallback : null,
             Before = before.Path,
             After = after,
         };

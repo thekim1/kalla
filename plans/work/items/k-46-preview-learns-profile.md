@@ -1,13 +1,13 @@
 ---
 id: K-46
-status: ready
+status: done
 order: 800
 waits-on: [K-45]
 area: connectors
 wave: "Self-learning crawl (user, 2026-12-20)"
 ---
 
-# K-46 The source preview learns a new host's profile and shows it, storing nothing (#160)
+# K-46 The source preview learns a new host's profile and shows it, storing nothing (#160) (#1654)
 
 - **Do:** connectors §5.6 *Learning* and admin design §6.4 as changed on 2026-12-20. Today the preview shows the
   detected preset for a host without a profile (`PreviewSegment.BeforeAfterAsync`, `PreviewSegment.cs:356-380`;

@@ -1112,6 +1112,7 @@ export const SOURCE = {
     report: 'Make it searchable and show it in the report (personal identity numbers are always kept out)',
   } as Record<'hold' | 'report', string>,
   preview: 'Preview',
+  previewCrawlHint: 'For a new website it also reads up to about 60 more of its pages to learn which parts are the content, which can take up to two minutes.',
   previewFirst: 'Only the first 5 addresses are previewed.',
   previewHint: 'Fetches up to 5 of the addresses and shows what is left of the pages. Nothing is saved.',
   previewResult: 'Result of the preview',
@@ -1184,7 +1185,19 @@ export const PREVIEW = {
     personnummer: 'Personal identity numbers', samordningsnummer: 'Coordination numbers', email: 'Email addresses', emailExternal: 'External email addresses',
     phone: 'Phone numbers', name: 'Names',
   } as Record<string, string>,
+  /** Why a crawl's website without a profile shows the preset (`siteProfile.fallback`). */
+  profileFallbacks: {
+    off: 'No profile was learned for the website: learning is switched off here.',
+    time: 'No profile was learned for the website: there was too little time to read enough of its pages.',
+    pages: 'No profile was learned for the website: fewer than ten of its pages could be read.',
+    listing: 'No profile was learned for the website: its robots.txt or a sitemap could not be read, so too few pages were found.',
+    'other-host': 'No profile was learned for the website: the page is on a different website from the start addresses.',
+    error: 'No profile was learned for the website: something went wrong while learning. Run the preview again.',
+  } as Record<string, string>,
   profileGeneric: (host: string) => `Site profile for ${host}: none, general rules`,
+  profileLearned: (host: string) => `Site profile for ${host}: learned by Källa`,
+  profileLearnedNow: (host: string, pages: number) =>
+    `Site profile for ${host}: Learned from ${formatNumber(pages)} sampled ${pages === 1 ? 'page' : 'pages'}; saved when the source first fetches`,
   profileManual: (host: string) => `Site profile for ${host}: own profile`,
   profilePreset: (host: string, preset: string) => `Site profile for ${host}: the preset ${preset}`,
   reused: 'reused',

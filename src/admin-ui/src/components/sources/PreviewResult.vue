@@ -39,7 +39,13 @@ const profileLine = computed(() => {
   const p = document.value?.siteProfile
   if (!p) return null
   if (p.origin === 'manual') return PREVIEW.profileManual(p.host)
+  if (p.origin === 'learned') return p.notStored ? PREVIEW.profileLearnedNow(p.host, p.sampledPages ?? 0) : PREVIEW.profileLearned(p.host)
   return p.presetId ? PREVIEW.profilePreset(p.host, p.presetId) : PREVIEW.profileGeneric(p.host)
+})
+/** Why the website shows a preset although the preview would have learned its profile. */
+const fallbackLine = computed(() => {
+  const reason = document.value?.siteProfile?.fallback
+  return reason ? (PREVIEW.profileFallbacks[reason] ?? PREVIEW.profileFallbacks.error) : null
 })
 
 function shortName(d: PreviewDocument, i: number): string {
@@ -119,6 +125,7 @@ const stateTone = (state: string) => (state === 'succeeded' ? 'ok' : state === '
         </li>
       </ol>
       <p v-if="profileLine" class="text-small" data-test="site-profile">{{ profileLine }}</p>
+      <p v-if="fallbackLine" class="text-small text-fg-2" data-test="site-profile-fallback">{{ fallbackLine }}</p>
 
       <SegmentedControl v-if="views.length > 1" v-model="view" :options="views" :label="PREVIEW.view" />
 

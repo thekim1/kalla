@@ -61,6 +61,11 @@ public sealed record StagePreviewPayload : JobPayload
     [SchemaKeyword("uniqueItems", "true")]
     public IReadOnlyList<string>? Urls { get; init; }
 
+    [Description("A crawl source's sitemaps setting, for learning the site profile of a host without one (connectors design §5.6). Absent with a sourceId: the saved source's. Without a sourceId its presence, empty or not, says that the urls are a crawl's start URLs, whose hosts are learned.")]
+    [MaxLength(20)]
+    [SchemaItems(MaxLength = 2048, Pattern = "^https?://")]
+    public IReadOnlyList<string>? Sitemaps { get; init; }
+
     [Description("Upload slots (content.Uploads.Id) of the source.")]
     [MinLength(1)]
     [MaxLength(5)]
