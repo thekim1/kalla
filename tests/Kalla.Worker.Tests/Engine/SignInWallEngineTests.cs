@@ -65,7 +65,7 @@ public sealed class SignInWallEngineTests(RagDatabaseFixture database, FakeGatew
             Wall(site, Crawled.Keys, "a");
             var (runId, run) = await RunAsync(seed);
 
-            (await ItemsAsync(runId, "a")).ShouldBe(Expected(site, Crawled, "a"));
+            (await ItemsAsync(runId, "a")).ShouldBe(Expected(site, Crawled, "a", $"{site.Url("/p/a").AbsoluteUri} unchanged -"));
             (run.Deleted, run.ProposedDeletions, run.Added, run.Updated).ShouldBe((0, 0, 0, 0));
             (await DocumentsAsync(seed)).ShouldBe(before);
             (await CompleteAsync(runId)).ShouldBeTrue("the run could have proposed not-seen deletions");

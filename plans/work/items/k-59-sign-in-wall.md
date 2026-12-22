@@ -1,13 +1,13 @@
 ---
 id: K-59
-status: ready
+status: done
 order: 801
 waits-on: []
 area: connectors
 wave: "Sources that need a sign-in (user, 2026-12-22)"
 ---
 
-# K-59 A site that starts to need a sign-in loses no content (#1660)
+# K-59 A site that starts to need a sign-in loses no content (#1660) (#1673)
 
 - **Do:** the proposal's phase 0 (`plans/proposals/signed-in-sources.md`, *What the code does today* and *Knowing that it is
   signed out*), for every source, open ones too. No new setting and no credential.

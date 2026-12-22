@@ -24,6 +24,8 @@ public sealed class PageLatencyTests
         PageLatency.Of(Content(FetchModes.Browser), Elapsed).ShouldBeNull();
         PageLatency.Of(new FetchOutcome.Transient(RenderReasons.Timeout, null, true), Elapsed).ShouldBeNull();
         PageLatency.Of(new FetchOutcome.Transient(RenderReasons.Unavailable, null, true), Elapsed).ShouldBeNull();
+        PageLatency.Of(new FetchOutcome.Failed("http.sign_in_page") { Rendered = true }, Elapsed).ShouldBeNull();
+        PageLatency.Of(new FetchOutcome.Failed("http.sign_in_page"), Elapsed).ShouldBe(Elapsed, "a sign-in page fetched over HTTP");
     }
 
     private static FetchOutcome.Content Content(string mode) =>

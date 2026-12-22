@@ -165,6 +165,43 @@ public sealed class SignInPreviewTests(RagDatabaseFixture database, FakeGatewayF
         }
     }
 
+    [Fact]
+    public async Task Sign_in_pages_are_no_sample_of_how_the_site_builds_its_pages()
+    {
+        // Twelve listed pages, enough to learn a site profile from, each with the sign-in form at its own address.
+        await using var site = await SignInSite.StartAsync();
+        site.Sections = ["p", .. Enumerable.Range(1, 12).Select(i => $"s{i}")];
+        site.Sitemap = [.. site.Sections.Skip(1).Select(s => $"/{s}/z")];
+        foreach (var path in site.Sitemap)
+        {
+            site.Walls[path] = WallKind.Form;
+        }
+
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/p/z").AbsoluteUri } });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await using var worker = await EngineKit.StartWorkerAsync(database, site.Site, gateway, BlobRoot,
+            settings: new Dictionary<string, string?> { ["Crawl:LearnSiteProfiles"] = "true" });
+        try
+        {
+            var result = await ResultAsync<StagePreviewResult>(await EnqueueAsync(seed, new StagePreviewPayload
+            {
+                CollectionId = seed.CollectionId,
+                PipelineVersionId = seed.VersionId,
+                Urls = [site.Url("/p/z").AbsoluteUri],
+                Sitemaps = [],
+                UntilStage = "parse",
+            }));
+
+            var profile = result.Documents[0].SiteProfile.ShouldNotBeNull();
+            (profile.Fallback, profile.SampledPages).ShouldBe((SiteProfileFallback.Pages, null));
+            site.Hits.Count(h => h.Contains("/z", StringComparison.Ordinal) && !h.Contains("/p/", StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(12);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
     private static string Host(SignInSite site, bool elsewhere) => $"{(elsewhere ? TestSite.SecureHost : TestSite.Host)}:{site.Site.Port}";
 
     private static (PreflightState, string, string?, string?)[] Reached(PreflightResult result) =>
