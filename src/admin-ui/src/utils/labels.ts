@@ -1454,7 +1454,7 @@ export const FILES = {
   purge: 'Deleted on',
   quarantine: 'Quarantine',
   quarantineEmpty: 'No files in quarantine.',
-  quarantineLead: 'Files in which the virus scan found malware. They are kept for 30 days and cannot be downloaded.',
+  quarantineLead: 'Files in which the virus scan found malware. They cannot be downloaded, and each is removed in the night after its date.',
   reading: 'Reading the folder…',
   ready: (n: number) => `${n} ${n === 1 ? 'file' : 'files'} ready`,
   remove: 'Remove from the list',
@@ -1619,7 +1619,7 @@ export const PLATFORM = {
     blobPurgeDelayDays:
       'How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files.',
     quarantineRetentionDays:
-      'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it. Files are not yet removed automatically when that time has passed.',
+      'How long a file held back by the malware scan is kept, 1 to 3,650 days. It then leaves the list the next night, and its stored copy is purged as a deleted file’s is. A change applies to files held back after it.',
     percent: 'A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100.',
     minCount: 'Fewer removed documents than this never make a run wait for the share above.',
     maxCount: 'A run that would remove more documents than this always waits, whatever the share. Not below the fewest.',

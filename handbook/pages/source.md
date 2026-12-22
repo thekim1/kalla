@@ -392,8 +392,9 @@ marked with its kind. Opening it is recorded in the audit log.
 *Held and quarantined*, the last card of the *Source* page, has two parts. *Kept documents* lists documents that were
 kept when a removal was stopped: "They are not removed even if they are not found." Each shows when and by whom it was
 kept and when it was last seen; "No kept documents." when there are none. *Quarantine* lists files in which the virus
-scan found malware, kept for 30 days and never downloadable, with the *Finding*, when it was *Detected* and the date it is
-*Deleted on*; "No files in quarantine." when there are none.
+scan found malware, never downloadable, with the *Finding*, when it was *Detected* and the date it is *Deleted on*: it
+leaves the list in the night after that date (30 days after it was found, unless the platform's *Retention* settings say
+otherwise). "No files in quarantine." when there are none.
 
 ### Release all
 

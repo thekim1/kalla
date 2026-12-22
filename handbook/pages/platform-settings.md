@@ -282,9 +282,10 @@ only: it changes no rule, and nothing on it can be edited. How a document is mar
 deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges older
 files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
 it for ever) is how long audit log entries are kept: older ones are removed each night. *Quarantined files kept (days)*
-(default 30 days) is how long a file held back by the malware scan is to be kept: it sets each file's removal date when
-the file is held back, so a change applies to files held back after it, and those already held keep their date. Files
-are not yet removed automatically when that date passes. The fields are listed in
+(default 30 days) is how long a file held back by the malware scan is kept: it sets each file's removal date when the
+file is held back, so a change applies to files held back after it, and those already held keep their date. In the night
+after that date the file leaves the list, and its stored copy then waits *Deleted files kept (days)* before it is purged,
+as a deleted file does. The fields are listed in
 [Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard
