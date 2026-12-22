@@ -122,6 +122,9 @@ describe('How a document was read (processing §3.5)', () => {
   it('puts the older parses behind a closed disclosure, in their order', async () => {
     await open(detail({ parseObservations: [read(9), read(8, { score: 0.5 }), read(7, { parseRule: null, strategy: 'docling-ocr-force' })] }))
     const older = page().querySelector<HTMLDetailsElement>('[data-test=parse-older]')!
+    // The score's hint is under the latest one only.
+    expect([...page().querySelectorAll('[data-test=parse-score-hint]')].map((h) => h.textContent)).toEqual([DOCUMENT.parseQuality.scoreHint])
+    expect(older.textContent).not.toContain(DOCUMENT.parseQuality.scoreHint)
     expect(older.open).toBe(false)
     expect(older.querySelector('summary')!.textContent!.trim()).toContain('2 earlier readings')
     expect([...older.querySelectorAll('li')].map((l) => [...l.children].map((c) => c.textContent))).toEqual([

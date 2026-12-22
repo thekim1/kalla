@@ -30,7 +30,12 @@ const metric = (name: string): number | undefined => latest.value?.metrics[name]
           <span class="grid gap-0.5" data-test="parse-method"><span v-for="line in methodLines(latest)" :key="line">{{ line }}</span></span>
         </DetailRow>
         <DetailRow v-if="latest.parseRule" :label="L.rule"><span data-test="parse-rule">{{ ruleText(latest.parseRule) }}</span></DetailRow>
-        <DetailRow :label="L.score"><span class="tabular" data-test="parse-score">{{ formatRatio(latest.score) }}</span></DetailRow>
+        <DetailRow :label="L.score">
+          <span class="grid gap-0.5">
+            <span class="tabular" data-test="parse-score">{{ formatRatio(latest.score) }}</span>
+            <span class="text-small text-fg-2" data-test="parse-score-hint">{{ L.scoreHint }}</span>
+          </span>
+        </DetailRow>
         <DetailRow v-if="metric('ocrConfidence') !== undefined" :label="L.ocrConfidence">
           <span class="tabular" data-test="parse-ocr">{{ formatRatio(metric('ocrConfidence')) }}</span>
         </DetailRow>

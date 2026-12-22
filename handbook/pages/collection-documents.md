@@ -75,8 +75,9 @@ document of its own, and an attachment links to its e-mail. Everyone who can see
 
 ### Parse quality
 
-*Parse quality*, at the end of a document's details, shows how well the text could be read from the document the last time
-it was processed. A row that does not apply to the document is left out: a web page has no rule, no tables and no pages.
+*Parse quality*, at the end of a document's details, shows how well the document could be read, the last time its
+text was read. A later run that fails before the text is read leaves it as it was. A row that does not apply to the
+document is left out: a web page has no *Rule*, no *Tables* and no *Empty pages*.
 
 | Row | What it says |
 |---|---|
@@ -87,6 +88,11 @@ it was processed. A row that does not apply to the document is left out: a web p
 | *OCR confidence* | How sure the text recognition was, on the pages that needed it. |
 | *Tables* | How many tables were found. |
 | *Empty pages* | The share of the pages where no text was found although the page is not blank. |
+
+### What does a low score or 0 tables in Parse quality mean?
+
+In a document's *Parse quality*, tables are not looked for on pages read as *Text stored in the file*; the
+other methods find them. So 0 *Tables* for such a document does not mean that it has none.
 
 A short document gets a low *Score* even when all its text was read, since the score counts the amount of text. A low
 *OCR confidence* or many *Empty pages* means the assistants may miss or misread parts of the document; a better scan, or

@@ -836,7 +836,7 @@ export const DOCUMENT = {
   /** How the document was read (processing §3.5): the latest parse, and the older ones behind a disclosure. */
   parseQuality: {
     title: 'Parse quality',
-    lead: 'How well the text could be read from the document the last time it was processed.',
+    lead: 'How well the document could be read, the last time its text was read.',
     none: 'Nothing is recorded about how this document was read.',
     observed: 'Read',
     method: 'Method',
@@ -844,6 +844,8 @@ export const DOCUMENT = {
     share: (method: string, share: string) => `${method}: ${share} of the pages`,
     rule: 'Rule',
     score: 'Score',
+    /** Under the latest score: it reads right for a high one too. */
+    scoreHint: 'Counts the amount of text per page and how clean it is, so a short document scores low even when all of it was read.',
     ocrConfidence: 'OCR confidence',
     tables: 'Tables',
     emptyPages: 'Empty pages',

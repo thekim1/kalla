@@ -86,7 +86,7 @@ watch(
           <UiBadge :tone="searchable ? 'ok' : 'neutral'" :label="searchable ? COLLECTION.live : COLLECTION.notLive" data-test="document-state" />
         </DetailRow>
         <DetailRow v-if="latest" :label="DOCUMENT.outcome">
-          <span class="grid gap-1">
+          <span class="grid justify-items-start gap-1">
             <UiBadge :tone="outcomeTone(latest)" :label="outcomeText(latest)" />
             <span v-if="latest.reason" class="text-small text-fg-2">{{ jobMessage(latest.reason) }}</span>
           </span>
