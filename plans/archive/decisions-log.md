@@ -288,3 +288,97 @@ it here.
   copies are unchanged since that release's tag, so a stack update no longer restarts the database for a release that
   does not change it (Decisions "Postgres hosting"). Dropping the per-release labels (not reliable: a rebuild may still
   change the image) and only announcing the restart in each release were not taken.
+- 2026-12-12, user (main session, one question with four alternatives, #1403): `/help` joins the pages an answer of
+  the admin assistant may link to without a tool result; the settings route stays plain text, as only a platform
+  admin can open it. Admin design §18.9; item K-24.
+- 2026-12-13, user (main session, one question with four alternatives, #1421): the adaptive embedding limit compares
+  each minute's p95 per call with a baseline of its own batch-size band (1–8, 9–32, 33–64 inputs), so small calls no
+  longer set the baseline for full batches. Item K-36.
+- 2026-12-13, user (main session, two questions with four alternatives each, #1505): a page that fails for good raises
+  `Documents.ConsecutiveFailures` for crawls as for URL lists, so `persistent-failure` applies to both (connectors
+  §5.4, §13.1; item K-37); the increment moves into the fenced terminal commit as part of K-30.
+- 2026-12-13, user (main session, one question with four alternatives, #1271 point 7): the Feedback page's *Comment*
+  filter and column go until comments are stored. In item K-26.
+- 2026-12-13, user (main session, one question with four alternatives, #1434): a job the reaper reclaims is fenced by
+  a lease number per job that every dequeue and reclaim raises and every lease check reads. Item K-30; the engine
+  design's lines follow on a design branch.
+- 2026-12-13, user (main session, #1190): the `/mcp` per-user limit stays in process until Källa has a Redis of its
+  own, so two `kalla-api` instances allow up to twice `Mcp:CallsPerMinutePerUser`. Not chosen: counting in Postgres, a
+  Redis for Källa now, halving the limit per slot. The shared store and department audiences are later work in the
+  roadmap; tools §7.6 says so.
+- 2026-12-13, user (main session, four questions with four alternatives each, #1374): new entry "Monitoring": OTLP
+  push with Källa's own `KALLA_OTEL_ENDPOINT` (falling back to `FORS_OTEL_ENDPOINT` in the Portainer stack only) and
+  its own sampler variables without a fallback; kalla-admin emits the queue gauges and the backup's gauges.
+- 2026-12-13, user (main session, questions with four alternatives each): Open WebUI's data backup stays with the
+  data protection officer and the DPIA (G1, W2; to-verify 185); the gold set's scope is postponed; the support
+  chatbot's open features (F1, F2, F5, F9) are not expanded now; SA-13 (`.markdown` uploads) becomes item K-38.
+- 2026-12-13, user (main session, four questions with four alternatives each, #1376): "Personal data": the review's
+  decisions are stored in columns of their own, a reject holds in every classification, the report covers every
+  public source with one *Not reviewed* rule, and the false-positive summary is read from the documents.
+- 2026-12-13, user (main session, three questions with four alternatives each, #1379): "Postgres hosting": the
+  Portainer stack is backed up and restored by two scripts (`pg_dump` of both databases, the uploads, a manifest),
+  the gateway's keys join the escrow set, Open WebUI's data stays out until W2/G1, and the boot test restores data
+  written by SQL.
+- 2026-12-14, user (main session, one question with four alternatives): the crawl report's failures by reason, traps,
+  `lastmod` skips and deletions are built from what a run already stores (`RunItems`, `CrawlRuns.TrapStats`,
+  `DeletionProposals`) and shown on the run page; exclusions, duplicates, short pages and noise stay later
+  (connectors design §5.5, admin design §5.5.3). Item K-40.
+- 2026-12-14, user (main session, one question with four alternatives, #1519): the failure count's reset on a seen
+  page checks the job's lease in the same statement, and a crawl's abandon commits in the fenced terminal commit as the
+  give-up already does, so a reclaimed stale execution writes nothing (engine design §7.5). Item K-39.
+- 2026-12-15, user (main session, three questions with four alternatives or fewer, #1542, #1540, #1535): the admin
+  assistant's page context sends the tab the page shows, which `PageHeader` registers from `helpTab` (the source
+  corrected on 2026-12-16, after the review found pages that keep a tab without `useTabQuery`), so a page's default tab
+  is sent too (admin design §18.2; item K-41, after K-25). An item names no line of a case page or another design
+  document as its result; the design session that next touches the page records it (SA-13 marked done for K-38). #1535
+  is fixed on a `fix/` branch by the main session, without an item.
+- 2026-12-16, user (main session, three questions with four alternatives each, #1529, #1545, and #1200 on
+  2026-12-17): a partial index on the failed and dead jobs' `DedupKey` serves the lookup of a URL's fetch that failed
+  for good (data-model §4.4, `IX_Jobs_DedupKey_Failed`); every transaction that writes a crawl run's row, frontier rows
+  and claims takes them in that order (connectors §6.2 *Lock order*); and #1200's flaky test is diagnosed first (an
+  unreachable robots.txt keeps its cause), then fixed by cause. The main session does all three on `fix/` branches,
+  without an item (#1553, #1550, and #1557 for #1200).
+- 2026-12-16, user (main session, one question with four alternatives, #1528): #1528's slowdown was K-28's
+  simulation, not the engine. A `fetch` job serves every released claim of its URL (A-51); connectors §6.2 step 4,
+  which #1508 wrote as one claim per job with the others left to the orphan pass, is corrected to the code. The
+  simulation is fixed on a `fix/` branch (#1548) and run again, with its result recorded for row 196. No item.
+- 2026-12-18, user (main session, one question with four alternatives, #1558's review): admission clears a
+  removal-check claim's `Listed` in its own upsert and the separate `ClearListedSql` goes, so no claims-only writer
+  meets the releaser's `ReleaseHostSql` (connectors §6.2 *Lock order*); done by the main session on a `fix/` branch.
+- 2026-12-18, user (main session, four alternatives each): #1565's broken worker publish is fixed by thekim1's #1568
+  (Launchpad's file URL, `~24.04.2`), taken over the main session's #1570 (a dated snapshot URL, the same pin), which
+  is closed; #1551's search ranking is fixed in `search_handbook` alone (fetch up to `MaxLimit`, the open tab's file
+  first, cut to `limit`), written up as an item by a design session; `IdleSql` and `CompleteSql` complete only the
+  claim of the caller's run, as the engine's commit does, on a `fix/` branch by the main session (#1572).
+- 2026-12-20, user (design session, seven questions with four alternatives, each answered with the recommended option):
+  the self-learning crawl (`proposals/self-learning-crawl.md`). A re-learning never replaces a `manual` site-profile
+  version by itself, keeps what learning cannot derive and only proposes a change of `identityRule`, `ignoreQueryParams`
+  or `excludedTypes`; a sample needs 10 HTML pages; the source preview learns a new host's profile without storing it;
+  the parse observations record the applied rule and the parser build and show on the document page; the run page and
+  the profile's history show what learning did, with a one-click rollback; parse rules get a page with a preview of an
+  unsaved rule; the re-learn thresholds get a harness and a second umea.se capture; a local crawl of at most 300 umea.se
+  pages at the municipal rate is an item of its own. Parse-rule proposals wait for the pilot crawl's data, more CMS
+  presets for a source on another CMS, signals from use for later; A-55 stays held. Items K-45 to K-51.
+- 2026-12-20, user (main session, three questions with four alternatives each, #1601, #1605, #1602, #1597, #1599,
+  #1590, #1591): the audit log's and quarantined files' retention are applied as data-model §8 says, and the preview
+  budget leaves the Settings page until a preview runs an LLM stage (item K-43); #1605, #1602 and #1597 become one
+  admin item (K-44); #1599 is fixed on a `fix/` branch without an item; K-1's two open points (the tool server's last
+  check per kalla-admin instance, `StartedAt` on the service's clock) are recorded in admin §5.10 as built.
+- 2026-12-21, user (main session, one question with four alternatives): Microsoft rebuilt
+  `aspnet:10.0.16-noble-chiseled-extra` with libc6 2.39-0ubuntu8.13 and `main` is re-pinned to it (#1629); the five
+  CVE-2026-136270 image-scan exceptions stay, to 2027-01-31, because the audit scans the last release's images, and go
+  at the first release built on the new digest.
+- 2026-12-21, user (in the session that built K-34 to K-44): pgvector 1.0.0 is taken (#1626), and the deployment updates
+  the extension in an existing database itself (Decisions "Postgres hosting", item K-52); the admin UI offers *Reject* on
+  a document already approved or marked a false positive (#1639, Decisions "Personal data", item K-53).
+- 2026-12-22, user (#1655): Källa handles the events of the municipality's holiday calendar (*Händer på lovet*), through a
+  tool (Decisions "Tools and MCP"; `proposals/events-tool.md`, items K-54 to K-58).
+- 2026-12-22, user ("go with your recommendations on the open questions"): a re-learned site profile equal to a rejected
+  one is not proposed again (#1650, Decisions "Site profiles", item K-67); the events tool goes to a test assistant first,
+  with a system owner at Fritidsförvaltningen, one line in the DPIA; the user's team works with the web
+  team and raises a feed itself, no request from us (`proposals/events-tool.md`); a dated audit exception for Pillow's CVE-2026-137940 (#1648); the UI kit of #1652 after K-49.
+- 2026-12-22, user (seven questions with four alternatives each, all answered with the recommended option): websites that
+  need a sign-in become closed sources with access rules that follow the content; the source's admin decides the content
+  and a platform admin approves the connection for a year; a door opened by the site's owner before a service account at
+  single sign-on, which is tested first; never `public`; faults at a sign-in wall are fixed first (#1658, #1660;
+  Decisions "Sources that need a sign-in", items K-59 to K-65).
