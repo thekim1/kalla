@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-22",
-  "commit": "0f151a43",
+  "commit": "9cf809cf",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -926,7 +926,7 @@ const DATA = {
   },
   {
    "id": "K-46",
-   "status": "ready",
+   "status": "done",
    "order": 800,
    "area": "connectors",
    "wave": "Self-learning crawl (user, 2026-12-20)",
@@ -986,7 +986,7 @@ const DATA = {
   },
   {
    "id": "K-54",
-   "status": "ready",
+   "status": "done",
    "order": 802,
    "area": "tools",
    "wave": "Events tool (user, 2026-12-22)",
@@ -996,7 +996,7 @@ const DATA = {
   },
   {
    "id": "K-55",
-   "status": "waiting",
+   "status": "ready",
    "order": 804,
    "area": "tools",
    "wave": "Events tool (user, 2026-12-22)",
@@ -1016,13 +1016,13 @@ const DATA = {
   },
   {
    "id": "K-57",
-   "status": "waiting",
+   "status": "ready",
    "order": 808,
    "area": "chat",
    "wave": "Events tool (user, 2026-12-22)",
    "title": "A link from a tool's result reaches the reader",
    "file": "k-57-tool-result-links.md",
-   "waits": ["K-54", "its lines in tools design §6 and chat design §9.4"]
+   "waits": ["K-54"]
   },
   {
    "id": "K-58",
@@ -1056,7 +1056,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
-     self-learning crawl (K-46 to K-51), the events tool (K-54 to K-58), the held A-55 and the live checks.</p></div>`,
+     self-learning crawl (K-48 to K-51), the events tool (K-55 to K-58), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

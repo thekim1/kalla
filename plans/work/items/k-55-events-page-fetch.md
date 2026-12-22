@@ -1,6 +1,6 @@
 ---
 id: K-55
-status: waiting
+status: ready
 order: 804
 waits-on: [K-54]
 area: tools
@@ -27,5 +27,9 @@ wave: "Events tool (user, 2026-12-22)"
   content type; a changed format, where the old copy still answers and the metric, the log and the health say so; the
   first and the second empty list; stale, then the error, as the clock moves; a hundred calls during an outage with no
   extra request. No test leaves the machine. The changed test classes pass 10 repeats.
-- **Waits on:** K-54.
+- **From K-54 (#1657):** `IEventSource.Current` returns the last good copy or null and never fetches; the age limits are on
+  `EventCatalogue`; `EventPageParser.Parse` takes UTF-8 bytes, so another charset is converted first; `EventPageResult.ErrorTypes`
+  is logged (types only). Check on the captured facts of the proposal's §1 only: no test and no developer run fetches the
+  page, but the one by hand that the docs describe.
+- **Waits on:** nothing any more: K-54 is merged (#1657).
 - **Read:** `plans/proposals/events-tool.md` §4, §5, §10; tools design §8.6; Decisions "Monitoring".
