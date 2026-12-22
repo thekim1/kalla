@@ -119,7 +119,8 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
     /// Runs one config change through the write path (admin design §4.4): the version lock first, then
     /// <paramref name="apply"/> (load, version check, rules, change), save (the triggers write the outbox and bump the
     /// version), then the audit entry with the new version and the change's jobs (<c>pg_notify('rag_jobs')</c> is delivered
-    /// at commit), all in one transaction; the 6001 event after commit.
+    /// at commit), all in one transaction; the 6001 event after commit. A job marked <see cref="JobRequest.MustRun"/> that the
+    /// queue skipped for its dedup key refuses the change, 409 <c>decision_pending</c>, with nothing saved or audited (#1617).
     /// <paramref name="apply"/> may run more than once (transient failures retry), so it loads everything it changes.
     /// </summary>
     public Task<T> WriteAsync<T>(Func<CancellationToken, Task<AdminChange<T>>> apply, CancellationToken ct) => WriteAsAsync(AdminActor.Of(Http), apply, ct);
@@ -156,7 +157,12 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
                 await Db.SaveChangesAsync(attempt);
                 if (change.Jobs.Count > 0)
                 {
-                    await jobs.EnqueueAsync(change.Jobs, Db.Database.CurrentTransaction!.GetDbTransaction(), attempt);
+                    var queued = await jobs.EnqueueAsync(change.Jobs, Db.Database.CurrentTransaction!.GetDbTransaction(), attempt);
+                    if (change.Jobs.Any(j => j.MustRun && !queued.Contains(j.Id)))
+                    {
+                        // Thrown inside the transaction: the change and its audit entry are rolled back with it.
+                        throw AdminFaults.Of(AdminErrorCodes.DecisionPending);
+                    }
                 }
 
                 return change.Result;

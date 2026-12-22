@@ -290,6 +290,63 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
     }
 
     [Theory]
+    [InlineData(JobStates.Queued)]
+    [InlineData(JobStates.Running)]
+    public async Task A_second_clear_while_the_first_is_not_applied_is_refused_and_leaves_no_trace(string state)
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        var approve = new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" };
+        var falsePositive = new { reason = "Adressen är kommunens funktionsbrevlåda.", verdict = "false_positive", falsePositiveTypes = new[] { "emailExternal" } };
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", approve, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var first = await JobAsync($"pii-clear:{seed.Flagged}");
+        await SetJobAsync(first.Id, state);
+        var version = await db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(Ct);
+
+        using (var second = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct))
+        {
+            second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await Json(second)).GetProperty("code").GetString().ShouldBe("decision_pending");
+        }
+
+        (await JobAsync($"pii-clear:{seed.Flagged}")).Id.ShouldBe(first.Id);
+        (await VerdictsAsync()).ShouldBe(["approved"], "a refused decision is not in the audit log");
+        (await db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(Ct)).ShouldBe(version);
+
+        // Once the first has run, the same decision is taken.
+        await SetJobAsync(first.Id, JobStates.Succeeded);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await VerdictsAsync()).ShouldBe(["approved", "false_positive"]);
+
+        async Task<string?[]> VerdictsAsync()
+        {
+            var entries = await db.AuditLog.AsNoTracking().Where(a => a.EntityId == seed.Flagged.ToString() && a.Action == "pii.clear")
+                .OrderBy(a => a.Id).Select(a => a.Details!).ToListAsync(Ct);
+            return [.. entries.Select(details =>
+            {
+                using var json = JsonDocument.Parse(details);
+                return json.RootElement.GetProperty("after").GetProperty("verdict").GetString();
+            })];
+        }
+
+        Task SetJobAsync(Guid id, string to) =>
+            db.Jobs.Where(j => j.Id == id).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, to), Ct);
+    }
+
+    [Fact]
+    public async Task A_second_reprocess_while_the_first_is_queued_is_answered_as_before()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/reprocess", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/reprocess", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await JobAsync($"reprocess:{seed.Clean}");
+    }
+
+    [Theory]
     [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive"}""", "pii_false_positive_types", "no types")]
     [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive","falsePositiveTypes":[]}""", "pii_false_positive_types", "no types")]
     [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive","falsePositiveTypes":["phone"]}""", "pii_false_positive_types",

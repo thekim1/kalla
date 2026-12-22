@@ -40,6 +40,8 @@ public static class CommandJobs
             : JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, decidedAt, verdict, falsePositiveTypes }))
         {
             DedupKey = $"pii-clear:{documentId}",
+            // The verdict may differ from the queued command's: refused rather than audited and dropped (#1617).
+            MustRun = true,
         };
 
     /// <summary>
