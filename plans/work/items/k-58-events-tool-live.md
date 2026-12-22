@@ -20,6 +20,7 @@ wave: "Events tool (user, 2026-12-22)"
 - **Paths:** `plans/work/results/k-58-199-*.md`. The live events are named only by date and number, never copied.
 - **Done when:** the result is recorded: the right events in at least 13 of 15 and no invented event, price or date in
   any; below that, an issue with the failing questions, and the tool goes to no public assistant.
-- **Waits on:** K-56 and K-57; from the user, which assistant and who the system owner is (the proposal's questions 2 and
-  4). Question 3 (data protection) before the public uses it.
+- **Waits on:** K-56 and K-57; from the user, the system owner's name (someone at Fritidsförvaltningen; a colleague in the
+  team will do for the test). It is a test assistant at `public` (user, 2026-12-22). The line in the DPIA (G1) is written
+  before the public uses the tool.
 - **Read:** `plans/proposals/events-tool.md` §9, §10 and *Questions for the user*; `docs/tools.md`.

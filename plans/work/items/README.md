@@ -210,7 +210,8 @@ later; A-55 stays held.
 
 Two answers from the user while K-34 to K-44 were built. **#1626:** K-52 takes pgvector 1.0.0 and closes the gap that a
 Portainer stack has no step that updates the extension. **#1639:** K-53 offers *Reject* on a document already approved or
-marked a false positive; the API and the worker accept it since K-34.
+marked a false positive; the API and the worker accept it since K-34. **#1617:** K-66 refuses a second personal-data
+decision while the first is queued, instead of auditing and dropping it.
 
 ### Events tool (user, 2026-12-22)
 

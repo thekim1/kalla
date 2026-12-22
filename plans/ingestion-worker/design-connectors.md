@@ -225,8 +225,10 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
   with the stored `Last-Modified` string (never our own clock). Validators are stored only from 200 responses, on the
   frontier row (one request serves every source, §6.2), and sent only when the source's own document holds that
   response's content (§5.4). A forced run (`force`, or every `revalidateEvery`-th run,
-  default 4) sends no validators, catching servers whose 304s are wrong. URL-list runs do not count the
-  every-`revalidateEvery`-th run yet: every URL-list sync runs with `Revalidate` false (crawls count it, §5.4). Hosts
+  default 4) sends no validators, catching servers whose 304s are wrong. A URL-list run
+  revalidates when it is forced (a restore's first sync, #1610; the mode is kept in `Runs.Report.mode` as a crawl's is,
+  §5.4) or when `fetchMode`, `readySelector` or `scrollToLoad` changed (§12.3); it does not count the
+  every-`revalidateEvery`-th run yet (crawls do, §5.4). Hosts
   that send neither (umea.se: no `ETag`,
   no `Last-Modified`, `Cache-Control: no-store`) get a plain GET; change detection then rests on sitemap `lastmod`
   (crawl, §5.4) and the content hash (§12).
@@ -509,7 +511,9 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
   version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
   application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
-  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  open proposals, and a newer proposal supersedes an older one. **A rejected profile stays rejected** (user, 2026-12-22,
+  #1650): a re-learning whose profile equals one that was rejected against the version applied now is not stored, and its
+  outcome is `rejectedBefore` with that version's number; once another version is applied it can be proposed again. Approving a proposal that was checked against another
   version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
   jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
   `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the

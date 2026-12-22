@@ -2,7 +2,7 @@
 
 > **Status:** the direction is the user's (2026-12-22, #1655): Källa handles these events, through a tool. The choices
 > below are the design session's defaults; what the first item needs binds through [`../tools/design.md`](../tools/design.md)
-> §8.6. What is left for the user is under *Questions for the user*; none of it blocks the first three items.
+> §8.6. The user has answered the questions at the end; the name of the system owner is still to come (K-58).
 > **Items:** K-54 to K-58 ([`../work/items/`](../work/items/README.md)).
 
 The question: how can an assistant answer *Vad händer idag?* or *Finns det något gratis för barn på lördag?* from
@@ -256,7 +256,10 @@ runs, and the last good copy covers it.
 | The model picks a wrong period | Closed list of periods; the evaluation set |
 | A cancelled event is still shown for an hour | `fetched_at` in the result, the link to the event's page |
 
-## Questions for the user
+## Questions for the user (answered with the recommendations, 2026-12-22)
+
+On question 1: the user's team works with the web team from time to time and raises the feed itself; no request is sent
+from here (user, 2026-12-22).
 
 | # | Question | Recommendation | Blocks |
 |---|---|---|---|

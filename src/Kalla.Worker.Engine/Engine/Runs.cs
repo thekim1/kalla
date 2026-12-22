@@ -15,8 +15,8 @@ namespace Kalla.Worker.Engine;
 public sealed record RunRow(Guid Id, Guid SourceId, string Classification, string Kind, string Trigger, string? Phase, string State, Guid? PipelineVersionId);
 
 /// <summary>
-/// How a crawl run fetches (connectors design §5.4), fixed when its listing starts and kept in <c>Runs.Report</c> under
-/// <c>mode</c>, so every job of the run, and the next runs' <c>revalidateEvery</c> count, read the same answer.
+/// How a crawl run, or a forced URL-list run, fetches (connectors design §4, §5.4), fixed when its listing starts and kept in
+/// <c>Runs.Report</c> under <c>mode</c>, so every job of the run, and the next runs' <c>revalidateEvery</c> count, read the same answer.
 /// </summary>
 /// <param name="Incremental">An incremental run (kept only on hosts whose profile marks <c>lastmod</c> reliable).</param>
 /// <param name="Revalidate">No validators and no <c>lastmod</c> skips in this run.</param>
@@ -161,7 +161,7 @@ public sealed class RunStore(JobDatabase database)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    /// <summary>The crawl run's mode, or null before its listing fixed one.</summary>
+    /// <summary>The run's mode, or null before a crawl's listing fixed one and for a URL-list run that is not forced.</summary>
     public async Task<CrawlRunMode?> CrawlModeAsync(Guid runId, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
