@@ -6,6 +6,7 @@ import type { Collection, PiiReport, RunSummary, Source } from '@/api/types'
 import CancelRunButton from '@/components/runs/CancelRunButton.vue'
 import ContinueRunButton from '@/components/runs/ContinueRunButton.vue'
 import FilesPanel from '@/components/files/FilesPanel.vue'
+import SourceCloseDrawer from '@/components/sources/SourceCloseDrawer.vue'
 import SourceEditDrawer from '@/components/sources/SourceEditDrawer.vue'
 import { describeSchedule } from '@/components/sources/schedule'
 import HeldDocuments from '@/components/sources/HeldDocuments.vue'
@@ -25,8 +26,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import { useLoadable } from '@/stores/loadable'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime, formatNumber } from '@/utils/format'
-import { DELETE, LEVEL_LABEL, MENU, PAGE, PII_ACTIONS, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_EDIT, SOURCE_PAGE, SOURCE_TYPE_LABEL } from '@/utils/labels'
+import { formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { CLOSED, DELETE, LEVEL_LABEL, MENU, PAGE, PII_ACTIONS, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_EDIT, SOURCE_PAGE, SOURCE_TYPE_LABEL } from '@/utils/labels'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
 import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
@@ -57,6 +58,24 @@ const router = useRouter()
 const builtIn = computed(() => source.data.value?.builtIn === true)
 const canDelete = computed(() => auth.can('manage') && !builtIn.value)
 const deleting = ref(false)
+// A website that isn't open to everyone (Manage): asked for in the ⋯ menu, never by the page, and not once it is marked.
+const canClose = computed(() => auth.can('manage') && !builtIn.value && !source.data.value?.closed && source.data.value?.type !== 'upload')
+const closing = ref(false)
+const menu = computed(() => [
+  ...(canClose.value ? [{ key: 'close', label: CLOSED.menu, icon: 'lock' }] : []),
+  ...(canDelete.value ? [{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }] : []),
+])
+async function select(key: string): Promise<void> {
+  if (key === 'delete') return openDelete()
+  // The drawer says at once when the knowledge base is Public.
+  await loadCollection()
+  closing.value = true
+}
+function marked(updated: Source): void {
+  source.data.value = updated
+  collection.value = null // its own mark and version have moved
+  ui.notify(CLOSED.marked)
+}
 const documentCount = ref<number | null>(null)
 async function openDelete(): Promise<void> {
   const current = source.data.value!
@@ -159,9 +178,13 @@ const demoted = computed(() =>
   ((source.data.value?.settings.demote ?? []) as { pattern: string; factor?: number }[]).map((d) => `${d.pattern} ×${String(d.factor ?? 0.5).replace('.', ',')}`),
 )
 
-async function edit(): Promise<void> {
+async function loadCollection(): Promise<void> {
   // A source's knowledge base is the caller's own, so this is the owner's detail.
   collection.value ??= await api.collections.get(source.data.value!.collectionId).then((c) => (c.shared ? null : c)).catch(() => null)
+}
+
+async function edit(): Promise<void> {
+  await loadCollection()
   editing.value = true
 }
 
@@ -256,9 +279,10 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
   <AsyncState :loading="source.loading.value && !source.data.value" :error="source.error.value" @retry="load">
     <template v-if="source.data.value">
       <PageBreadcrumb :items="crumbs" />
-      <PageHeader :title="source.data.value.name" :menu="canDelete ? [{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }] : []" @select="openDelete">
+      <PageHeader :title="source.data.value.name" :menu="menu" @select="select">
         <UiBadge :label="SOURCE_TYPE_LABEL[source.data.value.type]" />
         <UiBadge :label="LEVEL_LABEL[source.data.value.classification]" />
+        <UiBadge v-if="source.data.value.closed" tone="accent" :label="CLOSED.badge" data-test="closed" />
         <UiBadge v-if="paused" tone="warn" :label="SOURCE_PAGE.pausedBadge" data-test="paused" />
         <!-- While paused, Resume is the primary action and Fetch now and Continue are not shown: the API refuses both with
              source_paused (admin design §5.5.3, #1007). -->
@@ -305,12 +329,22 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
           <DetailRow v-if="demoted.length" :label="SOURCE_EDIT.demoted">
             <span class="font-mono text-small" data-test="demoted">{{ demoted.join(', ') }}</span>
           </DetailRow>
+          <template v-if="source.data.value.closed">
+            <DetailRow :label="CLOSED.readersTitle"><span data-test="readers">{{ CLOSED.readers[source.data.value.closed.readers] }}</span></DetailRow>
+            <DetailRow :label="CLOSED.owner">
+              <span data-test="owner-agreed">{{ CLOSED.confirmedValue(source.data.value.closed.ownerAgreedBy, formatDate(source.data.value.closed.ownerAgreedOn)) }}</span>
+            </DetailRow>
+            <DetailRow :label="CLOSED.confirmed">
+              <span data-test="closed-by">{{ CLOSED.confirmedValue(source.data.value.closed.closedByName ?? source.data.value.closed.closedBy, formatDateTime(source.data.value.closed.closedAt)) }}</span>
+            </DetailRow>
+          </template>
         </dl>
         <div v-if="canEdit" class="mt-4">
           <UiButton icon="edit" data-test="edit-source" @click="edit">{{ SOURCE_EDIT.edit }}</UiButton>
         </div>
       </UiCard>
       <SourceEditDrawer v-model:open="editing" :source="source.data.value" :collection="collection" @saved="saved" />
+      <SourceCloseDrawer v-if="canClose" v-model:open="closing" :source="source.data.value" :collection="collection" @saved="marked" />
       <PipelineCard :source="source.data.value" class="mb-6" />
 
       <!-- Section titles inside their cards (admin design §5.12, Every page). -->

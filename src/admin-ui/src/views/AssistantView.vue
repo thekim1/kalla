@@ -54,10 +54,11 @@ import TestQuestionDrawer from '@/components/assistants/TestQuestionDrawer.vue'
 import AnswerEvaluationCard from '@/components/assistants/AnswerEvaluationCard.vue'
 import ContentGapsCard from '@/components/assistants/ContentGapsCard.vue'
 import CostCard from '@/components/costs/CostCard.vue'
+import { withoutUsers } from '@/components/sources/closed'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED, USAGE, notAvailableText } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, CLOSED, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED, USAGE, notAvailableText } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -380,6 +381,11 @@ const draftDirty = useDirty(() => ({
   model: model.value, prompt: prompt.value, links: links.value, skills: skillLinks.value, notFound: notFound.value, generalKnowledge: generalKnowledge.value, advanced: advanced.value,
   tools: toolLinks.value, limits: limitValues.value,
 }))
+/** A ticked app with one key for all its users, on an assistant that answers from a website that isn't open to everyone. */
+const closedApps = computed(() => {
+  const hosts = assistant.data.value?.closedHosts ?? []
+  return hosts.length === 0 ? [] : clients.value.filter((c) => audience.value.includes(c.id) && withoutUsers(c.kind)).map((c) => CLOSED.appWithoutUsers(c.name, CLOSED.hosts(hosts)))
+})
 const audienceDirty = useDirty(() => ({ audience: [...audience.value].sort() }))
 const storageDirty = useDirty(() => ({ historyMode: historyMode.value, retentionDays: retentionDays.value.trim() }))
 function fillAccess(a: Assistant): void {
@@ -859,6 +865,7 @@ watch(() => props.id, () => {
               @update:model-value="audience = toggle(audience, c.id, $event)"
             />
           </fieldset>
+          <p v-for="line in closedApps" :key="line" class="rounded-card bg-sunken p-4" role="status" data-test="closed-app">{{ line }}</p>
           <!-- Platform admins add apps; the wizard opens with this assistant ticked (admin design §5.9.1). -->
           <p v-if="auth.can('admin')">
             <RouterLink :to="{ name: 'platform-clients', query: { connect: id } }" class="font-medium text-accent-ink underline" data-test="connect-app">
@@ -913,7 +920,7 @@ watch(() => props.id, () => {
       />
       <PublishDraftDialog
         v-model:open="publishing" :assistant-id="id" :published-version="assistant.data.value.publishedVersion" :warnings="draft?.warnings ?? []"
-        :needs-general-knowledge-confirmation="needsGeneralKnowledgeConfirmation" :action="publishFromDialog"
+        :needs-general-knowledge-confirmation="needsGeneralKnowledgeConfirmation" :closed-apps="closedApps" :action="publishFromDialog"
       />
       <ConfirmDialog
         :open="baseDiff !== null" :title="ASSISTANT.baseChangedTitle" :confirm-label="ASSISTANT.publishAnyway" :action="() => publishDraft(true)"

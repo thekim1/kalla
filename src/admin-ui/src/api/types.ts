@@ -391,9 +391,46 @@ export interface CollectionSummary extends CollectionBase {
   lastRun: { id: string; sourceId: string; state: string; startedAt: IsoDateTime; finishedAt: IsoDateTime | null } | null
   /** The latest finished evaluation's recall@10 (the list's Quality); null before the first and on a shared row. */
   latestEvaluation: { recallAtK: number; finishedAt: IsoDateTime } | null
+  /** It has a website that isn't open to everyone; null or absent: every website is open. */
+  closed?: ClosedState | null
 }
 
 export type CollectionView = 'mine' | 'shared' | 'all'
+
+/** Who can read the pages of a website that isn't open to everyone; only `everyone` is accepted. */
+export type SourceReaders = 'everyone' | 'some' | 'mixed'
+
+/** The answers that mark a source's website as not open to everyone: given once, they can't be taken back. */
+export interface ClosedAnswers {
+  readers: SourceReaders
+  everyoneGetsAnswers: boolean
+  ownerAgreed: boolean
+  ownerAgreedBy: string
+  /** `YYYY-MM-DD`, not after today. */
+  ownerAgreedOn: string
+}
+
+/** A marked source's answers, with who gave them and when. */
+export interface ClosedSource {
+  readers: SourceReaders
+  ownerAgreedBy: string
+  ownerAgreedOn: string
+  closedAt: IsoDateTime
+  closedBy: string
+  /** The name the audit log recorded; null when it has none. */
+  closedByName: string | null
+}
+
+/** A knowledge base with a website that isn't open to everyone. */
+export interface ClosedState {
+  hosts: string[]
+  /** Every such source is deleted and its documents wait for their removal: the rules hold until then. */
+  removing: boolean
+  /** When and by whom MCP clients were let in; null: they are not (only on the owner's detail). */
+  mcpAllowedAt: IsoDateTime | null
+  mcpAllowedBy: string | null
+  mcpAllowedByName: string | null
+}
 
 /** An assistant that links the collection, through its published version, its draft, or both; archived ones too. */
 export interface CollectionUser {
@@ -424,6 +461,8 @@ export interface Collection extends CollectionBase {
   usedBy: CollectionUser[]
   /** Who may search it over MCP (knowledge design §4.2). */
   audiences: CollectionAudience[]
+  /** It has a website that isn't open to everyone; null or absent: every website is open. */
+  closed?: ClosedState | null
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
@@ -567,6 +606,8 @@ export interface SourceSummary {
 /** `GET /api/collections/{id}/sources`: a source with its document count and latest run. */
 export interface SourceListItem extends SourceSummary {
   documents: number
+  /** Its website isn't open to everyone. */
+  closed?: boolean
   lastRun: { id: string; state: string; startedAt: IsoDateTime; finishedAt: IsoDateTime | null } | null
 }
 
@@ -633,6 +674,8 @@ export interface Source extends SourceSummary {
   version: string
   /** The built-in handbook's source (admin design §19.1): nobody changes it. */
   builtIn?: boolean
+  /** Its website isn't open to everyone, with the answers that marked it; null or absent: it is open. */
+  closed?: ClosedSource | null
 }
 
 /**
@@ -760,6 +803,8 @@ export interface SourceCreate {
   classification: Level
   settings: Record<string, unknown>
   schedule?: string | null
+  /** The website isn't open to everyone (`manage`). */
+  closed?: ClosedAnswers
 }
 
 export interface SyncStarted {
@@ -1443,6 +1488,8 @@ export interface AssistantSummary {
   publishedAt: IsoDateTime | null
   /** Questions of the last 7 Europe/Stockholm days, today included. */
   questions7d: number
+  /** The hosts of its knowledge bases' websites that aren't open to everyone. */
+  closedHosts?: string[]
 }
 
 /** An assistant's reranker (`QuerySteps.retrieval.rerank`, B-16); absent is off. */
@@ -1477,6 +1524,8 @@ export interface Assistant {
   version: string
   /** Derived, never set (admin design §5.5.4): a linked skill's served version carries a tool the assistant does not exclude. */
   usesTools?: boolean
+  /** The hosts of its knowledge bases' websites that aren't open to everyone (the published version's and the draft's). */
+  closedHosts?: string[]
 }
 
 /** `GET /api/assistants/{id}/versions`, newest first. */

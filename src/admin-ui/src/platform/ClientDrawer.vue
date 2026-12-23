@@ -22,6 +22,7 @@ import CopyValue from './CopyValue.vue'
 import HowToConnect from './HowToConnect.vue'
 import KeyForm from './KeyForm.vue'
 import SecretOnce from './SecretOnce.vue'
+import { withoutUsers } from '@/components/sources/closed'
 import { clientForm, clientRequest, KEY_STATUS_TONE, newClientForm, RetentionDaysError, type ClientForm } from './clients'
 
 // An app's drawer (admin design §5.9, §5.9.1): its facts, the edit form of its kind (the kind is fixed), the assistants
@@ -222,7 +223,7 @@ async function revoke(): Promise<void> {
       <section class="mb-8 grid gap-3" data-test="client-assistants">
         <AssistantPicker
           v-model="assistantIds" id-prefix="client-edit" :assistants="pickable" :departments="departments" :ceiling="client.classificationCeiling"
-          :error="assistantErrors.errors.assistantIds"
+          :error="assistantErrors.errors.assistantIds" :without-users="withoutUsers(client.kind) ? client.name : null"
         />
         <InlineError v-if="assistantErrors.formError.value" :message="assistantErrors.formError.value" />
         <div v-if="pickable.length"><UiButton :loading="savingAssistants" data-test="save-assistants" @click="saveAssistants">{{ L.assistants.save }}</UiButton></div>

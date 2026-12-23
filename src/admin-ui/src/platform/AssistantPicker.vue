@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import type { AssistantSummary, Department, Level } from '@/api/types'
 import CheckField from '@/components/ui/CheckField.vue'
 import TextField from '@/components/ui/TextField.vue'
-import { COMMON, LEVEL_LABEL, PLATFORM_CLIENTS } from '@/utils/labels'
+import { CLOSED, COMMON, LEVEL_LABEL, PLATFORM_CLIENTS } from '@/utils/labels'
 import { assistantAllowed } from './clients'
 
 // The assistants an app offers (admin design §5.9.1), in the Add app drawer's third step and in the app's drawer: a
@@ -11,6 +11,8 @@ import { assistantAllowed } from './clients'
 // ticked already stays enabled, so it can be unticked. While the list is read (`loading`) it says so, not that there are none.
 const props = defineProps<{
   idPrefix: string; assistants: AssistantSummary[]; departments: Department[]; ceiling: Level; error?: string | null; loading?: boolean
+  /** The app, when it has one key for all its users: what a ticked assistant's websites that aren't open to everyone then mean. */
+  withoutUsers?: string | null
 }>()
 const picked = defineModel<string[]>({ required: true })
 
@@ -29,6 +31,10 @@ function describe(a: AssistantSummary): string {
     .filter(Boolean)
     .join(' · ')
 }
+
+/** The hosts of the ticked assistants' websites that aren't open to everyone. */
+const closedHosts = computed(() =>
+  [...new Set(props.assistants.filter((a) => picked.value.includes(a.id)).flatMap((a) => a.closedHosts ?? []))].sort())
 
 function toggle(id: string, on: boolean): void {
   picked.value = on ? [...new Set([...picked.value, id])] : picked.value.filter((x) => x !== id)
@@ -51,6 +57,9 @@ function toggle(id: string, on: boolean): void {
       </div>
       <p v-if="rows.length === 0" class="text-small text-fg-3">{{ L.noMatch }}</p>
       <p v-if="picked.length === 0" class="text-small text-fg-3" data-test="nothing-picked">{{ L.nothingPicked }}</p>
+      <p v-if="withoutUsers && closedHosts.length" class="rounded-card bg-sunken p-4" role="status" data-test="closed-app">
+        {{ CLOSED.appWithoutUsers(withoutUsers, CLOSED.hosts(closedHosts)) }}
+      </p>
     </template>
     <p v-if="error" class="text-small text-danger" data-test="assistants-error">{{ error }}</p>
   </fieldset>

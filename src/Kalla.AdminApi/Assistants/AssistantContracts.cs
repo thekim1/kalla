@@ -15,7 +15,11 @@ namespace Kalla.AdminApi.Assistants;
 /// <see cref="Questions7d"/>: the messages of the last 7 Europe/Stockholm days, today included.
 /// </summary>
 public sealed record AssistantSummary(Guid Id, string Slug, string Name, Guid DepartmentId, string Classification, string State, bool Published, bool HasDraft,
-    string? GeneralKnowledge, IReadOnlyList<AssistantCollectionRef> Collections, string? Model, int? PublishedVersion, DateTimeOffset? PublishedAt, int Questions7d);
+    string? GeneralKnowledge, IReadOnlyList<AssistantCollectionRef> Collections, string? Model, int? PublishedVersion, DateTimeOffset? PublishedAt, int Questions7d)
+{
+    /// <summary>The hosts of its knowledge bases' websites that aren't open to everyone, for whoever offers it to an app; empty: none.</summary>
+    public IReadOnlyList<string> ClosedHosts { get; init; } = [];
+}
 
 /// <summary>A knowledge base an assistant's version links.</summary>
 public sealed record AssistantCollectionRef(Guid Id, string Name);
@@ -26,7 +30,11 @@ public sealed record AssistantDto(
     Guid Id, string Slug, string Name, string? Description, string? ContactName, string? ContactEmail, Guid DepartmentId, Guid? OwnerTeamId, string Classification,
     string HistoryMode, int RetentionDays, string State, int? PublishedVersion, DraftInfo? Draft, IReadOnlyList<Guid> AudienceClientIds, DateTimeOffset UpdatedAt,
     string? UpdatedBy, string Version, string? GeneralKnowledge, IReadOnlyList<string> Rerankers, int? MaxAnswerTokens = null, Guid? GatewayKeyId = null,
-    bool UsesTools = false);
+    bool UsesTools = false)
+{
+    /// <summary>The hosts of the published version's and the draft's knowledge bases whose websites aren't open to everyone; empty: none.</summary>
+    public IReadOnlyList<string> ClosedHosts { get; init; } = [];
+}
 
 /// <summary>
 /// A draft save previewed (<see cref="AssistantDrafts.ProposeDraftAsync"/>): the assistant, the draft as it is (<see cref="From"/>; without

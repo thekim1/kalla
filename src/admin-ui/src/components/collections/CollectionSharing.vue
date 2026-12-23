@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { ClientSummary, Collection, CollectionAudience, CollectionAudienceEntry, Level, SharingLevel } from '@/api/types'
 import CheckField from '@/components/ui/CheckField.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -11,18 +12,41 @@ import SelectField from '@/components/ui/SelectField.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useDirty } from '@/composables/useDirty'
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { LEVEL_LABEL, MCP_ACCESS, SHARING } from '@/utils/labels'
+import { formatDateTime } from '@/utils/format'
+import { CLOSED, LEVEL_LABEL, MCP_ACCESS, SHARING } from '@/utils/labels'
 import { mapFieldErrors, problemMessage } from '@/utils/problem'
 
 // Sharing (admin design §5.5.2, §3.2): who may use the knowledge base in their assistants. Only our department, selected
 // departments or the whole municipality; shared use is read-only. Narrowing is refused while another department's
 // published assistant links it (V35, `collection_shared_in_use`), and the refusal names those assistants.
 // Access over MCP (knowledge design §4.2): the `mcp-client` clients and group claim values that may search it, saved by
-// the same save bar after the sharing.
+// the same save bar after the sharing. With a website that isn't open to everyone, the tab says so beside a wider sharing, and MCP is a
+// platform admin's switch (saved at once, after a confirmation): until it is on, the clients and groups listed get nothing.
 const props = defineProps<{ collection: Collection; canManage: boolean }>()
 const emit = defineEmits<{ (e: 'saved', collection: Collection): void; (e: 'dirty', dirty: boolean): void }>()
 const ui = useUiStore()
+const auth = useAuthStore()
+const closedHosts = computed(() => CLOSED.hosts(props.collection.closed?.hosts ?? []))
+const mcpAllowed = computed(() => !!props.collection.closed?.mcpAllowedAt)
+const allowing = ref(false)
+async function setMcp(allowed: boolean): Promise<void> {
+  emit('saved', await api.collections.mcp(props.collection.id, { allowed, version: props.collection.version }))
+  ui.notify(allowed ? CLOSED.mcpNowAllowed : CLOSED.mcpNowOff)
+}
+const stopping = ref(false)
+async function stopMcp(): Promise<void> {
+  stopping.value = true
+  error.value = null
+  try {
+    await setMcp(false)
+  } catch (e) {
+    error.value = e
+  } finally {
+    stopping.value = false
+  }
+}
 const departments = ref<{ id: string; name: string }[]>([])
 const level = ref<SharingLevel>('department')
 const selected = ref<string[]>([])
@@ -189,6 +213,9 @@ onMounted(async () => {
       />
       <p v-if="selectedError" id="sharing-departments-error" class="text-small text-danger">{{ selectedError }}</p>
     </fieldset>
+    <p v-if="collection.closed && level !== 'department'" class="max-w-[680px] rounded-card bg-sunken p-4" role="status" data-test="sharing-closed">
+      {{ level === 'municipality' ? CLOSED.sharedAll(closedHosts) : CLOSED.sharedSelected(closedHosts) }}
+    </p>
     <p class="text-fg-2">{{ SHARING.readOnly }}</p>
     <p v-if="!canManage" class="text-fg-3">{{ SHARING.manageOnly }}</p>
     <div class="grid gap-2">
@@ -208,6 +235,20 @@ onMounted(async () => {
         <h3 id="mcp-access-title" class="font-medium">{{ MCP_ACCESS.title }}</h3>
         <p>{{ MCP_ACCESS.lead }}</p>
         <p class="text-small text-fg-2">{{ MCP_ACCESS.ceiling }}</p>
+      </div>
+      <div v-if="collection.closed" class="grid gap-2 rounded-card p-4" :class="mcpAllowed ? 'bg-sunken' : 'bg-warn-soft'" data-test="mcp-switch">
+        <p class="font-medium">{{ mcpAllowed ? CLOSED.mcpAllowed : CLOSED.mcpOff }}</p>
+        <p v-if="mcpAllowed">{{ CLOSED.mcpAllowedBy(collection.closed.mcpAllowedByName ?? collection.closed.mcpAllowedBy ?? '', formatDateTime(collection.closed.mcpAllowedAt)) }}</p>
+        <p v-else>{{ auth.can('admin') ? CLOSED.mcpOffAdmin : CLOSED.mcpOffAsk }}</p>
+        <p v-if="collection.closed.removing" data-test="closed-removing">{{ CLOSED.removing }}</p>
+        <div v-if="auth.can('admin')">
+          <UiButton v-if="mcpAllowed" :loading="stopping" data-test="mcp-stop" @click="stopMcp">{{ CLOSED.mcpStop }}</UiButton>
+          <UiButton v-else data-test="mcp-allow" @click="allowing = true">{{ CLOSED.mcpAllow }}</UiButton>
+        </div>
+        <ConfirmDialog
+          v-model:open="allowing" :title="CLOSED.mcpAllowTitle" :confirm-label="CLOSED.mcpAllow" :consequence="CLOSED.mcpAllowConsequence(closedHosts)"
+          :action="() => setMcp(true)"
+        />
       </div>
       <ul v-if="audiences.length" class="grid gap-2" :aria-label="MCP_ACCESS.title" data-test="mcp-access-list">
         <li v-for="a in audiences" :key="audienceKey(a)" class="flex items-center gap-3 rounded-card border border-border p-3" data-test="mcp-access-row">

@@ -11,6 +11,7 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useAuthStore } from '@/stores/auth'
 import { COMMON, PLATFORM, PLATFORM_CLIENTS } from '@/utils/labels'
+import { withoutUsers } from '@/components/sources/closed'
 import AssistantPicker from './AssistantPicker.vue'
 import { useClientChoices } from './clientChoices'
 import ClientFields from './ClientFields.vue'
@@ -158,7 +159,7 @@ async function create(): Promise<void> {
       <ClientFields v-else-if="step === 2" v-model="form" :kind="kind" id-prefix="client-new" :errors="errors.errors" />
       <AssistantPicker
         v-else-if="step === 3" v-model="assistantIds" id-prefix="client-new" :assistants="assistants" :departments="departments"
-        :ceiling="form.classificationCeiling" :error="errors.errors.assistantIds" :loading="loadingChoices"
+        :ceiling="form.classificationCeiling" :error="errors.errors.assistantIds" :loading="loadingChoices" :without-users="withoutUsers(kind) ? form.name.trim() || null : null"
       />
       <div v-else class="grid gap-4">
         <CheckField v-model="createKey" :label="L.firstKey.create" :description="L.firstKey.hint" data-test="create-key" />

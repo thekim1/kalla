@@ -142,6 +142,10 @@ public static class ClosedSources
             [.. g.SelectMany(r => HostsOf(r.Settings)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], g.All(r => r.Deleted)));
     }
 
+    /// <summary>The hosts of the closed ones among <paramref name="links"/>' collections, from <see cref="OfAsync"/>.</summary>
+    internal static IReadOnlyList<string> HostsOf(IReadOnlyDictionary<Guid, ClosedState> closed, IReadOnlyList<CollectionLink> links) =>
+        [.. links.Select(l => closed.GetValueOrDefault(l.CollectionId)).OfType<ClosedState>().SelectMany(c => c.Hosts).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     /// <summary>The hosts a website source starts from: its start addresses' and listed addresses', and the crawl's further hosts.</summary>
     public static IReadOnlyList<string> HostsOf(string settings)
     {
