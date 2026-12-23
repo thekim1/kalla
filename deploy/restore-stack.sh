@@ -208,24 +208,45 @@ echo "every service runs, and each with a health check is healthy"
 # derived blobs again; every other source's raw content was a derived blob, so it is fetched again by a sync, forced so a
 # crawl sends no stored validators (a 304 would point at a raw blob the backup doesn't hold). Paused sources are left
 # as they are.
+# The key may be held already (#1668), by a job the backup brought or one the worker queued since step 6. A sync that waits
+# and has no run yet becomes the forced one, and keeps its place in the schedule. Any other job there belongs to a run that
+# has begun (a crawl that waits for its fetch window), or is work of another kind: it gets a key of its own and goes on,
+# and the worker holds the forced job until that run has ended. The lock keeps the worker from queueing in between.
 step "7. a reprocess of each upload source, a sync of every other source"
 queued="$(docker exec -i "$kalla_pg" psql -X -q -t -A -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d ragdb <<'SQL'
-WITH queued AS (
-  INSERT INTO content."Jobs" ("Id", "Class", "Priority", "DepartmentId", "TeamId", "Classification", "DedupKey", "Payload",
-                              "AvailableAt", "MaxAttempts")
-  SELECT gen_random_uuid(), 'sync', 10, c."DepartmentId", c."OwnerTeamId", s."Classification", 'sync:' || s."Id",
-         CASE WHEN s."Type" = 'upload'
-              THEN jsonb_build_object('sourceId', s."Id", 'kind', 'reprocess', 'trigger', 'manual', 'force', true, 'fromStage', 'detect')
-              ELSE jsonb_build_object('sourceId', s."Id", 'kind', 'sync', 'trigger', 'manual', 'force', true) END,
-         now(), 3
+BEGIN;
+LOCK TABLE content."Jobs" IN SHARE ROW EXCLUSIVE MODE;
+CREATE TEMP TABLE active ON COMMIT DROP AS
+  SELECT s."Id", s."Type", s."Classification", c."DepartmentId", c."OwnerTeamId", 'sync:' || s."Id" AS key
   FROM config."Sources" s JOIN config."Collections" c ON c."Id" = s."CollectionId"
-  WHERE s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL AND s."State" = 'active'
-  ON CONFLICT ("DedupKey") WHERE "State" IN ('queued','running') DO NOTHING
-  RETURNING "Payload"->>'kind' AS kind)
-SELECT count(*) FILTER (WHERE kind = 'reprocess') || ' ' || count(*) FILTER (WHERE kind = 'sync') FROM queued;
+  WHERE s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL AND s."State" = 'active';
+CREATE TEMP TABLE forced ON COMMIT DROP AS
+  SELECT j."Id" FROM content."Jobs" j JOIN active a ON a.key = j."DedupKey"
+  WHERE j."State" = 'queued' AND a."Type" <> 'upload' AND j."Payload"->>'kind' = 'sync' AND j."Payload"->>'runId' IS NULL
+    AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = j."Id");
+UPDATE content."Jobs" SET "Payload" = ("Payload" - 'incremental') || '{"force": true}', "Priority" = 10, "AvailableAt" = now()
+WHERE "Id" IN (SELECT "Id" FROM forced);
+CREATE TEMP TABLE begun ON COMMIT DROP AS
+  SELECT j."Id" FROM content."Jobs" j JOIN active a ON a.key = j."DedupKey"
+  WHERE j."State" IN ('queued','running') AND j."Id" NOT IN (SELECT "Id" FROM forced);
+UPDATE content."Jobs" SET "DedupKey" = "DedupKey" || ':restored:' || "Id" WHERE "Id" IN (SELECT "Id" FROM begun);
+INSERT INTO content."Jobs" ("Id", "Class", "Priority", "DepartmentId", "TeamId", "Classification", "DedupKey", "Payload",
+                            "AvailableAt", "MaxAttempts")
+SELECT gen_random_uuid(), 'sync', 10, a."DepartmentId", a."OwnerTeamId", a."Classification", a.key,
+       CASE WHEN a."Type" = 'upload'
+            THEN jsonb_build_object('sourceId', a."Id", 'kind', 'reprocess', 'trigger', 'manual', 'force', true, 'fromStage', 'detect')
+            ELSE jsonb_build_object('sourceId', a."Id", 'kind', 'sync', 'trigger', 'manual', 'force', true) END,
+       now(), 3
+FROM active a
+WHERE NOT EXISTS (SELECT 1 FROM content."Jobs" j WHERE j."DedupKey" = a.key AND j."State" IN ('queued','running'));
+SELECT count(*) FILTER (WHERE "Type" = 'upload') || ' ' || count(*) FILTER (WHERE "Type" <> 'upload') || ' ' || (SELECT count(*) FROM begun)
+FROM active;
+COMMIT;
 SQL
 )" || die "queueing the reprocess and the syncs failed: the data is restored; start them in Källa's admin"
-echo "queued ${queued% *} reprocess and ${queued#* } sync jobs; the worker runs them (Källa's admin, the sources' runs)"
+read -r reprocesses syncs begun <<<"$queued"
+echo "queued $reprocesses reprocess and $syncs sync jobs; the worker runs them (Källa's admin, the sources' runs)"
+[ "$begun" = 0 ] || echo "$begun jobs from before go on first; the reprocess or the sync of their source waits until their run has ended"
 
 echo
 echo "The stack $project is restored from $from (release $release)."
