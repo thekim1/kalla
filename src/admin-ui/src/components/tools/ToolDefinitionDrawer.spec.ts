@@ -63,7 +63,7 @@ describe('the definition drawer (tools design §4.4, §4.5; B-98)', () => {
     expect(boxes.map((b) => [b.tabIndex, b.getAttribute('role'), b.getAttribute('aria-label')])).toEqual([
       [0, 'group', TOOL_DEFINITION.inputSchema],
       [0, 'group', TOOL_DEFINITION.annotations],
-      [0, 'group', TOOL_DEFINITION.diffField.description],
+      [0, 'group', `${TOOL_DEFINITION.diff}: ${TOOL_DEFINITION.diffField.description}`],
     ])
   })
 

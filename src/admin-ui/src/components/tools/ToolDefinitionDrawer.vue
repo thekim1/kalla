@@ -167,7 +167,7 @@ const rows = computed(() => {
           <p class="text-small text-fg-2">{{ L.diffField[field.field] }}</p>
           <pre
             class="max-h-80 overflow-auto rounded-control border border-border p-2 font-mono text-small"
-            tabindex="0" role="group" :aria-label="L.diffField[field.field]"
+            tabindex="0" role="group" :aria-label="`${L.diff}: ${L.diffField[field.field]}`"
           ><template v-for="(line, i) in field.lines" :key="i"><span
             :class="line.kind === 'removed' ? 'block bg-danger-soft text-danger' : line.kind === 'added' ? 'block bg-ok-soft text-ok' : 'block'"
             :data-kind="line.kind"
