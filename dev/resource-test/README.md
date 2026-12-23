@@ -32,8 +32,9 @@ while an AppHost is running or when port 7418 is taken.
 
 ## What it does
 
-1. Starts the AppHost with `Parser__Mode=off`, `Render__Mode=off`, `OpenWebUi__Enabled=false` (each would build or pull
-   gigabytes) and `E2E__Enabled=true` (the worker may crawl loopback).
+1. Starts the AppHost with `Parser:Mode=off`, `Render:Mode=off`, `OpenWebUi:Enabled=false` (each would build or pull
+   gigabytes), `E2E:Enabled=true` (the worker may crawl loopback) and `FakeGateway:Enabled=true`, whatever the user
+   secrets say.
 2. Adds port 7418 to `Settings.Crawl.allowedPorts` and restarts the worker; the original value is restored on exit.
 3. Samples 60 s idle.
 4. Generates a Swedish site with `benchmarks/release-test/site/build_site.py` (HTML only, no PDFs since the parser is

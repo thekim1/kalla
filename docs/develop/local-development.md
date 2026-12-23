@@ -47,7 +47,7 @@ aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive
 Stop **this** AppHost before you build the backend or edit the AppHost (as in the gateway).
 
 **Demo data.** The migration service seeds only an empty database, and never in Production. `-Empty`
-(`Seed__Enabled=false`) starts without it. To switch an
+(`Seed:Enabled=false`) starts without it. To switch an
 existing environment between demo and empty, stop the stack, delete the AppHost's Postgres volume
 (`docker volume ls`, then `docker volume rm <name>`, or the volume named in `DevelopmentVolumes:Postgres`), and start
 again.
@@ -88,8 +88,11 @@ dotnet user-secrets --project src/Kalla.AppHost set Parser:Mode off
 | `DevelopmentVolumes:Postgres` | generated | the Postgres volume's name |
 | `DevelopmentVolumes:Ollama` | generated | the Ollama volume's name |
 
-Environment variables (`Section__Key`) override the user secrets: `Start-E2E.ps1` sets `FakeGateway__Enabled=true`
-that way.
+**For one start, pass a switch as an argument**, after `--`: `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj
+-- --FakeGateway:Enabled=true`. An argument wins over the user secrets with every way to start the AppHost. An
+environment variable (`Section__Key`) does not: Aspire CLI 17's `aspire start` reads the user secrets after the
+environment, so a switch that is in both keeps the secret's value. `Start-E2E.ps1` and `Start-Dev.ps1` pass arguments.
+With `E2E:Enabled` the AppHost refuses to start without the fake gateway, so a test stack never reaches a real one.
 
 **Blob master key.** `internal` blobs are envelope-encrypted (`URB2`, data-model §7) with the master key file
 `rag-blob-internal` in `KeyProvider:Directory` (default `/run/keys`, the Compose mount). Without it, syncs of `internal`
@@ -338,10 +341,10 @@ The setup wizard's spec (`tests/e2e/specs/setup.spec.ts`) needs `Setup:Try` on a
 stack on a volume of its own (`kalla-e2e-setup-postgres`, reset on every start, without parser, renderer, ClamAV and
 Open WebUI). Run it with `npx playwright test --project=setup` in `tests/e2e`, and the other specs with `--project=pilot
 --project=accessibility` on the normal stack. Finishing closes setup, so start `-Setup` again before another run.
-Without pwsh, set the script's variables by hand (`DevelopmentVolumes__Postgres=kalla-e2e-setup-postgres
-Seed__Enabled=true FakeGateway__Enabled=true Setup__Try=true Parser__Mode=off Render__Mode=off ClamAv__Mode=off
-OpenWebUi__Enabled=false`), and set `ASPIRE_CLI` when `aspire` is not on the path: the spec reads the setup code with
-it.
+Without pwsh, pass the script's settings by hand, as arguments (`aspire start --apphost … -- ` and
+`--DevelopmentVolumes:Postgres=kalla-e2e-setup-postgres --Seed:Enabled=true --FakeGateway:Enabled=true --Setup:Try=true
+--Parser:Mode=off --Render:Mode=off --ClamAv:Mode=off --OpenWebUi:Enabled=false`), and set `ASPIRE_CLI` when `aspire` is
+not on the path: the spec reads the setup code with it.
 
 ## Parser
 

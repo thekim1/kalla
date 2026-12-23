@@ -84,8 +84,9 @@ psql_q() { docker exec -e PGPASSWORD="$pg_password" "$pg" psql -U postgres -d ra
 # 1. The stack: FakeGateway, Postgres, Keycloak, ClamAV, the services; no parser, renderer or Open WebUI (each would
 # build or pull gigabytes). E2E mode lets the worker crawl loopback, where the generated site is served.
 log "starting the AppHost (parser, renderer and Open WebUI off; E2E mode for loopback crawling)"
-Parser__Mode=off Render__Mode=off OpenWebUi__Enabled=false E2E__Enabled=true \
-  aspire start --apphost "$apphost" --non-interactive >/dev/null
+# As arguments: the user secrets can win over environment variables, and could turn the fake gateway off (#1695).
+aspire start --apphost "$apphost" --non-interactive -- --FakeGateway:Enabled=true --E2E:Enabled=true \
+  --Parser:Mode=off --Render:Mode=off --OpenWebUi:Enabled=false >/dev/null
 for resource in postgres api adminapi worker clamav; do
   aspire wait "$resource" --status healthy --timeout 600 --apphost "$apphost" --non-interactive >/dev/null
 done
