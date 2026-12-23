@@ -17,7 +17,7 @@ import { useLoadable } from '@/stores/loadable'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatDate, formatDateTimeToday, formatDecimal, formatNumber, quietZero } from '@/utils/format'
-import { COLLECTIONS, LEVEL_LABEL, PAGE, RUN_STATE_LABEL, SHARING_LABEL } from '@/utils/labels'
+import { CLOSED, COLLECTIONS, LEVEL_LABEL, PAGE, RUN_STATE_LABEL, SHARING_LABEL } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 import { runStateTone } from '@/utils/runs'
 
@@ -100,6 +100,7 @@ onMounted(async () => {
       <template #cell-name="{ row }">
         <span class="font-medium">{{ row.name }}</span>
         <UiBadge v-if="row.shared" tone="accent" :label="COLLECTIONS.shared" class="ml-2" data-test="shared" />
+        <UiBadge v-if="row.closed" :label="CLOSED.badge" class="ml-2" data-test="closed" />
         <UiBadge v-if="row.kind === 'handbook'" :label="COLLECTIONS.builtIn" class="ml-2" data-test="built-in" />
         <span v-if="row.topics.length" class="block text-small text-fg-3">{{ COLLECTIONS.topics }}: {{ row.topics.join(', ') }}</span>
       </template>

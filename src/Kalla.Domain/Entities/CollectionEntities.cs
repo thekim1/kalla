@@ -279,6 +279,14 @@ public sealed class Collection
     /// <summary>Who may link it besides the owning department (<see cref="CollectionSharingLevels"/>; admin design §3.2).</summary>
     public string SharedWith { get; set; } = CollectionSharingLevels.Department;
 
+    /// <summary>
+    /// When a platform admin let token callers (<c>/mcp</c> and the knowledge routes) search it although it is closed; null: not. It says
+    /// nothing while no source of it is closed, and marking a source closed clears it: the decision was about the content known then.
+    /// </summary>
+    public DateTimeOffset? McpAllowedAt { get; set; }
+
+    public string? McpAllowedBy { get; set; }
+
     /// <summary>The responsible person or a functional mailbox, shown to the departments that may link it.</summary>
     public string? ContactName { get; set; }
 
@@ -396,6 +404,22 @@ public static class SourceStates
     public static IReadOnlyList<string> All { get; } = [Active, Paused];
 }
 
+/// <summary>Who can read a closed source's pages at the site today (<c>Sources.Readers</c>).</summary>
+public static class SourceReaders
+{
+    /// <summary>Everyone who works here: the one answer a source is saved with.</summary>
+    public const string Everyone = "everyone";
+
+    /// <summary>Some departments or groups; refused while an assistant can't be offered to departments or groups.</summary>
+    public const string Some = "some";
+
+    /// <summary>It differs from page to page, or is not known; refused.</summary>
+    public const string Mixed = "mixed";
+
+    /// <summary>The answers a source can be saved with.</summary>
+    public static IReadOnlyList<string> Accepted { get; } = [Everyone];
+}
+
 /// <summary>
 /// One connector instance, in exactly one collection for life (<c>config."Sources"</c>, data-model §2.1): chunks copy
 /// <see cref="CollectionId"/>, so moving a source is a new source.
@@ -422,6 +446,26 @@ public sealed class Source
     /// patterns, readable by retrieval without a grant on <c>Settings</c>. Read-only.
     /// </summary>
     public string? DemoteRules { get; private set; }
+
+    /// <summary>
+    /// The site is not open to everyone. Never <c>public</c>, and neither the source's level nor its collection's can be lowered; it can't
+    /// be taken back (<c>config.rag_closed_source_guard</c>). A column, not a setting: a save of the settings never touches it. The collection is
+    /// closed while a row with the mark is left in it, deleted or not: the row goes after the last document (data-model §8).
+    /// </summary>
+    public bool Closed { get; set; }
+
+    /// <summary>Who can read the pages at the site (<see cref="SourceReaders"/>); set with the mark.</summary>
+    public string? Readers { get; set; }
+
+    /// <summary>When and by whom the source was marked closed and its confirmations given.</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    public string? ClosedBy { get; set; }
+
+    /// <summary>Who agreed for the site's owner that the pages are read, and the day.</summary>
+    public string? OwnerAgreedBy { get; set; }
+
+    public DateOnly? OwnerAgreedOn { get; set; }
     public string State { get; set; } = SourceStates.Active;
     public DateTimeOffset? DeletedAt { get; set; }
 

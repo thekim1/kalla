@@ -1,13 +1,13 @@
 ---
 id: K-60
-status: ready
+status: done
 order: 813
 waits-on: [K-59]
 area: knowledge
 wave: "Sources that need a sign-in (user, 2026-12-22)"
 ---
 
-# K-60 Closed sources, for sites that everyone who works here can read (#1658)
+# K-60 Closed sources, for sites that everyone who works here can read (#1658) (#1707)
 
 - **Do:** the proposal's *Choice 2* (with *As built first*) and the rows of its risk table that it names. A crawl or URL-list
   source can be marked **closed**, with the answer to *Who can read these pages today?* No credential yet: this serves a

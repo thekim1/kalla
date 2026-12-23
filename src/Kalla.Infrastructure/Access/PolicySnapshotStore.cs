@@ -134,13 +134,18 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         var collections = new Dictionary<Guid, CollectionEntry>();
         await ReadAsync(connection, transaction, """
             SELECT "Id", "Slug", "Name", "DepartmentId", "Classification", "EmbeddingProfileId", "RetrievalSettings"::text, "PublishedAt",
-                   "DeletedAt" IS NOT NULL, "GatewayKeyId"
+                   "DeletedAt" IS NOT NULL, "GatewayKeyId", "McpAllowedAt" IS NOT NULL,
+                   EXISTS (SELECT 1 FROM config."Sources" s WHERE s."CollectionId" = config."Collections"."Id" AND s."Closed")
             FROM config."Collections"
             WHERE "DepartmentId" IS NOT NULL
             """, r =>
         {
             var entry = new CollectionEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetGuid(5), r.GetString(6),
-                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetGuid(9));
+                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetGuid(9))
+            {
+                McpAllowed = r.GetBoolean(10),
+                Closed = r.GetBoolean(11), // a deleted source counts until its row goes, after its last document
+            };
             if (Levels.Rank(entry.Classification) is null)
             {
                 LogUnparsable(logger, "Collections", entry.Id);

@@ -267,7 +267,8 @@ is mapped only when the deployment declares the sign-in provider, and it takes o
    in Källa with the provider's client id ([sign-in](keycloak.md#mcp-clients-mcp)). A client that is not registered is
    refused (403 `client_unknown`, security event 5009).
 2. **Access:** a knowledge base's owners add the app under *Access over MCP* on the knowledge base's *Sharing* tab.
-   Until one does, the client finds no knowledge base to search.
+   Until one does, the client finds no knowledge base to search. A knowledge base with a website that isn't open to
+   everyone stays shut to MCP clients until a platform admin chooses *Allow MCP clients* on the same tab.
 3. **The proxy:** expose `/mcp` and `/.well-known/oauth-protected-resource/mcp` to the MCP clients you have registered
    ([network and ports](network-and-ports.md#2-inbound-to-the-rag-host)).
 
@@ -320,3 +321,4 @@ The tool hub's security events ([security events](security-events.md) has their 
 | Answers say that the calendar was fetched hours ago, or that it can't be read | The page has not been read since then | `dc logs kalla-mcp-evenemang`: `http` or `timeout` (the site, DNS, the firewall or a certificate that doesn't verify), `format` (the page has changed: the server needs a new version). With `--hardened`: `sudo systemctl start rag-firewall.service`, which looks up the host again; its log has a warning when the host no longer resolves |
 | An MCP client gets 403 `client_unknown` | The client is not registered as an *MCP client* app, or is turned off | Register it with the provider's client id ([sign-in](keycloak.md#mcp-clients-mcp)) |
 | An MCP client finds no knowledge base | No knowledge base lists the app under *Access over MCP* | Its owners add the app on the *Sharing* tab |
+| An MCP client doesn't find a knowledge base that lists it (security event 5002, `closed_collection`) | The knowledge base has a website that isn't open to everyone | A platform admin chooses *Allow MCP clients* on the *Sharing* tab |

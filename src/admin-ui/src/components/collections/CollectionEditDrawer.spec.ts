@@ -63,3 +63,24 @@ describe('Edit knowledge base (admin design §5.5.2, #446)', () => {
     wrapper.unmount()
   })
 })
+
+describe('Edit a knowledge base with a website that isn’t open to everyone', () => {
+  it('only raises the information class, and shows the API’s refusal at it', async () => {
+    vi.spyOn(api.gateway, 'keys').mockResolvedValue({ adminUrl: null, keys: [] })
+    vi.spyOn(api.collections, 'update').mockRejectedValue(new ApiError(400, 'PUT', {
+      status: 400, title: 'x', errors: { classification: ['x'] }, errorCodes: { classification: [{ code: 'closed_level_lowered' }] },
+    }))
+    const closed = { hosts: ['intra.example'], removing: true, mcpAllowedAt: null, mcpAllowedBy: null, mcpAllowedByName: null }
+    const wrapper = mount(CollectionEditDrawer, { props: { open: false, collection: collection({ classification: 'internal', closed }) }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    const disabled = ['public', 'internal', 'sensitive'].map((l) => document.body.querySelector<HTMLInputElement>(`#collection-edit-level-${l}`)!.disabled)
+    expect(disabled).toEqual([true, false, false])
+    expect(document.body.querySelector('[data-test=level-stays]')!.textContent).toContain('the information class can only be raised')
+    expect(document.body.querySelector('[data-test=level-stays]')!.textContent).toContain('until its pages have been removed')
+    submit()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.')
+    wrapper.unmount()
+  })
+})

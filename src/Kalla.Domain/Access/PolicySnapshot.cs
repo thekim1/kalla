@@ -46,6 +46,21 @@ public sealed record CollectionEntry(
     Guid Id, string Slug, string Name, Guid DepartmentId, string Classification, Guid EmbeddingProfileId, string RetrievalSettings,
     DateTimeOffset? PublishedAt, bool Deleted, Guid? GatewayKeyId = null)
 {
+    /// <summary>
+    /// A source of it comes from a site that is not open to everyone, or did until the last document of it was purged
+    /// (<c>Sources.Closed</c>, deleted rows included).
+    /// </summary>
+    public bool Closed { get; init; }
+
+    /// <summary><c>Collections.McpAllowedAt</c>: a platform admin let token callers search it although it is closed.</summary>
+    public bool McpAllowed { get; init; }
+
+    /// <summary>
+    /// Whether a caller that gets the text itself (<c>/mcp</c>, the knowledge routes, a link they gave) may have it at all: not a closed
+    /// collection until a platform admin allows it, whatever its audiences say. The text would go to another product's model.
+    /// </summary>
+    public bool OpenToTokenCallers => !Closed || McpAllowed;
+
     /// <summary>Live for the data plane: not deleted and published (knowledge design §4.5).</summary>
     public bool IsLive => !Deleted && PublishedAt is not null;
 }

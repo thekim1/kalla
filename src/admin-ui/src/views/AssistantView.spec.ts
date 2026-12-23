@@ -405,6 +405,19 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
       return wrapper
     }
 
+    it('says who gets answers from a website that isn’t open to everyone, for the apps with one key for all their users', async () => {
+      const wrapper = await mountWith({ publishedVersion: 2, audienceClientIds: ['k1', 'k2'], closedHosts: ['intra.example'] })
+      await wrapper.get('#assistant-tab-access').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('[data-test=closed-app]').map((p) => p.text())).toEqual([
+        'Webb doesn’t tell Källa who is asking. Everyone who can open Webb can get answers from intra.example, which isn’t open to everyone.',
+      ])
+      wrapper.unmount()
+      const open = await mountWith({ publishedVersion: 2, audienceClientIds: ['k1', 'k2'], closedHosts: [] })
+      await open.get('#assistant-tab-access').trigger('click')
+      expect(open.find('[data-test=closed-app]').exists()).toBe(false)
+    })
+
     it('shows the model name with a copy button on the Access tab (admin design §5.7)', async () => {
       const wrapper = await mountWith({ publishedVersion: 2 })
       await wrapper.get('#assistant-tab-access').trigger('click')

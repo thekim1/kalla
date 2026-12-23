@@ -73,9 +73,15 @@ public sealed class McpServerTests(KnowledgeFixture db) : IClassFixture<Knowledg
     }
 
     /// <summary>kalla-api with the mcp role, its bearer pointed at the local key instead of the realm's JWKS.</summary>
-    private WebApplicationFactory<Program> Host(string roles = "knowledge,mcp", int callsPerMinute = 60, string? authority = Issuer) =>
+    private WebApplicationFactory<Program> Host(string roles = "knowledge,mcp", int callsPerMinute = 60, string? authority = Issuer,
+        ClosedCollectionApiTests.LiveSnapshot? live = null) =>
         db.ApiHost(Snapshot()).WithWebHostBuilder(web =>
         {
+            if (live is not null)
+            {
+                web.ConfigureTestServices(services => services.AddSingleton<Kalla.Infrastructure.Access.IPolicySnapshotSource>(live));
+            }
+
             web.UseSetting("Rag:Roles", roles);
             web.UseSetting("RagApi:Authority", authority);
             web.UseSetting("Mcp:CallsPerMinutePerUser", callsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -232,6 +238,35 @@ public sealed class McpServerTests(KnowledgeFixture db) : IClassFixture<Knowledg
         all.StructuredContent!.Value.GetProperty("results").EnumerateArray().ShouldAllBe(r => r.GetProperty("collection").GetString() == "bygglov");
         var raised = await copilot.CallToolAsync("search_knowledge", Search("tomtkarta fastighetsgränser", "internt"), cancellationToken: Ct);
         raised.StructuredContent!.Value.GetProperty("results").EnumerateArray().ShouldContain(r => r.GetProperty("collection").GetString() == "internt");
+    }
+
+    [Fact]
+    public async Task A_collection_marked_closed_is_gone_at_the_next_call_although_its_audience_is_still_there_until_a_platform_admin_allows_it()
+    {
+        var before = Snapshot();
+        var live = new ClosedCollectionApiTests.LiveSnapshot(before);
+        await using var host = Host(live: live);
+        var (copilot, _) = await ConnectAsync(host, Token(UserClaims("copilot")), null);
+        await using var _c = copilot;
+        async Task<string[]> ListAsync() => [.. (await copilot.CallToolAsync("list_collections", new Dictionary<string, object?>(), cancellationToken: Ct))
+            .StructuredContent!.Value.GetProperty("data").EnumerateArray().Select(c => c.GetProperty("slug").GetString()!)];
+        async Task<string[]> FoundAsync(params string[] collections) => [.. (await copilot.CallToolAsync("search_knowledge", Search("tomtkarta fastighetsgränser", collections),
+            cancellationToken: Ct)).StructuredContent!.Value.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("collection").GetString()!).Distinct()];
+
+        (await ListAsync()).ShouldBe(["bygglov", "internt"], ignoreOrder: true);
+        (await FoundAsync("internt")).ShouldBe(["internt"]);
+
+        // The same session of the same user, on the audience rows saved before the mark.
+        live.Current = ClosedCollectionApiTests.Closed(before, db.DeptACollection);
+        (await ListAsync()).ShouldBe(["bygglov"]);
+        var named = await copilot.CallToolAsync("search_knowledge", Search("tomtkarta fastighetsgränser", "internt"), cancellationToken: Ct);
+        named.IsError.ShouldBe(true);
+        named.Content.OfType<TextContentBlock>().Single().Text.ShouldBe("Kunskapsbanken finns inte eller går inte att söka i.");
+        (await FoundAsync()).ShouldNotContain("internt");
+
+        live.Current = ClosedCollectionApiTests.Closed(before, db.DeptACollection, allowed: true);
+        (await ListAsync()).ShouldBe(["bygglov", "internt"], ignoreOrder: true);
+        (await FoundAsync("internt")).ShouldBe(["internt"]);
     }
 
     [Fact]

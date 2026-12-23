@@ -1,4 +1,4 @@
-import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceType } from '@/api/types'
+import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceReaders, SourceType } from '@/api/types'
 import { formatDecimal, formatNumber } from './format'
 
 /**
@@ -732,6 +732,70 @@ export const COLLECTIONS = {
   viewsLabel: 'Which knowledge bases',
 } as const
 
+/**
+ * A website that isn't open to everyone: the question on Add source and the drawer that marks a source, what the pages say about it
+ * afterwards, and the MCP switch of its knowledge base.
+ */
+export const CLOSED = {
+  agreedBy: 'Agreed by',
+  agreedByHint: 'The person or team that answers for the website.',
+  agreedByRequired: 'Enter who agreed.',
+  agreedOn: 'Date',
+  agreedOnRequired: 'Enter the date, today or earlier.',
+  /** On Access and in the app's drawer, beside an app with one key for all its users. */
+  appWithoutUsers: (app: string, hosts: string) =>
+    `${app} doesn’t tell Källa who is asking. Everyone who can open ${app} can get answers from ${hosts}, which isn’t open to everyone.`,
+  /** The badge on the source, its knowledge base and the lists. */
+  badge: 'Not open to everyone',
+  confirmRequired: 'Tick the box to confirm.',
+  confirmTitle: 'Confirm, once',
+  confirmed: 'Confirmed by',
+  confirmedValue: (who: string, when: string) => `${who}, ${when}`,
+  everyoneGets: 'Everyone who can use this knowledge base will get answers from every page Källa’s server can open.',
+  everyoneGetsHint: 'Källa does not check who may read each page.',
+  hosts: (hosts: string[]) => (hosts.length > 3 ? `${hosts.slice(0, 3).join(', ')} and ${formatNumber(hosts.length - 3)} more` : hosts.join(', ')),
+  levelStays: 'Some of the content comes from a website that isn’t open to everyone, so the information class can only be raised.',
+  manageOnly: 'Only a department administrator can add a website that isn’t open to everyone.',
+  mark: 'Mark as not open to everyone',
+  markLead: 'Use this when the website needs a sign-in, or lets in only some networks or servers.',
+  markTitle: 'The website isn’t open to everyone',
+  marked: 'The source is marked as not open to everyone.',
+  mcpAllow: 'Allow MCP clients',
+  mcpAllowConsequence: (hosts: string) =>
+    `The MCP clients and groups listed here can then search the knowledge base. The text goes to another product, also from ${hosts}, which isn’t open to everyone.`,
+  mcpAllowTitle: 'Allow MCP clients to search this knowledge base?',
+  mcpAllowed: 'MCP clients can search this knowledge base.',
+  mcpAllowedBy: (who: string, when: string) => `Allowed by ${who}, ${when}. Another website that isn’t open to everyone turns it off again.`,
+  mcpNowAllowed: 'MCP clients can now search the knowledge base.',
+  mcpNowOff: 'MCP clients can no longer search the knowledge base.',
+  mcpOff: 'MCP clients can’t search this knowledge base, not even those listed below.',
+  mcpOffAdmin: 'Answers would go to another product, and some of the content comes from a website that isn’t open to everyone.',
+  mcpOffAsk: 'Answers from this knowledge base would go to another product. Ask a platform administrator.',
+  mcpStop: 'Stop MCP clients',
+  menu: 'Not open to everyone…',
+  no: 'No, not everyone can open it',
+  noHint: 'It needs a sign-in, or lets in only some networks or servers.',
+  owner: 'The website’s owner agreed',
+  ownerAgreed: 'The website’s owner has agreed that Källa reads these pages.',
+  /** The drawer that marks a source, for one that is Public: raising it would not reach the pages already fetched. */
+  publicSource: 'This source is Public, and the pages fetched from it stay Public. Delete the source, and add the website again as not open to everyone, in a knowledge base that is Internal or higher.',
+  question: 'Is the website open to everyone?',
+  readers: {
+    everyone: 'Everyone who works here',
+    some: 'Some departments or groups',
+    mixed: 'It differs from page to page, or I don’t know',
+  } as Record<SourceReaders, string>,
+  readersQuestion: 'Who can read these pages today?',
+  readersRequired: 'Choose who can read the pages.',
+  readersTitle: 'Who can read the pages',
+  removing: 'The source is deleted. The rules for a website that isn’t open to everyone hold until its pages have been removed, about two weeks after the delete.',
+  sharedAll: (hosts: string) => `Shared with the whole organisation. Some of the pages come from ${hosts}, which isn’t open to everyone.`,
+  sharedSelected: (hosts: string) => `Shared with other departments. Some of the pages come from ${hosts}, which isn’t open to everyone.`,
+  stays: 'This can’t be taken back. The source and its knowledge base can’t be public, and MCP clients can’t search the knowledge base until a platform administrator allows it.',
+  yes: 'Yes, anyone can open it',
+  yesHint: 'Also people who don’t work here, without signing in.',
+} as const
+
 /** Sharing levels in plain words (admin design §3.2, §5.5.2). */
 export const SHARING_LABEL: Record<SharingLevel, string> = {
   department: 'Only our department',
@@ -1280,6 +1344,7 @@ export const PII_DECISION = {
 /** Edit source (admin design §5.5.3, V25). */
 export const SOURCE_EDIT = {
   archived: 'archived',
+  closedHosts: 'The source gets another website, and it isn’t open to everyone. Make sure that everyone who works here can read it and that its owner has agreed. MCP clients can’t search the knowledge base until a platform administrator allows it again.',
   demote: 'Demote',
   demoteHint: 'One pattern per line, for example www.example.org/building/**/archive/**, and after a space a factor between 0 and 1 (without a factor: 0,5). Results from those pages rank lower.',
   demoteInvalid: 'Enter one pattern per line, optionally followed by a factor between 0 and 1, for example 0,5.',
@@ -2965,10 +3030,14 @@ export const AUDIT_EVENTS = {
   'client.assistants': 'App’s assistants changed',
   'client.create': 'App created',
   'client.update': 'App changed',
+  'collection.audience': 'Access over MCP changed',
+  'collection.close': 'Knowledge base got a website that isn’t open to everyone',
+  'collection.close-hosts': 'Another website in a source that isn’t open to everyone',
   'collection.create': 'Knowledge base created',
   'collection.delete': 'Knowledge base deleted',
   'collection.evaluation-generate': 'Test question generation started',
   'collection.evaluation-run': 'Evaluation started',
+  'collection.mcp-allowed': 'MCP clients allowed or stopped',
   'collection.preflight': 'Source checked before adding',
   'collection.publish': 'Knowledge base published',
   'collection.retrieval-settings': 'Search settings changed',
@@ -3016,6 +3085,7 @@ export const AUDIT_EVENTS = {
   'siteprofile.site-profile.edit': 'Site profile changed',
   'siteprofile.site-profile.reject': 'Site profile proposal rejected',
   'siteprofile.site-profile.rollback': 'Site profile rolled back',
+  'source.close': 'Source marked as not open to everyone',
   'source.create': 'Source added',
   'source.delete': 'Source deleted',
   'source.pause': 'Source paused',
@@ -3165,6 +3235,7 @@ export const EXPLAIN = {
     ceiling_exceeded: "The assistant's information class is above what the client may receive.",
     anonymous_not_allowed: 'Anonymous use is not allowed for this assistant.',
     client_stores_history: 'The client stores conversations, which the information class does not allow.',
+    closed_collection: 'A knowledge base of the assistant has a website that isn’t open to everyone, and MCP clients aren’t allowed to search it.',
     audience_mismatch: "The user is not in the assistant's audience for this client.",
     membership_unavailable: "The user's departments and groups could not be read.",
   } as Record<string, string>,

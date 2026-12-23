@@ -80,6 +80,9 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
 
     public bool IsPlatformAdmin => User.IsInRole(RagRoles.PlatformAdmin);
 
+    /// <summary>Whether the user's roles hold <paramref name="policy"/> (<see cref="PermissionMatrix"/>), for a part of a request that needs more than its route.</summary>
+    public bool Holds(string policy) => PermissionMatrix.Allows(User.FindAll(AdminClaims.Roles).Select(c => c.Value), policy);
+
     /// <summary>The audit actor: <c>oid</c>, else <c>sub</c> (identity design §1.1).</summary>
     public string Actor => AdminActor.SubjectOf(User);
 

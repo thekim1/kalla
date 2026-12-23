@@ -45,6 +45,12 @@ public static class SourceEndpoints
                     var collection = await CollectionEndpoints.LoadAsync(admin, id, attempt);
                     SourceRules.CheckLevel(collection, request.Classification);
                     CheckThirdPartyText(admin, request.ContainsThirdPartyText, current: true);
+                    if (request.Closed is not null && !admin.Holds(AdminPolicies.Manage))
+                    {
+                        // The route is the editors'; the mark and its confirmations are the administrators'.
+                        throw AdminFaults.Of(AdminErrorCodes.ClosedManageOnly);
+                    }
+
                     var source = new Source
                     {
                         CollectionId = collection.Id,
@@ -72,6 +78,11 @@ public static class SourceEndpoints
                         collection.UpdatedBy = admin.Actor;
                     }
 
+                    if (request.Closed is not null)
+                    {
+                        also.Add(await ClosedSources.MarkAsync(admin, collection, source, request.Closed, attempt));
+                    }
+
                     admin.Db.Sources.Add(source);
                     return new AdminChange<Source>(source, "create", AuditEntityTypes.Source, source.Id, null, SourceAudit.Of(source))
                     {
@@ -96,8 +107,13 @@ public static class SourceEndpoints
                 // The deletion guard's count (connectors design §10, §13.2): an e-mail's attachments follow it, so they are left out.
                 var documents = await admin.Db.Documents.AsNoTracking().CountAsync(d => d.SourceId == id && d.DeletedAt == null && d.ParentDocumentId == null, ct);
                 var usedBy = await CollectionEndpoints.UsedByAsync(admin, source.CollectionId, ct);
-                string[] refetch = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
-                return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(refetch).Order(StringComparer.Ordinal)],
+                List<string> more = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
+                if (ClosedSources.CheckHosts(admin, source, settings).Count > 0)
+                {
+                    more.Add(SourceRules.ClosedHosts);
+                }
+
+                return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(more).Order(StringComparer.Ordinal)],
                     documents, usedBy, SourceRules.NeedsToken(effects) ? SourceRules.ImpactToken(source, settings) : null);
             })
             .RequireAuthorization(AdminPolicies.Edit).WithName("SourceImpact").WithSummary("What a settings change does; the token a scope or identity change needs");
@@ -107,7 +123,14 @@ public static class SourceEndpoints
                 {
                     var source = await Scoped(admin).SingleOrDefaultAsync(s => s.Id == id, attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                     admin.ExpectVersion(source, request.Version);
+                    if (request.Closed is { ValueKind: not JsonValueKind.Null })
+                    {
+                        // Said, not ignored: whoever sends it believes that this request marks the source, or takes the mark away.
+                        throw AdminFaults.Field("closed", AdminErrorCodes.ClosedNotInUpdate);
+                    }
+
                     var settings = SourceRules.Settings(source.Type, request.Settings);
+                    var hosts = ClosedSources.CheckHosts(admin, source, settings);
                     var effects = SourceRules.Effects(source, settings);
                     if (SourceRules.NeedsToken(effects) && !string.Equals(request.ImpactToken, SourceRules.ImpactToken(source, settings), StringComparison.Ordinal))
                     {
@@ -115,8 +138,14 @@ public static class SourceEndpoints
                     }
 
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
+                    if (source.Closed)
+                    {
+                        ClosedSources.CheckLevel(source.Classification, request.Classification);
+                    }
+
                     SourceRules.CheckLevel(collection, request.Classification);
                     CheckThirdPartyText(admin, request.ContainsThirdPartyText, source.ContainsThirdPartyText);
+                    AuditAlso[] also = hosts.Count > 0 ? [await ClosedSources.AddHostsAsync(admin, source, hosts, attempt)] : [];
                     var before = SourceAudit.Of(source);
                     source.Name = request.Name.Trim();
                     source.Classification = request.Classification;
@@ -127,7 +156,7 @@ public static class SourceEndpoints
                     source.UpdatedBy = admin.Actor;
                     return new AdminChange<Source>(source, "update", AuditEntityTypes.Source, source.Id, before, SourceAudit.Of(source))
                     {
-                        DepartmentId = collection.DepartmentId, Classification = source.Classification,
+                        DepartmentId = collection.DepartmentId, Classification = source.Classification, Also = also,
                     };
                 }, ct), ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("UpdateSource").WithSummary("Change a source (V1, V25; scope and identity changes need the impact token)");
@@ -185,7 +214,7 @@ public static class SourceEndpoints
             .Select(s => new SourceSummary(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.State,
                 searchable.Count(d => d.SourceId == s.Id),
                 admin.Db.Runs.Where(r => r.SourceId == s.Id).OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
-                    .Select(r => new SourceLastRun(r.Id, r.State, r.StartedAt, r.FinishedAt)).FirstOrDefault()))
+                    .Select(r => new SourceLastRun(r.Id, r.State, r.StartedAt, r.FinishedAt)).FirstOrDefault()) { Closed = s.Closed })
             .ToListAsync(ct);
     }
 
@@ -439,6 +468,9 @@ public static class SourceRules
     /// <summary>The impact's effect for a change that fetches every page again (<see cref="Refetches"/>).</summary>
     public const string Refetch = "refetch";
 
+    /// <summary>The impact's effect for a closed source that gets another host (<see cref="ClosedSources.CheckHosts"/>): MCP is off again.</summary>
+    public const string ClosedHosts = "closed-hosts";
+
     /// <summary>
     /// The change starts a sync that fetches every page again in the new mode (connectors design §12.3: <c>fetchMode</c>,
     /// <c>readySelector</c>, <c>scrollToLoad</c>): a <c>behaviour</c> change that needs no token, shown on save.
@@ -565,7 +597,11 @@ public static class SourceRules
 }
 
 public sealed record SourceSummary(
-    Guid Id, Guid CollectionId, string Type, string Name, string Classification, string State, int Documents, SourceLastRun? LastRun);
+    Guid Id, Guid CollectionId, string Type, string Name, string Classification, string State, int Documents, SourceLastRun? LastRun)
+{
+    /// <summary>Its website isn't open to everyone (<see cref="Source.Closed"/>).</summary>
+    public bool Closed { get; init; }
+}
 
 public sealed record SourceLastRun(Guid Id, string State, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
 
@@ -581,6 +617,9 @@ public sealed record SourceDto(
     /// <summary>The built-in handbook's system-managed source (admin design §19.1): read-only for everyone; the handbook sync fills it.</summary>
     public bool BuiltIn => HandbookKnowledgeBase.SourceId == Id;
 
+    /// <summary>The answers that marked it closed, its website not being open to everyone; null: it is an open source.</summary>
+    public ClosedSourceDto? Closed { get; init; }
+
     /// <summary>The source with its schedule in force and next run (engine design §9.6).</summary>
     public static async Task<SourceDto> LoadAsync(AdminContext admin, Source s, CancellationToken ct)
     {
@@ -589,7 +628,15 @@ public sealed record SourceDto(
         var (inForce, next) = await ScheduleAsync(admin, s, s.State, ct);
         using var settings = JsonDocument.Parse(s.Settings);
         return new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, settings.RootElement.Clone(), s.Schedule, inForce, next, s.PipelineId, s.ContainsThirdPartyText,
-            s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture));
+            s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture))
+        {
+            Closed = s is { Closed: true, Readers: { } readers, ClosedAt: { } at, ClosedBy: { } by, OwnerAgreedBy: { } agreedBy, OwnerAgreedOn: { } agreedOn }
+                ? new ClosedSourceDto(readers, at, by, agreedBy, agreedOn)
+                {
+                    ClosedByName = (await ActorNames.OfAsync(admin, [(AuditEntityTypes.Source, s.Id)], ct)).Name(by),
+                }
+                : null,
+        };
     }
 
     /// <summary>
@@ -609,10 +656,10 @@ public sealed record SourceDto(
 
 public sealed record SourceAudit(
     Guid Id, Guid CollectionId, string Type, string Name, string Classification, string Settings, string? Schedule, Guid PipelineId, bool ContainsThirdPartyText,
-    string State)
+    string State, bool Closed, string? Readers, DateTimeOffset? ClosedAt, string? ClosedBy, string? OwnerAgreedBy, DateOnly? OwnerAgreedOn)
 {
     public static SourceAudit Of(Source s) => new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.Settings, s.Schedule, s.PipelineId,
-        s.ContainsThirdPartyText, s.State);
+        s.ContainsThirdPartyText, s.State, s.Closed, s.Readers, s.ClosedAt, s.ClosedBy, s.OwnerAgreedBy, s.OwnerAgreedOn);
 }
 
 /// <summary>
@@ -666,6 +713,9 @@ public sealed record SourceCreateRequest : SourceFields
 
     /// <summary>Null: the platform pipeline of the type's template.</summary>
     public Guid? PipelineId { get; init; }
+
+    /// <summary>The website isn't open to everyone: who can read it and the confirmations (<c>Manage</c>); null: an open website.</summary>
+    public ClosedAnswers? Closed { get; init; }
 }
 
 public sealed record SourceUpdateRequest : SourceFields
@@ -676,6 +726,9 @@ public sealed record SourceUpdateRequest : SourceFields
 
     [Required]
     public string? Version { get; init; }
+
+    /// <summary>Refused unless null: the mark is <c>POST /api/sources/{id}/close</c>'s, and it isn't taken back.</summary>
+    public JsonElement? Closed { get; init; }
 }
 
 public sealed record SourceImpactRequest : AdminRequest

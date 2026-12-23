@@ -14,7 +14,7 @@ import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useFormErrors } from '@/composables/useFormErrors'
-import { COMMON, LEVEL_LABEL, SOURCE, SOURCE_EDIT } from '@/utils/labels'
+import { CLOSED, COMMON, LEVEL_LABEL, SOURCE, SOURCE_EDIT } from '@/utils/labels'
 
 // Ändra källa (admin design §5.5.3, V25): name, level, addresses and scope, Fetch pages with (and for a browser its ready
 // element and scrolling), Nedprioritera (demote patterns with a factor) and the personal-data mode. Saving first asks
@@ -47,12 +47,15 @@ const impact = ref<SourceImpact | null>(null)
 const saving = ref(false)
 const form = useFormErrors({
   name: 'edit-name', urls: 'edit-urls', sitemaps: 'edit-sitemaps', demote: 'edit-demote', maxPages: 'edit-max-pages', maxDepth: 'edit-max-depth', readySelector: 'edit-ready-selector', schedule: 'edit-schedule-custom',
+  classification: 'edit-level',
 })
 
 const crawl = computed(() => props.source.type === 'crawl')
 const levelOptions = computed(() => {
   const ceiling = props.collection?.classification ?? 'sensitive'
-  return LEVELS.slice(0, LEVELS.indexOf(ceiling) + 1).map((l) => ({ value: l, label: LEVEL_LABEL[l] }))
+  return LEVELS.slice(0, LEVELS.indexOf(ceiling) + 1)
+    // A website that isn't open to everyone is never set lower.
+    .map((l) => ({ value: l, label: LEVEL_LABEL[l], disabled: !!props.source.closed && LEVELS.indexOf(l) < LEVELS.indexOf(props.source.classification) }))
 })
 const usedByNames = computed(() =>
   (impact.value?.usedBy ?? [])
@@ -165,7 +168,7 @@ async function save(): Promise<void> {
   <UiDrawer :open="open" :title="SOURCE_EDIT.title" :subtitle="source.name" wide @update:open="emit('update:open', $event)">
     <form id="source-edit" class="grid gap-5" novalidate @submit.prevent="save">
       <TextField id="edit-name" v-model="name" :label="SOURCE.name" :error="form.errors.name" autocomplete="off" />
-      <SelectField id="edit-level" v-model="level" :label="SOURCE.level" :hint="SOURCE.levelHint" :options="levelOptions" />
+      <SelectField id="edit-level" v-model="level" :label="SOURCE.level" :hint="source.closed ? CLOSED.levelStays : SOURCE.levelHint" :options="levelOptions" :error="form.errors.classification" />
       <TextAreaField
         id="edit-urls" v-model="urls" :label="crawl ? SOURCE.startUrls : SOURCE.urls" :hint="crawl ? SOURCE.startUrlsHint : SOURCE.urlsHint"
         :error="form.errors.urls" mono
@@ -193,6 +196,7 @@ async function save(): Promise<void> {
         <p v-if="impact.effects.includes('scope')" class="mt-1">{{ SOURCE_EDIT.scope(impact.liveDocuments) }}</p>
         <p v-if="impact.effects.includes('identity')" class="mt-1">{{ SOURCE_EDIT.identity }}</p>
         <p v-if="impact.effects.includes('refetch')" class="mt-1" data-test="impact-refetch">{{ SOURCE_EDIT.refetch }}</p>
+        <p v-if="impact.effects.includes('closed-hosts')" class="mt-1" data-test="impact-closed-hosts">{{ SOURCE_EDIT.closedHosts }}</p>
         <p v-if="impact.usedBy.length" class="mt-1">
           {{ SOURCE_EDIT.usedBy(usedByNames) }}
         </p>

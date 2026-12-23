@@ -60,7 +60,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON config."Settings", config."DataProtectio
 GRANT SELECT ON config."Settings", config."DataProtectionPolicies", config."EmbeddingProfiles", config."Collections",
   config."Sources", config."Pipelines", config."PipelineVersions" TO kalla_worker;
 GRANT SELECT ON config."Settings", config."DataProtectionPolicies", config."EmbeddingProfiles", config."Collections" TO kalla_api;
-GRANT SELECT ("Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules")
+GRANT SELECT ("Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed")
   ON config."Sources" TO kalla_api;
 -- Collection shares (data-model §1.2, admin design §3.2): the admin manages them; the api reads who may link a
 -- collection; the worker never needs them.
@@ -187,6 +187,8 @@ GRANT EXECUTE ON FUNCTION content.rag_retention_content_step(integer) TO kalla_w
 GRANT EXECUTE ON FUNCTION content.rag_reset_profile(uuid) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_lock_profile_if_unchanged(uuid, text, integer, boolean) TO kalla_worker;
 GRANT EXECUTE ON FUNCTION config.rag_retention_config_step(integer) TO kalla_admin;
+-- Whether a source was ever fetched below a level: it can't then be marked as a website that isn't open to everyone.
+GRANT EXECUTE ON FUNCTION config.rag_source_fetched_below(uuid, text) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION chat.rag_retention_chat_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION audit.rag_retention_audit_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_count_retrievals(date, uuid[], bytea[], uuid[], character varying[], integer[], integer[])

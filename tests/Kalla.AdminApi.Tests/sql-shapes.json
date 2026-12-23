@@ -31,6 +31,7 @@
   "AdminApi.Settings.RetentionService.RunOnceAsync#2": ["Value bigint"],
   "AdminApi.Settings.RetentionService.RunOnceAsync#3": ["Value bigint"],
   "AdminApi.Skills.SkillGateRunner.StartAsync#1": ["pg_advisory_xact_lock void"],
+  "AdminApi.Sources.ClosedSources.FetchedBelowAsync#1": ["Value boolean"],
   "AdminApi.Sources.RunLive.WithProgressAsync#1": ["Added integer", "Updated integer", "Unchanged integer", "Deleted integer", "Failed integer", "Processed integer", "CostUsd numeric"],
   "AdminApi.Sources.SiteProfileEndpoints.DepartmentForAsync#1": ["Value uuid"],
   "AdminApi.ToolServers.DefinitionDriftMonitor.LeadServerAsync#1": ["pg_try_advisory_xact_lock boolean"],

@@ -16,6 +16,7 @@ using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.Collections;
 
@@ -276,9 +277,20 @@ public static class CollectionEndpoints
             ? await admin.Db.CollectionShares.AsNoTracking().Where(s => s.CollectionId == collection.Id).Select(s => s.DepartmentId).OrderBy(d => d).ToListAsync(ct)
             : [];
         var documents = (await LiveDocumentCountsAsync(admin, [collection.Id], ct)).GetValueOrDefault(collection.Id);
+        var closed = (await ClosedSources.OfAsync(admin.Db, [collection.Id], ct)).GetValueOrDefault(collection.Id);
+        if (closed is not null && collection.McpAllowedAt is { } allowedAt)
+        {
+            closed = closed with
+            {
+                McpAllowedAt = allowedAt, McpAllowedBy = collection.McpAllowedBy,
+                McpAllowedByName = (await ActorNames.OfAsync(admin, [(AuditEntityTypes.Collection, collection.Id)], ct)).Name(collection.McpAllowedBy),
+            };
+        }
+
         return CollectionDto.Of(collection, shares, documents, await UsedByAsync(admin, collection.Id, ct)) with
         {
             Audiences = await CollectionAudienceEndpoints.ListAsync(admin, collection.Id, ct),
+            Closed = closed,
         };
     }
 
@@ -312,12 +324,14 @@ public static class CollectionEndpoints
         bool Own(Guid? department) => department is not { } d || own.Contains(d);
         var ownIds = rows.Where(r => Own(r.DepartmentId)).Select(r => r.Id).ToArray();
         var latest = await LatestAsync(admin, ownIds, ct);
+        var closed = await ClosedSources.OfAsync(admin.Db, ids, ct);
         return [.. rows.Select(r => new CollectionSummary(r.Id, r.Slug, r.Name, r.DepartmentId,
             r.DepartmentId is { } department ? names.GetValueOrDefault(department) ?? "" : "", r.Classification,
             r.PublishedAt, r.SharedWith, !Own(r.DepartmentId), r.ContactName, r.ContactEmail, documents.GetValueOrDefault(r.Id),
             [.. topics.Where(t => t.CollectionId == r.Id).Select(t => t.Tag)], latest.GetValueOrDefault(r.Id).LastRun, latest.GetValueOrDefault(r.Id).LatestEvaluation)
         {
             Kind = r.Kind,
+            Closed = closed.GetValueOrDefault(r.Id),
         })];
     }
 
@@ -435,13 +449,19 @@ public static class CollectionEndpoints
     }
 
     /// <summary>
-    /// V2: lowering below a live source's level is refused (<c>collection_level_conflict</c>); V3: raising above the level of
-    /// an assistant whose published version links it is refused (<c>assistant_below_collection</c>). Both list every
+    /// The level of a collection with a website that isn't open to everyone is never lowered (<see cref="ClosedSources"/>). V2:
+    /// lowering below a live source's level is refused (<c>collection_level_conflict</c>); V3: raising above the level of an
+    /// assistant whose published version links it is refused (<c>assistant_below_collection</c>). V2 and V3 list every
     /// affected object in <c>affected</c>.
     /// </summary>
     private static async Task CheckLevelChangeAsync(AdminContext admin, Collection collection, string level, CancellationToken ct)
     {
         var rank = Levels.Rank(level);
+        if (await ClosedSources.IsClosedAsync(admin.Db, collection.Id, ct))
+        {
+            ClosedSources.CheckLevel(collection.Classification, level);
+        }
+
         var sources = (await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == collection.Id && s.DeletedAt == null)
                 .Select(s => new { s.Name, s.Classification }).ToListAsync(ct))
             .Where(s => Levels.Rank(s.Classification) > rank).Select(s => s.Name).ToList();
@@ -655,6 +675,12 @@ public sealed record CollectionSummary(
 {
     /// <summary><see cref="CollectionKinds"/>: <c>handbook</c> marks the built-in, read-only one (no department; admin design §19.1).</summary>
     public string Kind { get; init; } = CollectionKinds.Standard;
+
+    /// <summary>
+    /// The collection has a website that isn't open to everyone, and from which hosts; null: it has none. A department it is shared
+    /// with sees it too: it decides which apps get the answers (Decisions "Sources that need a sign-in").
+    /// </summary>
+    public ClosedState? Closed { get; init; }
 }
 
 /// <summary>The latest run of any of a collection's sources (the list's Last fetch, admin design §5.5.2).</summary>
@@ -689,6 +715,9 @@ public sealed record CollectionDto(
     /// <summary>Who may search it over MCP (<c>CollectionAudiences</c>); only the owning department's detail carries them.</summary>
     public IReadOnlyList<CollectionAudienceDto> Audiences { get; init; } = [];
 
+    /// <summary>The collection has a website that isn't open to everyone (<see cref="ClosedState"/>), with its MCP switch; null: it has none.</summary>
+    public ClosedState? Closed { get; init; }
+
     public static CollectionDto Of(Collection c, IReadOnlyList<Guid> shares, int documentCount, IReadOnlyList<CollectionUser> usedBy)
     {
         ArgumentNullException.ThrowIfNull(c);
@@ -704,10 +733,10 @@ public sealed record CollectionDto(
 
 public sealed record CollectionAudit(
     Guid Id, string Slug, string Name, Guid? DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId, string RetrievalSettings,
-    DateTimeOffset? PublishedAt, string SharedWith, string? ContactName, string? ContactEmail, Guid? GatewayKeyId)
+    DateTimeOffset? PublishedAt, string SharedWith, string? ContactName, string? ContactEmail, Guid? GatewayKeyId, DateTimeOffset? McpAllowedAt)
 {
     public static CollectionAudit Of(Collection c) => new(c.Id, c.Slug, c.Name, c.DepartmentId, c.OwnerTeamId, c.Classification, c.EmbeddingProfileId,
-        c.RetrievalSettings, c.PublishedAt, c.SharedWith, c.ContactName, c.ContactEmail, c.GatewayKeyId);
+        c.RetrievalSettings, c.PublishedAt, c.SharedWith, c.ContactName, c.ContactEmail, c.GatewayKeyId, c.McpAllowedAt);
 }
 
 public sealed record CollectionCreateRequest : AdminRequest, IValidatableObject

@@ -40,7 +40,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatDecimal, formatNumber, quietZero } from '@/utils/format'
-import { COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
+import { CLOSED, COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { needsPiiDecision, piiActionsFor } from '@/utils/pii'
 import { problemMessage } from '@/utils/problem'
@@ -390,6 +390,7 @@ onMounted(load)
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
       <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="shown">
         <UiBadge :label="LEVEL_LABEL[shared.classification]" />
+        <UiBadge v-if="shared.closed" tone="accent" :label="CLOSED.badge" data-test="closed" />
         <UiBadge tone="accent" :label="COLLECTIONS.shared" data-test="shared" />
       </PageHeader>
       <UiTabs id="collection" :model-value="shown" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />
@@ -416,6 +417,7 @@ onMounted(load)
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
       <PageHeader :title="collection.data.value.name" :menu="headerMenu" :help-tab="tab" @select="onHeaderMenu">
         <UiBadge :label="LEVEL_LABEL[collection.data.value.classification]" />
+        <UiBadge v-if="collection.data.value.closed" tone="accent" :label="CLOSED.badge" data-test="closed" />
         <UiBadge v-if="builtIn" :label="COLLECTIONS.builtIn" data-test="built-in" />
         <UiBadge
           v-else
@@ -490,7 +492,7 @@ onMounted(load)
         <section v-if="sources.data.value.length" class="grid gap-3" aria-labelledby="collection-overview-sources" data-test="overview-sources">
           <h2 id="collection-overview-sources" class="text-heading">{{ COLLECTION.sources }}</h2>
           <DataTable :columns="sourceColumns" :rows="sources.data.value" :row-key="(s) => s.id" :caption="COLLECTION.sourcesCaption" :row-to="sourceTo">
-            <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
+            <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span><UiBadge v-if="row.closed" :label="CLOSED.badge" class="ml-2" data-test="source-closed" /></template>
             <template #cell-type="{ row }">{{ SOURCE_TYPE_LABEL[row.type as SourceSummary['type']] }}</template>
             <template #cell-lastRun="{ row }">
               <template v-if="row.lastRun">
@@ -538,7 +540,7 @@ onMounted(load)
           <InlineError v-if="addFilesError" :message="problemMessage(addFilesError)" />
           <AsyncState :loading="sources.loading.value" :error="sources.error.value" :empty="sources.data.value.length === 0" :empty-text="COLLECTION.noSources" @retry="load">
             <DataTable :columns="sourceColumns" :rows="sources.data.value" :row-key="(s) => s.id" :caption="COLLECTION.sources" :row-to="sourceTo">
-              <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
+              <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span><UiBadge v-if="row.closed" :label="CLOSED.badge" class="ml-2" data-test="source-closed" /></template>
               <template #cell-type="{ row }">{{ SOURCE_TYPE_LABEL[row.type as SourceSummary['type']] }}</template>
               <template #cell-lastRun="{ row }">
                 <template v-if="row.lastRun">

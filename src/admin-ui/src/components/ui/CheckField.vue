@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 
 /**
  * `hideLabel` keeps the label for screen readers only (a row checkbox whose row already shows the name); `describedby` names
- * elements outside the field that describe the checkbox too (its `aria-describedby`).
+ * elements outside the field that describe the checkbox too (its `aria-describedby`). `id` is the checkbox's own, for a form
+ * that moves the focus to its first error.
  */
-defineProps<{ label: string; description?: string; modelValue: boolean; disabled?: boolean; hideLabel?: boolean; describedby?: string }>()
+const props = defineProps<{ id?: string; label: string; description?: string; modelValue: boolean; disabled?: boolean; hideLabel?: boolean; describedby?: string }>()
 defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
-const id = useId()
+const own = useId()
+const inputId = computed(() => props.id ?? `c-${own}`)
 </script>
 
 <template>
-  <label :for="`c-${id}`" class="flex cursor-pointer items-start gap-3 rounded-control p-1">
+  <label :for="inputId" class="flex cursor-pointer items-start gap-3 rounded-control p-1">
     <input
-      :id="`c-${id}`"
+      :id="inputId"
       type="checkbox"
-      class="mt-px"
+      class="mt-px shrink-0"
       :checked="modelValue"
       :disabled="disabled"
       :aria-describedby="describedby"

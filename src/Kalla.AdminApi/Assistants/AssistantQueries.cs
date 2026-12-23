@@ -7,6 +7,7 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.Assistants;
 
@@ -70,6 +71,7 @@ public static class AssistantQueries
             .Select(v => new { v.Id, v.Number, v.GatewayModel, v.QuerySteps, v.CollectionLinks, v.PublishedAt })
             .ToDictionaryAsync(v => v.Id, ct);
         var collections = await CollectionNamesAsync(admin, [.. versions.Values.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct()], ct);
+        var closed = await ClosedSources.VisibleAsync(admin, collections.Keys, ct);
         var ids = rows.Select(r => r.Id).ToList();
         var today = StockholmTime.DayOf(admin.Now);
         var firstDay = today.AddDays(-6);
@@ -85,7 +87,10 @@ public static class AssistantQueries
                 return new AssistantSummary(a.Id, a.Slug, a.Name, a.DepartmentId, a.Classification, a.State, published is not null, a.DraftVersionId is not null,
                     published is null ? null : GeneralKnowledgeOf(published.QuerySteps),
                     [.. (shown?.CollectionLinks ?? []).Where(l => collections.ContainsKey(l.CollectionId)).Select(l => new AssistantCollectionRef(l.CollectionId, collections[l.CollectionId]))],
-                    shown?.GatewayModel, published?.Number, published?.PublishedAt, questions.GetValueOrDefault(a.Id));
+                    shown?.GatewayModel, published?.Number, published?.PublishedAt, questions.GetValueOrDefault(a.Id))
+                {
+                    ClosedHosts = ClosedSources.HostsOf(closed, shown?.CollectionLinks ?? []),
+                };
             }),
         ];
     }
@@ -106,7 +111,9 @@ public static class AssistantQueries
     internal static async Task<AssistantDto> DetailAsync(AdminContext admin, Assistant a, CancellationToken ct)
     {
         var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.Id == a.PublishedVersionId || v.Id == a.DraftVersionId)
-            .Select(v => new { v.Id, v.Number, v.UpdatedAt, v.Version, v.QuerySteps, v.Skills, v.Tools }).ToListAsync(ct);
+            .Select(v => new { v.Id, v.Number, v.UpdatedAt, v.Version, v.QuerySteps, v.Skills, v.Tools, v.CollectionLinks }).ToListAsync(ct);
+        List<CollectionLink> links = [.. versions.SelectMany(v => v.CollectionLinks)];
+        var closed = await ClosedSources.VisibleAsync(admin, CollectionLink.Ids(links), ct);
         var published = versions.SingleOrDefault(v => v.Id == a.PublishedVersionId);
         var draft = versions.SingleOrDefault(v => v.Id == a.DraftVersionId);
         var audiences = await admin.Db.AssistantAudiences.AsNoTracking().Where(x => x.AssistantId == a.Id && x.Kind == AssistantAudienceKinds.Client)
@@ -116,7 +123,10 @@ public static class AssistantQueries
             draft is null ? null : new DraftInfo(draft.Number, draft.UpdatedAt, published is not null && draft.Number < published.Number, draft.Version.ToString(CultureInfo.InvariantCulture)),
             audiences, a.UpdatedAt, a.UpdatedBy, a.Version.ToString(CultureInfo.InvariantCulture), published is null ? null : GeneralKnowledgeOf(published.QuerySteps),
             await RerankersAsync(admin, ct), await AnswerCeilingAsync(admin, ct), a.GatewayKeyId,
-            published is not null && await AssistantLinkRules.UsesToolsAsync(admin, published.Skills, published.Tools, ct)); // derived, never written (admin design §4.5)
+            published is not null && await AssistantLinkRules.UsesToolsAsync(admin, published.Skills, published.Tools, ct)) // derived, never written (admin design §4.5)
+        {
+            ClosedHosts = ClosedSources.HostsOf(closed, links),
+        };
     }
 
     /// <summary>The platform answer ceiling <c>Settings.Chat.MaxAnswerTokens</c> (chat §6.3), null when unset: the Draft tab shows it when lower.</summary>

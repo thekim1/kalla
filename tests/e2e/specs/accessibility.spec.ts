@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { adminUiUrl, getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
+import { adminUiUrl, fixtureSiteUrl, getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
@@ -995,5 +995,77 @@ test('the tool server pages pass axe in the three themes and at three widths, an
       await page.keyboard.press('Escape')
       await expect(review).toBeFocused()
     }
+  }
+})
+
+test('a website that isn’t open to everyone: added with its answers, refused as Public, and MCP allowed by a platform admin, with axe', async ({ page, browser }) => {
+  await login(page, 'rag-department-admin')
+  const departments = await getJson(page, '/api/organisation/departments')
+  const name = `Personalsidor ${Date.now()}`
+  const created = await (await post(page, '/api/collections', { name, departmentId: (departments.items ?? departments)[0].id, classification: 'internal' })).json()
+  const noOverflow = async (label: string) =>
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), `${label}: sideways scrolling`).toBe(false)
+
+  await ready(page, `/collections/${created.id}?tab=content`)
+  await page.getByRole('main').getByRole('button', { name: 'Add source' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Add source' })
+  await drawer.getByRole('radio', { name: /^Address list/ }).check()
+  await drawer.getByRole('textbox', { name: 'Name of the source' }).fill('Personalsidor')
+  await drawer.getByRole('textbox', { name: 'Addresses' }).fill(`${fixtureSiteUrl}/webbplats/`)
+  await drawer.getByRole('radio', { name: /^No, not everyone can open it/ }).check()
+  for (const answer of [/^Some departments or groups/, /^It differs from page to page/]) {
+    await drawer.getByRole('radio', { name: answer }).check()
+    await expect(drawer.getByTestId('readers-refused')).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'Save and fetch' })).toHaveAttribute('aria-disabled', 'true')
+  }
+  await scan(page, 'add source: a refused answer')
+  await drawer.getByRole('radio', { name: 'Everyone who works here' }).check()
+  await drawer.getByRole('button', { name: 'Save and fetch' }).click()
+  await expect(drawer.getByText('Tick the box to confirm.')).toHaveCount(2)
+  for (const theme of themes) {
+    await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await scan(page, `add source: the confirmations, ${theme} ${width}px`)
+      await noOverflow(`add source: the confirmations, ${theme} ${width}px`)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  // By keyboard: each box with Space, and the fields.
+  await drawer.getByRole('checkbox', { name: /^Everyone who can use this knowledge base/ }).press('Space')
+  await drawer.getByRole('checkbox', { name: /owner has agreed/ }).press('Space')
+  await drawer.getByRole('textbox', { name: 'Agreed by' }).fill('Webbredaktionen')
+  await drawer.getByLabel('Date').fill('2026-12-01')
+  await expect(drawer.getByText(/Tick the box|Enter who agreed|Enter the date/), 'an answer given has no error left').toHaveCount(0)
+  await drawer.getByRole('button', { name: 'Save and fetch' }).press('Enter')
+  await expect(drawer).toBeHidden()
+  await expect(page.locator('#page-title')).toHaveText('Personalsidor')
+  await expect(page.getByRole('main').getByText('Webbredaktionen, 1 Dec 2026')).toBeVisible()
+  await scan(page, 'a source that isn’t open to everyone')
+
+  // Neither the page nor the API lowers it.
+  const now = await getJson(page, `/api/collections/${created.id}`)
+  const refused = await put(page, `/api/collections/${created.id}`, { name, classification: 'public', version: now.version })
+  expect([refused.status(), (await refused.json()).errorCodes.classification[0].code]).toEqual([400, 'closed_never_public'])
+  await ready(page, `/collections/${created.id}?tab=sharing`)
+  await expect(page.getByTestId('mcp-switch')).toContainText('Ask a platform administrator.')
+  await expect(page.getByTestId('mcp-switch').getByRole('button')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Whole organisation' }).check()
+  await expect(page.getByTestId('sharing-closed')).toBeVisible()
+  await scan(page, 'sharing: a website that isn’t open to everyone')
+
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: adminUiUrl })
+  const platform = await context.newPage()
+  try {
+    await login(platform, 'rag-platform-admin')
+    await ready(platform, `/collections/${created.id}?tab=sharing`)
+    await platform.getByRole('button', { name: 'Allow MCP clients' }).click()
+    const dialog = platform.getByRole('dialog', { name: 'Allow MCP clients to search this knowledge base?' })
+    await scan(platform, 'allow MCP clients')
+    await dialog.getByRole('button', { name: 'Allow MCP clients' }).click()
+    await expect(platform.getByRole('button', { name: 'Stop MCP clients' })).toBeVisible()
+    await scan(platform, 'MCP clients allowed')
+  } finally {
+    await context.close()
   }
 })

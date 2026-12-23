@@ -7,7 +7,7 @@ import TextField from '@/components/ui/TextField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useFormErrors } from '@/composables/useFormErrors'
-import { COLLECTIONS, COMMON, EDIT_DRAWER, GATEWAY_KEY, LEVEL_HELP, LEVEL_LABEL } from '@/utils/labels'
+import { CLOSED, COLLECTIONS, COMMON, EDIT_DRAWER, GATEWAY_KEY, LEVEL_HELP, LEVEL_LABEL } from '@/utils/labels'
 import { problemLines } from '@/utils/problem'
 
 // Edit (admin design §5.5.2, #446): the knowledge base's own fields, the level included, saved through PUT /api/collections/{id}.
@@ -25,7 +25,9 @@ const gatewayKeyId = ref<string | null>(null)
 const saving = ref(false)
 const refusals = ref<string[]>([])
 const refusalBox = ref<HTMLElement | null>(null)
-const form = useFormErrors({ name: 'collection-edit-name', contactName: 'collection-edit-contact', contactEmail: 'collection-edit-email' })
+const form = useFormErrors({ name: 'collection-edit-name', contactName: 'collection-edit-contact', contactEmail: 'collection-edit-email', classification: 'collection-edit-level-internal' })
+/** With a website that isn't open to everyone the level is only raised. */
+const below = (l: Level) => !!props.collection.closed && LEVELS.indexOf(l) < LEVELS.indexOf(props.collection.classification)
 
 watch(
   () => props.open,
@@ -77,10 +79,15 @@ async function save(): Promise<void> {
       <fieldset class="grid gap-2" aria-describedby="collection-edit-level-hint">
         <legend class="mb-1 font-medium">{{ COLLECTIONS.level }}</legend>
         <p id="collection-edit-level-hint" class="text-small text-fg-2">{{ EDIT_DRAWER.levelHint }}</p>
-        <label v-for="l in LEVELS" :key="l" class="flex cursor-pointer gap-3 rounded-card border border-border p-3 has-checked:bg-accent-soft has-checked:shadow-inset-selected">
-          <input :id="`collection-edit-level-${l}`" v-model="level" type="radio" name="collection-edit-level" :value="l" class="mt-1" />
+        <p v-if="collection.closed" class="text-small text-fg-2" data-test="level-stays">{{ CLOSED.levelStays }} <template v-if="collection.closed.removing">{{ CLOSED.removing }}</template></p>
+        <label
+          v-for="l in LEVELS" :key="l" class="flex gap-3 rounded-card border border-border p-3 has-checked:bg-accent-soft has-checked:shadow-inset-selected"
+          :class="below(l) ? 'cursor-not-allowed text-fg-3' : 'cursor-pointer'"
+        >
+          <input :id="`collection-edit-level-${l}`" v-model="level" type="radio" name="collection-edit-level" :value="l" class="mt-1" :disabled="below(l)" />
           <span><span class="block font-medium">{{ LEVEL_LABEL[l] }}</span><span class="block text-small text-fg-2">{{ LEVEL_HELP[l] }}</span></span>
         </label>
+        <p v-if="form.errors.classification" class="text-small text-danger">{{ form.errors.classification }}</p>
       </fieldset>
       <GatewayKeyPicker v-if="collection.departmentId" id="collection-edit-key" v-model="gatewayKeyId" :department-id="collection.departmentId" :hint="GATEWAY_KEY.collectionHint" />
       <div v-if="refusals.length" ref="refusalBox" role="alert" class="rounded-card border border-danger p-3 text-small text-danger" data-test="refusals">

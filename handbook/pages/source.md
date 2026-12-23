@@ -59,7 +59,7 @@ The *Source* page shows the header with its badges and buttons, the paused banne
 
 The header of a *Source* page shows the source's name and badges with its type (*Website*, *Address list* or *Files*) and
 its information class, such as *Public*. A source's class is never higher than its knowledge base's. *Paused* is added
-while the source's scheduled fetches are stopped.
+while the source's scheduled fetches are stopped, and *Not open to everyone* when its website isn't open to everyone.
 
 ### Paused
 
@@ -113,6 +113,35 @@ that what it already saved stays, and that the next scheduled run or *Fetch now*
 the dialog. After *Cancel run* the button reads "Cancelling the run…" and then "The run was cancelled." shows. A run that
 has ended meanwhile gives [run_not_active](../reference/error-codes.md#run_not_active). It is shown to the
 *Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Not open to everyone…
+
+*Not open to everyone…*, in the ⋯ menu of a website's or an address list's *Source* page, marks a source that was added as
+an open website. It is for a website that needs a sign-in, or lets in only some networks or servers. The drawer
+*The website isn’t open to everyone* asks *Who can read these pages today?* and the two confirmations, as the *Add source*
+drawer does for a new source; *Mark as not open to everyone* saves them. The mark can't be taken back, and the menu item is
+gone afterwards. It is shown to the *Platform administrator* and *Department administrator* roles.
+
+A source that has been fetched as *Public*, or is about to be, can't be marked, also when its information class is raised
+first: its pages keep the class they were fetched with
+([closed_fetched_lower](../reference/error-codes.md#closed_fetched_lower)). Delete the source, and add the website again as
+not open to everyone, in a knowledge base that is *Internal* or higher.
+
+### Another website in a source that isn't open to everyone
+
+Changing a source that is marked *Not open to everyone* with *Edit* works as for any source, as long as it stays on its
+website. A new website in *Start addresses*, *Addresses* or *Only include* is a new decision: the readers and the owner's
+agreement were given for the old one. It needs the *Platform administrator* or *Department administrator* role
+([closed_host_manage_only](../reference/error-codes.md#closed_host_manage_only)), the drawer says so before it is saved, and
+MCP clients can't search the knowledge base until a platform administrator allows it again. Taking a website out needs
+nothing extra.
+
+### Who can read the pages
+
+*Who can read the pages*, *The website’s owner agreed* and *Confirmed by*, in the *Settings* card of a *Source* page, show
+the answers that marked a website as not open to everyone: its readers, who agreed that Källa reads it and when, and who
+confirmed it in Källa and when. An open website doesn't have these lines. The answers can't be changed. A website whose
+readers have changed since, so that not everyone who works here can read it any more, must be taken out with *Delete…*.
 
 ### Delete
 

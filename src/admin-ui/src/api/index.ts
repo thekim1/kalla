@@ -72,6 +72,7 @@ import type {
   FeedbackItem,
   FeedbackSummary,
   AuditSummary,
+  ClosedAnswers,
   Collection,
   CollectionAudienceEntry,
   CollectionSetup,
@@ -218,6 +219,8 @@ export const api = {
     retrievalSettings: (id: string, settings: Record<string, unknown>, version: string) =>
       http.put<Collection>(`/api/collections/${id}/retrieval-settings`, { settings, version }),
     setup: (id: string) => http.get<CollectionSetup>(`/api/collections/${id}/setup`),
+    /** Let MCP clients search a knowledge base with a website that isn't open to everyone, or stop them (platform admins). */
+    mcp: (id: string, body: { allowed: boolean; version: string }) => http.put<Collection>(`/api/collections/${id}/mcp`, body),
     addSource: (id: string, body: SourceCreate) => http.post<Source>(`/api/collections/${id}/sources`, body),
     /** Refused with `collection_in_use` while an assistant links it or it has a source (admin design §4.5). */
     remove: (id: string, version: string) => http.del(`/api/collections/${id}?version=${encodeURIComponent(version)}`),
@@ -226,6 +229,8 @@ export const api = {
     get: (id: string) => http.get<Source>(`/api/sources/${id}`),
     remove: (id: string, version: string) => http.del(`/api/sources/${id}?version=${encodeURIComponent(version)}`),
     sync: (id: string) => http.post<SyncStarted>(`/api/sources/${id}/sync`),
+    /** Mark its website as not open to everyone; it can't be taken back. */
+    close: (id: string, body: { closed: ClosedAnswers; version: string }) => http.post<Source>(`/api/sources/${id}/close`, body),
     /** Stop scheduled runs (admin design §5.5.3); the source as saved. */
     pause: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/pause`, { version }),
     /** Run on schedule again. */

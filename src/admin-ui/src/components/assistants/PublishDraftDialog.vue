@@ -35,6 +35,8 @@ const props = defineProps<{
   warnings: RuleWarning[]
   /** V36 (#445): a public assistant whose draft uses general knowledge. */
   needsGeneralKnowledgeConfirmation: boolean
+  /** What the assistant's apps without users of their own mean for a website that isn't open to everyone; it is information, not a check. */
+  closedApps?: string[]
   /** Publishes; true confirms V36. The dialog closes when it resolves and shows the error when it rejects. */
   action: (confirmGeneralKnowledge: boolean) => Promise<unknown>
 }>()
@@ -148,6 +150,7 @@ async function publish(): Promise<void> {
       data-test="publish-confirm-general-knowledge"
     />
 
+    <p v-for="line in closedApps" :key="line" class="rounded-card bg-sunken p-4" data-test="closed-app">{{ line }}</p>
     <p v-if="questions" class="text-small text-fg-2" data-test="publish-cost">{{ L.testRun(ASSISTANT_TESTS.cost(questions)) }}</p>
     <InlineError v-if="error" :message="problemMessage(error)" />
 

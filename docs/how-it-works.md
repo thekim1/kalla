@@ -39,6 +39,16 @@ Each source runs on a schedule or on *Fetch now*. A fetch parses each document, 
 personal data and embeds the chunks for search. A document that disappears from a website is proposed for deletion
 first: when a fetch would remove more than the deletion guard allows, an admin confirms or rejects it.
 
+**A website that isn't open to everyone**, for example an intranet that lets Källa's server in by its address, can be taken
+in when everyone who works in the organisation can read it. Källa doesn't know who may read each page, so everyone who can
+use the knowledge base gets answers from every page the server can open. A department admin says so when adding the
+website, and confirms once that the website's owner has agreed. A website that was already fetched as `public` is deleted
+and added again, since its pages keep the class they were fetched with. From then on the source and its knowledge base are never
+`public`, their class can only be raised, and MCP clients are shut out until a platform admin lets them in. The rules
+hold until the source is deleted and its pages have been purged, 14 days after the delete. Until hosts can be reserved,
+nothing stops an editor from adding the same address as an open website, or previewing it: ask the website's owner to open
+only pages that every editor may see.
+
 - **Publishing.** A new knowledge base is only searchable in the test panel until it is published. Its test questions
   measure how well it finds the right documents, and the nightly evaluation warns when that gets worse.
 - **Topics.** A source's path rules tag chunks with topics (for example `bygglov`). An assistant can link a knowledge
@@ -252,7 +262,8 @@ Källa serves its knowledge to AI tools over MCP (the Model Context Protocol): k
 `search_knowledge` (ranked passages with citations from the knowledge bases the caller may search) and
 `list_collections` (which knowledge bases those are). An MCP client signs in with a user's token from the deployment's
 sign-in provider, never with a key, and must be registered in Källa as an app of the kind *MCP client*; a knowledge
-base's owners then let it in under *Access over MCP* on the knowledge base's *Sharing* tab. Setting it up:
+base's owners then let it in under *Access over MCP* on the knowledge base's *Sharing* tab. A knowledge base with a website
+that isn't open to everyone also needs a platform admin's *Allow MCP clients* there. Setting it up:
 [sign-in](keycloak.md#mcp-clients-mcp) and [tools](tools.md#mcp-for-mcp-clients). Other programs use the knowledge API
 (`POST /v1/retrieve`) or the chat API with a key.
 

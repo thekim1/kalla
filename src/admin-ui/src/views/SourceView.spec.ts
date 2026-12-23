@@ -633,3 +633,41 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     }
   })
 })
+
+describe('A source whose website isn’t open to everyone', () => {
+  const answers = { readers: 'everyone' as const, ownerAgreedBy: 'Web team', ownerAgreedOn: '2026-12-01', closedAt: '2026-12-20T10:00:00Z', closedBy: 'a1', closedByName: 'Kim Admin' }
+
+  async function view(role: string, overrides: Partial<Source> = {}) {
+    signedInAs(role)
+    vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, classification: 'internal', ...overrides })
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+    vi.spyOn(api.collections, 'get').mockResolvedValue({ id: 'c1', name: 'KB', shared: false, classification: 'internal' } as never)
+    const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('shows who can read it, who agreed and who confirmed, and asks nothing again', async () => {
+    const wrapper = await view('rag-department-admin', { closed: answers })
+    expect(wrapper.get('[data-test=closed]').text()).toBe('Not open to everyone')
+    expect(wrapper.get('[data-test=readers]').text()).toBe('Everyone who works here')
+    expect(wrapper.get('[data-test=owner-agreed]').text()).toContain('Web team, ')
+    expect(wrapper.get('[data-test=closed-by]').text()).toContain('Kim Admin, ')
+    await wrapper.get('[data-test=menu-button]').trigger('click')
+    expect(openMenu().text()).not.toContain('Not open to everyone')
+    wrapper.unmount()
+  })
+
+  it('is marked from the ⋯ menu by a department administrator; an open source says nothing by itself', async () => {
+    const wrapper = await view('rag-department-admin')
+    expect(wrapper.find('[data-test=closed]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('open to everyone')
+    await wrapper.get('[data-test=menu-button]').trigger('click')
+    const item = openMenu().findAll('[role=menuitem]').find((i) => i.text().includes('Not open to everyone…'))!
+    await item.trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('#source-close')).not.toBeNull()
+    wrapper.unmount()
+  })
+})

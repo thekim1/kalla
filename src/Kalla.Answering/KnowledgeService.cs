@@ -285,8 +285,9 @@ public sealed partial class KnowledgeService(
     /// <summary>
     /// The check on use of a grant (§4.6) at the current confirmed version: the grant's document; client enabled; key
     /// usable; assistant active, published and still linked to the collection; collection live, within the client's
-    /// ceiling; the document visible through the collection's sources. Every failure is 404 <c>not_found</c> with the real
-    /// reason in <see cref="RetrievalDeniedException.Reason"/> (event 5002).
+    /// ceiling and, for a link no assistant gave, not closed to token callers; the document visible through the
+    /// collection's sources. Every failure is 404 <c>not_found</c> with the real reason in
+    /// <see cref="RetrievalDeniedException.Reason"/> (event 5002).
     /// </summary>
     private async Task<(DocumentRow, CollectionEntry)> GrantedAsync(DownloadGrant grant, Guid documentId, CancellationToken ct)
     {
@@ -349,6 +350,12 @@ public sealed partial class KnowledgeService(
         if (!Levels.AtMost(collection.Classification, client.Ceiling))
         {
             return DenyReasons.CeilingExceeded;
+        }
+
+        // A link /mcp or a knowledge route gave names no assistant: a closed collection's switch stops it as it stops the search.
+        if (!collection.OpenToTokenCallers && (client.Kind == ClientKinds.McpClient || (grant.AssistantId is null && client.Kind != ClientKinds.Internal)))
+        {
+            return DenyReasons.ClosedCollection;
         }
 
         if (grant.AssistantId is { } assistantId && (!snapshot.Assistants.TryGetValue(assistantId, out var assistant) ||

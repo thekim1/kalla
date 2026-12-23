@@ -2,9 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { CheckState, Collection, Level, PreflightResult, Source, SourceType, StagePreviewResult } from '@/api/types'
+import ClosedFields from '@/components/sources/ClosedFields.vue'
 import FetchModeFields from '@/components/sources/FetchModeFields.vue'
 import PreviewResult from '@/components/sources/PreviewResult.vue'
 import ScheduleField from '@/components/sources/ScheduleField.vue'
+import { type ClosedForm, closedAnswers, closedErrors, closedFieldIds, newClosedForm, refusedReaders, todayInSweden, useClosedErrors } from '@/components/sources/closed'
 import { type FetchMode, READY_SELECTOR_MAX, withFetchSettings } from '@/components/sources/fetchMode'
 import { type SchedulePreset, scheduleShapeValid, scheduleValue } from '@/components/sources/schedule'
 import { sitemapsValid } from '@/components/sources/sitemaps'
@@ -17,9 +19,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { useJobPoll } from '@/composables/useJobPoll'
+import { useAuthStore } from '@/stores/auth'
 import { formatNumber } from '@/utils/format'
-import { COMMON, LEVEL_LABEL, SOURCE, SOURCE_TYPE_LABEL } from '@/utils/labels'
-import { jobMessage } from '@/utils/messages'
+import { CLOSED, COMMON, LEVEL_LABEL, SOURCE, SOURCE_TYPE_LABEL } from '@/utils/labels'
+import { ERROR_MESSAGES, jobMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 
 // Lägg till källa (admin design §5.4 steps 3 to 6): type cards, the template parameters of the type
@@ -28,7 +31,8 @@ import { problemMessage } from '@/utils/problem'
 // the text, "This site seems to need JavaScript" with a button that sets Fetch pages with to a browser, §5.5.3),
 // Förhandsgranska (stage-preview of up to 5 of the addresses on the pipeline the source would get, §6.4: Före / Efter and
 // each stage's output), then Spara och hämta: the source is created and its first sync enqueued. Fetch again (URL lists
-// and crawls) sets its own schedule; the default leaves it to the platform's default for the type (§9.6).
+// and crawls) sets its own schedule; the default leaves it to the platform's default for the type (§9.6). A website that isn't
+// open to everyone is answered for here, once, by a department administrator (ClosedFields); it is never Public.
 const props = defineProps<{ open: boolean; collection: Collection }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved', source: Source, syncing: boolean): void }>()
 
@@ -55,6 +59,10 @@ const readySelector = ref('')
 const scrollToLoad = ref(false)
 const schedulePreset = ref<SchedulePreset>('default')
 const scheduleCustom = ref('')
+// A website is open unless the form says otherwise; an upload is not asked.
+const auth = useAuthStore()
+const closed = ref(false)
+const answers = ref<ClosedForm>(newClosedForm())
 const saving = ref(false)
 const checkError = ref<unknown>(null)
 const preflight = useJobPoll<PreflightResult>()
@@ -65,14 +73,20 @@ const previewStarting = ref(false)
 const PREVIEW_URLS = 5
 const form = useFormErrors({
   name: 'source-name', urls: 'source-urls', sitemaps: 'source-sitemaps', maxPages: 'source-max-pages', maxDepth: 'source-max-depth', readySelector: 'source-ready-selector', schedule: 'source-schedule-custom',
+  classification: 'source-level', ...closedFieldIds('source'),
 })
+useClosedErrors(answers, form.errors)
 
 /** More options opens itself when one of its fields has an error, so the error is seen. */
 const moreOpen = computed(() => !!(form.errors.sitemaps || form.errors.maxPages || form.errors.maxDepth))
 
 const levelOptions = computed(() =>
-  LEVELS.slice(0, LEVELS.indexOf(props.collection.classification) + 1).map((l) => ({ value: l, label: LEVEL_LABEL[l] })),
+  LEVELS.slice(0, LEVELS.indexOf(props.collection.classification) + 1)
+    .map((l) => ({ value: l, label: LEVEL_LABEL[l], disabled: isClosed.value && l === 'public' })),
 )
+const isClosed = computed(() => closed.value && type.value !== 'upload')
+/** Nothing to fill in: the knowledge base is Public, or the readers are ones Källa can't keep the pages to. */
+const closedRefused = computed(() => isClosed.value && (props.collection.classification === 'public' || refusedReaders(answers.value.readers)))
 const piiOptions = (['hold', 'report'] as const).map((m) => ({ value: m, label: SOURCE.piiModes[m] }))
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
 const result = computed(() => (preflight.job.value?.state === 'succeeded' ? preflight.job.value.result : null))
@@ -108,6 +122,8 @@ watch(
     scrollToLoad.value = false
     schedulePreset.value = 'default'
     scheduleCustom.value = ''
+    closed.value = false
+    answers.value = newClosedForm()
     preflight.stop()
     preflight.job.value = null
     resetPreview()
@@ -120,6 +136,10 @@ watch([type, urls, sitemaps, include, exclude, maxPages, maxDepth], () => {
   preflight.job.value = null
 })
 watch([type, urls, sitemaps, level], resetPreview)
+// Public is not a choice for a website that isn't open to everyone.
+watch(isClosed, (on) => {
+  if (on && level.value === 'public') level.value = props.collection.classification
+})
 
 function resetPreview(): void {
   preview.stop()
@@ -157,6 +177,7 @@ function valid(forSave: boolean): boolean {
     maxDepth: type.value === 'crawl' && !integer(maxDepth.value) && SOURCE.numberInvalid,
     readySelector: fetchMode.value === 'browser' && readySelector.value.trim().length > READY_SELECTOR_MAX && SOURCE.readySelectorInvalid,
     schedule: forSave && !scheduleShapeValid(schedulePreset.value, scheduleCustom.value) && SOURCE.scheduleInvalid,
+    ...(forSave && isClosed.value ? closedErrors(answers.value, todayInSweden()) : {}),
   })
 }
 
@@ -197,12 +218,13 @@ async function runPreview(): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  if (blocked.value || !valid(true)) return
+  if (blocked.value || closedRefused.value || !valid(true)) return
   saving.value = true
   try {
     const source = await api.collections.addSource(props.collection.id, {
       type: type.value, name: name.value.trim(), classification: level.value, settings: settings(),
       ...(type.value === 'upload' ? {} : { schedule: scheduleValue(schedulePreset.value, scheduleCustom.value) }),
+      ...(isClosed.value ? { closed: closedAnswers(answers.value) } : {}),
     })
     // Step 6: the first sync starts at once; if enqueueing fails the source still exists and Hämta nu is on its page. An upload
     // source has nothing to fetch yet: its files are uploaded on its page, and each upload starts a sync.
@@ -232,7 +254,7 @@ async function save(): Promise<void> {
       </fieldset>
 
       <TextField id="source-name" v-model="name" :label="SOURCE.name" :error="form.errors.name" autocomplete="off" />
-      <SelectField id="source-level" v-model="level" :label="SOURCE.level" :hint="SOURCE.levelHint" :options="levelOptions" />
+      <SelectField id="source-level" v-model="level" :label="SOURCE.level" :hint="SOURCE.levelHint" :options="levelOptions" :error="form.errors.classification" />
       <template v-if="type === 'upload'">
         <p class="rounded-card bg-sunken p-4" data-test="upload-later">{{ SOURCE.uploadLater }}</p>
         <SelectField
@@ -244,6 +266,26 @@ async function save(): Promise<void> {
           id="source-urls" v-model="urls" :label="type === 'crawl' ? SOURCE.startUrls : SOURCE.urls"
           :hint="type === 'crawl' ? SOURCE.startUrlsHint : SOURCE.urlsHint" :error="form.errors.urls" mono
         />
+        <fieldset class="grid gap-2" data-test="open-to-everyone" :aria-describedby="auth.can('manage') ? undefined : 'source-closed-manage'">
+          <legend class="mb-1 font-medium">{{ CLOSED.question }}</legend>
+          <label
+            v-for="c in [false, true]" :key="String(c)" class="flex gap-3 rounded-card border border-border p-3 has-checked:bg-accent-soft has-checked:shadow-inset-selected"
+            :class="c && !auth.can('manage') ? 'cursor-not-allowed text-fg-3' : 'cursor-pointer'" :data-test="c ? 'website-closed' : 'website-open'"
+          >
+            <input v-model="closed" type="radio" name="source-open" :value="c" class="mt-1" :disabled="c && !auth.can('manage')" />
+            <span>
+              <span class="block font-medium">{{ c ? CLOSED.no : CLOSED.yes }}</span>
+              <span class="block text-small text-fg-2">{{ c ? CLOSED.noHint : CLOSED.yesHint }}</span>
+            </span>
+          </label>
+          <p v-if="!auth.can('manage')" id="source-closed-manage" class="text-small text-fg-2">{{ CLOSED.manageOnly }}</p>
+        </fieldset>
+        <template v-if="closed">
+          <p v-if="collection.classification === 'public'" role="alert" class="rounded-card border border-danger p-3 text-danger" data-test="closed-public">
+            {{ ERROR_MESSAGES.closed_never_public }}
+          </p>
+          <ClosedFields v-else v-model="answers" id-prefix="source" :errors="form.errors" />
+        </template>
         <FetchModeFields
           v-model:fetch-mode="fetchMode" v-model:ready-selector="readySelector" v-model:scroll-to-load="scrollToLoad" id-prefix="source"
           :ready-selector-error="form.errors.readySelector"
@@ -314,7 +356,7 @@ async function save(): Promise<void> {
       <InlineError v-if="form.formError.value" :message="form.formError.value" />
     </form>
     <template #footer>
-      <UiButton variant="primary" type="submit" form="source-create" :loading="saving" :disabled="blocked" data-test="save">
+      <UiButton variant="primary" type="submit" form="source-create" :loading="saving" :disabled="blocked || closedRefused" data-test="save">
         {{ type === 'upload' ? SOURCE.saveUpload : SOURCE.save }}
       </UiButton>
       <UiButton variant="quiet" @click="emit('update:open', false)">{{ COMMON.cancel }}</UiButton>
