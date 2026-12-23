@@ -12,7 +12,6 @@ import { ERROR_MESSAGES } from '@/utils/messages'
 defineProps<{ idPrefix: string; errors: Partial<Record<`closed.${ClosedField}`, string>> }>()
 const form = defineModel<ClosedForm>({ required: true })
 const READERS: SourceReaders[] = ['everyone', 'some', 'mixed']
-const set = <K extends keyof ClosedForm>(key: K, value: ClosedForm[K]) => (form.value = { ...form.value, [key]: value })
 </script>
 
 <template>
@@ -24,8 +23,8 @@ const set = <K extends keyof ClosedForm>(key: K, value: ClosedForm[K]) => (form.
         class="flex cursor-pointer gap-3 rounded-card border border-border p-3 has-checked:bg-accent-soft has-checked:shadow-inset-selected"
       >
         <input
-          :id="`${idPrefix}-readers-${r}`" type="radio" :name="`${idPrefix}-readers`" :value="r" class="mt-1" :checked="form.readers === r"
-          :aria-describedby="refusedReaders(form.readers) && form.readers === r ? `${idPrefix}-readers-refused` : undefined" @change="set('readers', r)"
+          :id="`${idPrefix}-readers-${r}`" v-model="form.readers" type="radio" :name="`${idPrefix}-readers`" :value="r" class="mt-1"
+          :aria-describedby="refusedReaders(form.readers) && form.readers === r ? `${idPrefix}-readers-refused` : undefined"
         />
         <span class="font-medium">{{ CLOSED.readers[r] }}</span>
       </label>
@@ -38,26 +37,24 @@ const set = <K extends keyof ClosedForm>(key: K, value: ClosedForm[K]) => (form.
       <legend class="mb-1 font-medium">{{ CLOSED.confirmTitle }}</legend>
       <div>
         <CheckField
-          :id="`${idPrefix}-everyone-gets`" :label="CLOSED.everyoneGets" :description="CLOSED.everyoneGetsHint" :model-value="form.everyoneGetsAnswers"
-          :describedby="errors['closed.everyoneGetsAnswers'] ? `${idPrefix}-everyone-gets-error` : undefined" @update:model-value="set('everyoneGetsAnswers', $event)"
+          :id="`${idPrefix}-everyone-gets`" v-model="form.everyoneGetsAnswers" :label="CLOSED.everyoneGets" :description="CLOSED.everyoneGetsHint"
+          :describedby="errors['closed.everyoneGetsAnswers'] ? `${idPrefix}-everyone-gets-error` : undefined"
         />
         <p v-if="errors['closed.everyoneGetsAnswers']" :id="`${idPrefix}-everyone-gets-error`" class="ml-8 text-small text-danger">{{ errors['closed.everyoneGetsAnswers'] }}</p>
       </div>
       <div>
         <CheckField
-          :id="`${idPrefix}-owner-agreed`" :label="CLOSED.ownerAgreed" :model-value="form.ownerAgreed"
-          :describedby="errors['closed.ownerAgreed'] ? `${idPrefix}-owner-agreed-error` : undefined" @update:model-value="set('ownerAgreed', $event)"
+          :id="`${idPrefix}-owner-agreed`" v-model="form.ownerAgreed" :label="CLOSED.ownerAgreed"
+          :describedby="errors['closed.ownerAgreed'] ? `${idPrefix}-owner-agreed-error` : undefined"
         />
         <p v-if="errors['closed.ownerAgreed']" :id="`${idPrefix}-owner-agreed-error`" class="ml-8 text-small text-danger">{{ errors['closed.ownerAgreed'] }}</p>
       </div>
       <div class="ml-8 grid gap-4 sm:grid-cols-[1fr_auto]">
         <TextField
-          :id="`${idPrefix}-agreed-by`" :label="CLOSED.agreedBy" :hint="CLOSED.agreedByHint" :model-value="form.ownerAgreedBy" :error="errors['closed.ownerAgreedBy']"
-          @update:model-value="set('ownerAgreedBy', $event)"
+          :id="`${idPrefix}-agreed-by`" v-model="form.ownerAgreedBy" :label="CLOSED.agreedBy" :hint="CLOSED.agreedByHint" :error="errors['closed.ownerAgreedBy']"
         />
         <TextField
-          :id="`${idPrefix}-agreed-on`" type="date" :label="CLOSED.agreedOn" :model-value="form.ownerAgreedOn" :max="todayInSweden()" short :error="errors['closed.ownerAgreedOn']"
-          @update:model-value="set('ownerAgreedOn', $event)"
+          :id="`${idPrefix}-agreed-on`" v-model="form.ownerAgreedOn" type="date" :label="CLOSED.agreedOn" :max="todayInSweden()" short :error="errors['closed.ownerAgreedOn']"
         />
       </div>
     </fieldset>

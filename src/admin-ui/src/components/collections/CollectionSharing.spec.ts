@@ -93,3 +93,64 @@ describe('Access over MCP on the Sharing tab (knowledge design §4.2)', () => {
     wrapper.unmount()
   })
 })
+
+describe('With a website that isn’t open to everyone', () => {
+  const closed = { hosts: ['intra.example'], removing: false, mcpAllowedAt: null, mcpAllowedBy: null, mcpAllowedByName: null }
+  const allowed = { ...closed, mcpAllowedAt: '2026-12-20T10:00:00Z', mcpAllowedBy: 'p1', mcpAllowedByName: 'Kim Platform' }
+
+  it('says so beside a wider sharing, which is saved as for any knowledge base', async () => {
+    const sharing = vi.spyOn(api.collections, 'sharing').mockResolvedValue(collectionFixture({ closed, sharedWith: 'municipality', version: '2' }))
+    const wrapper = mountTab(setup(collectionFixture({ closed })))
+    await flushPromises()
+    expect(wrapper.find('[data-test=sharing-closed]').exists()).toBe(false)
+    await wrapper.get('#sharing-municipality').setValue(true)
+    expect(wrapper.get('[data-test=sharing-closed]').text()).toBe(
+      'Shared with the whole organisation. Some of the pages come from intra.example, which isn’t open to everyone.')
+    await button(wrapper, 'Save').trigger('click')
+    await flushPromises()
+    expect(sharing).toHaveBeenCalledWith('c1', { sharedWith: 'municipality', departmentIds: [], version: '1' })
+    wrapper.unmount()
+  })
+
+  it('tells a department administrator that MCP is off and whom to ask, without a button', async () => {
+    const wrapper = mountTab(setup(collectionFixture({ closed, audiences: [{ kind: 'client', clientId: 'mcp1', clientName: 'Copilot' }] })))
+    await flushPromises()
+    const box = wrapper.get('[data-test=mcp-switch]')
+    expect(box.text()).toContain('MCP clients can’t search this knowledge base, also those listed below.')
+    expect(box.text()).toContain('Answers from this knowledge base would go to another product. Ask a platform administrator.')
+    expect(box.find('button').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('is a platform administrator’s to allow, after a confirmation, and to stop', async () => {
+    const collection = setup(collectionFixture({ closed }))
+    signedInAs('rag-platform-admin')
+    const mcp = vi.spyOn(api.collections, 'mcp').mockResolvedValueOnce(collectionFixture({ closed: allowed, version: '2' }))
+      .mockResolvedValueOnce(collectionFixture({ closed, version: '3' }))
+    const wrapper = mountTab(collection)
+    await flushPromises()
+    await wrapper.get('[data-test=mcp-allow]').trigger('click')
+    await flushPromises()
+    expect(mcp).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('The text goes to another product, also from intra.example, which isn’t open to everyone.')
+    ;[...document.body.querySelectorAll<HTMLButtonElement>('[role=dialog] button, dialog button')].find((b) => b.textContent!.includes('Allow MCP clients'))!.click()
+    await flushPromises()
+    expect(mcp).toHaveBeenLastCalledWith('c1', { allowed: true, version: '1' })
+    const saved = wrapper.emitted('saved')!.at(-1)![0] as Collection
+    await wrapper.setProps({ collection: saved })
+    expect(wrapper.get('[data-test=mcp-switch]').text()).toContain('Allowed by Kim Platform')
+    await wrapper.get('[data-test=mcp-stop]').trigger('click')
+    await flushPromises()
+    expect(mcp).toHaveBeenLastCalledWith('c1', { allowed: false, version: '2' })
+    wrapper.unmount()
+  })
+
+  it('has no switch when every website is open', async () => {
+    const wrapper = mountTab(setup())
+    await flushPromises()
+    await wrapper.get('#sharing-municipality').setValue(true)
+    expect(wrapper.find('[data-test=mcp-switch]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=sharing-closed]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

@@ -42,6 +42,16 @@ afterEach(() => {
 })
 
 describe('Publish draft\'s dialog (admin design §5.5.4, B-82)', () => {
+  it('informs about the apps without users of their own, and publishes all the same', async () => {
+    const { wrapper, action } = open({ closedApps: ['Webb doesn’t tell Källa who is asking.'] })
+    await flushPromises()
+    expect($('[data-test=closed-app]')!.textContent).toBe('Webb doesn’t tell Källa who is asking.')
+    $('[data-test=publish-confirm]')!.click()
+    await flushPromises()
+    expect(action).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
   it('shows what changes against the published version, the test run\'s model calls, and publishes', async () => {
     const { wrapper, action } = open()
     await flushPromises()
