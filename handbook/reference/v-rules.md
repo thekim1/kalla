@@ -251,3 +251,21 @@ Cross-rule V39, “Gateway key”, is checked on: object save (key, level, audie
 - [`gateway_key_required`](error-codes.md#gateway_key_required) (HTTP 409): “No AI gateway key is chosen. Choose one under Edit name and contact: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.”
 - [`gateway_key_system_prompt`](error-codes.md#gateway_key_system_prompt) (HTTP 409): “The AI gateway key {key} adds its team’s system prompt to every call, which changes the assistant’s prompts.”
 - [`gateway_unavailable`](error-codes.md#gateway_unavailable) (HTTP 503): “The AI gateway could not be reached to check the model. Try again.”
+
+## V40: The level of a closed source
+
+Cross-rule V40, “The level of a closed source”, is checked on: the mark; source save; collection save; by the database on every write. When it fails, the admin UI shows:
+
+- [`closed_never_public`](error-codes.md#closed_never_public) (HTTP 400): “This website isn’t open to everyone, so its content can’t be public. Choose Internal or higher for the source and its knowledge base.”
+- [`closed_level_lowered`](error-codes.md#closed_level_lowered) (HTTP 400): “Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.”
+- [`closed_fetched_lower`](error-codes.md#closed_fetched_lower) (HTTP 409): “This source has been fetched with a lower information class, such as Public, or is about to be, and its pages keep that class. Delete the source, and add the website again as not open to everyone.”
+
+## V41: The answers that mark a source closed
+
+Cross-rule V41, “The answers that mark a source closed”, is checked on: the mark; source create; source save (a new host). When it fails, the admin UI shows:
+
+- [`closed_readers_some`](error-codes.md#closed_readers_some) (HTTP 400): “Källa can’t limit an assistant to some departments yet, so it can’t use these pages. Choose pages that everyone who works here can read.”
+- [`closed_readers_mixed`](error-codes.md#closed_readers_mixed) (HTTP 400): “Källa can’t follow different access rights for different pages. Narrow the source to pages that the same people can read.”
+- [`closed_not_confirmed`](error-codes.md#closed_not_confirmed) (HTTP 400): “Tick the box to confirm.”
+- [`closed_manage_only`](error-codes.md#closed_manage_only) (HTTP 403): “Only a department administrator can add a website that isn’t open to everyone.”
+- [`closed_host_manage_only`](error-codes.md#closed_host_manage_only) (HTTP 403): “Only a department administrator can add another website ({host}) to a source that isn’t open to everyone.”

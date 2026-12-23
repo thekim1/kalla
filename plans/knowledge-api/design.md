@@ -332,7 +332,8 @@ Steps 0–5 run in memory against one snapshot; nothing touches Postgres or the 
 | Admin test panel | the collections of the assistant's draft (or a chosen version) or the chosen collections, **including unpublished ones**, checked with the admin's role scope (identity §4.8); runs in the admin process through `KnowledgeService` (`Kalla.Answering`) on `Kalla.Retrieval` |
 | Download grant | exactly the grant's collection (§4.6) |
 
-At most 20 collections per query (an assistant with more is refused on save by the admin API).
+At most 20 collections per query (an assistant with more is refused on save by the admin API). A closed collection is
+searched for an integration key or a token caller only when a platform admin allows it (identity §4.3 step 9a).
 
 ### 4.3 Levels and ceilings
 
@@ -383,6 +384,7 @@ mac     = base64url(HMAC-SHA256(Security:DownloadGrantKeys[kid], "g1." + kid + "
 
 | Rule | Detail |
 |---|---|
+| Closed collection | a link that no assistant gave, and any link of an `mcp-client`, is refused (`closed_collection`) while the collection is closed and MCP isn't allowed, also when the link is older than the mark |
 | Keys | `Security:DownloadGrantKeys` (secret files `Security__DownloadGrantKeys__<kid>`, ≥ 32 bytes, made by `init-deployment.sh`); the newest (the greatest kid in ordinal order; kids are dated, e.g. `2026-10`) signs, all verify, so a key can be rotated with a one-lifetime overlap. `Knowledge:PublicBaseUrl` (kalla-api's staff-network address) makes the link absolute; unset, it is relative |
 | Lifetime | `Knowledge:DownloadGrantLifetime` **7 days** for `public`/`internal` (answered 5), **1 hour** for `sensitive` (no `sensitive` client stores history). Links in Open WebUI chats older than 7 days stop working (Open WebUI keeps chats 90 days); asking again issues a new link |
 | Contents | ids and the expiry only; no subject, no name, no title (URLs end up in browser history and proxy logs; ServiceDefaults strips `url.query` from traces, `src/Fors.ServiceDefaults/Extensions.cs:93-97`) |

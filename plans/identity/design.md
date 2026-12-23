@@ -495,6 +495,7 @@ itself never waits.
 | 7 | **Classification ceiling**: resource level ≤ client ceiling | `ceiling_exceeded` (event 5005) | 404 |
 | 8 | **Anonymous**: resource level = `public` | `anonymous_not_allowed` | 404 |
 | 9 | **Data handling**: level policy `ClientsWithoutHistoryOnly` ⇒ `!client.StoresHistory`; `AllowedHistoryModes` contains the assistant's mode; a level whose `DataProtectionPolicies` row was never saved gets the code defaults (`DataProtectionPolicy.DefaultFor(level)`, the same as the admin's), and a level missing from the snapshot fails closed | `client_stores_history` | 404 |
+| 9a | **Closed collection**, for a caller that gets the text itself (`/mcp`, the knowledge routes): a collection with a closed source (Decisions "Sources that need a sign-in") needs `Collections.McpAllowedAt`; for an `mcp-client` also every collection of the assistant's published version. The `internal` client, download grants (their own check, knowledge design §4.6) and other apps' chat are not checked here | `closed_collection` | 404 |
 | 10 | **Audience** (assistants; collections via the assistant, or via `CollectionAudiences` for token callers in P2, knowledge design §4.2): any `AssistantAudiences` row matches: `client` = this client; `department` ∈ `Membership.Departments`; `group` ∈ `Membership.Groups`. Application subjects match only `client` rows. A collection decided directly (knowledge routes, download grants) passes in P1 only for an `internal` client or a download grant; other client kinds wait for `CollectionAudiences` (P2) | `audience_mismatch` | 404 |
 | 11 | Step 10 needs a department/group row and `Membership.Known = false` | `membership_unavailable` | 503 |
 | 12 | Tools (P2): tool policy = tools design §5.1 (server → skill → assistant → client, `ToolPolicy.Visible`/`Authorize`); inside an agent loop a denial is a `denied` tool message + 5002, not an HTTP 403; on `/mcp` the SDK's unknown-tool error (tools design §5.2) | `tool_not_allowed` | 403 / tool message |
@@ -971,6 +972,8 @@ and the endpoint exists only where the `mcp` role is on (tools design §7.1).
   admin (never `sensitive`, `CK_Clients_Mcp`); unknown `azp` ⇒ 403 `client_unknown`. Entra has no dynamic client
   registration. Keycloak has one, and Källa neither uses nor depends on its being closed: a client that registered
   itself is still unknown to `config."Clients"` and is refused.
+- A collection with a closed source is shut to `/mcp` until a platform admin allows it, whatever its `CollectionAudiences`
+  say (§4.3 step 9a).
 - Per-skill endpoints narrow further: only that skill's tools and collections, same principal and policy; their audience
   is `config."SkillAudiences"` (tools design §7.4).
 - Both kinds of metadata document and the challenge are served by the MCP SDK's `McpAuthenticationHandler` at its

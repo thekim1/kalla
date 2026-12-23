@@ -79,25 +79,37 @@ The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sen
 
 The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “This source has been fetched with a lower information class, such as Public, or is about to be, and its pages keep that class. Delete the source, and add the website again as not open to everyone.” The admin API's own text is “This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. Delete it and add the website again as not open to everyone.”
 
+The cross-rules that answer with `closed_fetched_lower`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
+
 ## closed_host_manage_only
 
 The error code `closed_host_manage_only` comes with HTTP status 403. The admin UI shows “Only a department administrator can add another website ({host}) to a source that isn’t open to everyone.” The admin API's own text is “Only an administrator of the department can add another website ({host}) to a source that isn't open to everyone.”
+
+The cross-rules that answer with `closed_host_manage_only`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
 
 ## closed_level_lowered
 
 The error code `closed_level_lowered` comes with HTTP status 400. The admin UI shows “Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.” The admin API's own text is “The content comes from a website that isn't open to everyone, so the level can't be lowered.”
 
+The cross-rules that answer with `closed_level_lowered`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
+
 ## closed_manage_only
 
 The error code `closed_manage_only` comes with HTTP status 403. The admin UI shows “Only a department administrator can add a website that isn’t open to everyone.” The admin API's own text is “Only an administrator of the department can add a website that isn't open to everyone.”
+
+The cross-rules that answer with `closed_manage_only`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
 
 ## closed_never_public
 
 The error code `closed_never_public` comes with HTTP status 400. The admin UI shows “This website isn’t open to everyone, so its content can’t be public. Choose Internal or higher for the source and its knowledge base.” The admin API's own text is “This website isn't open to everyone, so its content can't be public. Choose Internal or higher for the source and its knowledge base.”
 
+The cross-rules that answer with `closed_never_public`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
+
 ## closed_not_confirmed
 
 The error code `closed_not_confirmed` comes with HTTP status 400. The admin UI shows “Tick the box to confirm.” The admin API's own text is “Confirm this first.”
+
+The cross-rules that answer with `closed_not_confirmed`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
 
 ## closed_not_in_update
 
@@ -107,9 +119,13 @@ The error code `closed_not_in_update` comes with HTTP status 400. The admin UI s
 
 The error code `closed_readers_mixed` comes with HTTP status 400. The admin UI shows “Källa can’t follow different access rights for different pages. Narrow the source to pages that the same people can read.” The admin API's own text is “Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read.”
 
+The cross-rules that answer with `closed_readers_mixed`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
+
 ## closed_readers_some
 
 The error code `closed_readers_some` comes with HTTP status 400. The admin UI shows “Källa can’t limit an assistant to some departments yet, so it can’t use these pages. Choose pages that everyone who works here can read.” The admin API's own text is “Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.”
+
+The cross-rules that answer with `closed_readers_some`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
 
 ## collection_built_in
 
