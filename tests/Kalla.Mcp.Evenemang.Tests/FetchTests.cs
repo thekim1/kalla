@@ -270,12 +270,11 @@ public sealed class FetchTests : IAsyncLifetime
         await ShouldHaveKeptTheCopyAsync("too_large", "the page is over the size limit", good: 2);
     }
 
-    /// <summary>A body without a length and without an end: the reading stops at the limit and hangs up.</summary>
+    /// <summary>A body without a length and without an end ends the fetch at the limit, and the old copy stays.</summary>
     [Fact]
-    public async Task A_body_without_end_is_read_no_further_than_the_limit()
+    public async Task A_body_without_end_is_too_large()
     {
         await StartAsync();
-        var written = 0L;
         _site.Answer = async http =>
         {
             http.Response.ContentType = "text/html";
@@ -283,15 +282,27 @@ public sealed class FetchTests : IAsyncLifetime
             while (!http.RequestAborted.IsCancellationRequested)
             {
                 await http.Response.Body.WriteAsync(block, http.RequestAborted);
-                Interlocked.Add(ref written, block.Length);
             }
         };
 
         await NextAsync(Hour);
 
         await ShouldHaveKeptTheCopyAsync("too_large", "the page is over the size limit");
-        // What was on its way in the sockets' buffers comes on top.
-        Interlocked.Read(ref written).ShouldBeLessThan(32 * 1024 * 1024);
+    }
+
+    /// <summary>
+    /// Counted where it is read: the site can't tell, since Kestrel goes on taking a body for a while after the client has hung up.
+    /// </summary>
+    [Fact]
+    public async Task A_body_without_end_is_read_no_further_than_one_byte_over_the_limit()
+    {
+        await using var endless = new EndlessBody();
+        using var handler = new BodyHandler(endless);
+        using var client = new EventPageClient(Options.Create(new EventOptions { SourceUrl = _site.Url }), new EventClock(_time), new EventFetchTiming(_time, () => 0), handler);
+
+        (await client.GetAsync(TestContext.Current.CancellationToken)).Outcome.ShouldBe(FetchOutcome.TooLarge);
+
+        endless.Taken.ShouldBe(EventPageParser.MaxPageBytes + 1);
     }
 
     /// <summary>Lengths that are not the page's: too short, the page is cut; too long, the answer never ends well; nonsense, it counts as missing.</summary>
@@ -738,5 +749,49 @@ public sealed class FetchTests : IAsyncLifetime
             Lines.Add(formatter(state, exception));
             throw new InvalidOperationException("the log is broken");
         }
+    }
+
+    private sealed class BodyHandler(Stream body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new StreamContent(body);
+            content.Headers.ContentType = new("text/html");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    /// <summary>Zeros for as long as somebody reads, a network's piece at a time.</summary>
+    private sealed class EndlessBody : Stream
+    {
+        public long Taken { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var piece = Math.Min(buffer.Length, 16 * 1024);
+            buffer.Span[..piece].Clear();
+            Taken += piece;
+            return new(piece);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
