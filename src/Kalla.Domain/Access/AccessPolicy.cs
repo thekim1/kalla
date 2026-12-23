@@ -118,6 +118,13 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
             return denied;
         }
 
+        // 9a: an MCP client is another product however it asks, so an assistant is no way round a closed collection's switch.
+        if (client.Kind == ClientKinds.McpClient &&
+            assistant.Published.CollectionIds.Any(c => config.Collections.TryGetValue(c, out var linked) && !linked.OpenToTokenCallers))
+        {
+            return AccessDecision.Deny("9a", DenyReasons.ClosedCollection, 404, v);
+        }
+
         return Audience(who, client, assistant.Audiences, assistant.Classification, v);
     }
 
@@ -162,7 +169,7 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
     /// A collection directly (knowledge routes, <c>/mcp</c>, download grants): the collection must exist and not be
     /// deleted; <c>internal</c> clients and grants pass the audience step (an assistant's collections are reached through
     /// the assistant's decision); every other client needs a <c>CollectionAudiences</c> row for the client, the user's
-    /// department or a group (P2, knowledge design §4.2).
+    /// department or a group (P2, knowledge design §4.2), and a closed collection a platform admin's permission first.
     /// </summary>
     private static AccessDecision DecideCollection(RagPrincipal who, ClientEntry client, Guid id, PolicySnapshot config)
     {
@@ -182,9 +189,15 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
             return denied;
         }
 
-        return client.Kind == ClientKinds.Internal || who.Credential == CredentialKind.DownloadGrant
-            ? Allowed(collection.Classification, v)
-            : Audience(who, client, config.CollectionAudiences.GetValueOrDefault(id, []), collection.Classification, v);
+        if (client.Kind == ClientKinds.Internal || who.Credential == CredentialKind.DownloadGrant)
+        {
+            return Allowed(collection.Classification, v);
+        }
+
+        // 9a: before the audiences, so rows saved before a source was marked closed give nothing.
+        return collection.OpenToTokenCallers
+            ? Audience(who, client, config.CollectionAudiences.GetValueOrDefault(id, []), collection.Classification, v)
+            : AccessDecision.Deny("9a", DenyReasons.ClosedCollection, 404, v);
     }
 
     /// <summary>Steps 7 (ceiling), 8 (anonymous) and 9 (data handling); null when all pass.</summary>

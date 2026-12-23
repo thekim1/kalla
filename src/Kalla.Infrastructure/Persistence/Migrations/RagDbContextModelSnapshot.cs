@@ -1244,6 +1244,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("standard");
 
+                    b.Property<DateTimeOffset?>("McpAllowedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("McpAllowedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -4617,6 +4624,18 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("Closed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClosedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("CollectionId")
                         .HasColumnType("uuid");
 
@@ -4643,8 +4662,19 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("OwnerAgreedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("OwnerAgreedOn")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("PipelineId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Readers")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Schedule")
                         .HasMaxLength(100)
@@ -4686,6 +4716,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.ToTable("Sources", "config", t =>
                         {
                             t.HasCheckConstraint("CK_Sources_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_Sources_Closed", "(NOT \"Closed\" AND num_nonnulls(\"Readers\", \"ClosedAt\", \"ClosedBy\", \"OwnerAgreedBy\", \"OwnerAgreedOn\") = 0) OR (\"Closed\" AND num_nulls(\"Readers\", \"ClosedAt\", \"ClosedBy\", \"OwnerAgreedBy\", \"OwnerAgreedOn\") = 0 AND \"Classification\" <> 'public' AND \"Type\" IN ('crawl', 'url-list'))");
+
+                            t.HasCheckConstraint("CK_Sources_Readers", "\"Readers\" IN ('everyone')");
 
                             t.HasCheckConstraint("CK_Sources_State", "\"State\" IN ('active', 'paused')");
 

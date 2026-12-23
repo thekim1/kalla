@@ -78,6 +78,7 @@ public static class DenyReasons
     public const string CeilingExceeded = "ceiling_exceeded";
     public const string AnonymousNotAllowed = "anonymous_not_allowed";
     public const string ClientStoresHistory = "client_stores_history";
+    public const string ClosedCollection = "closed_collection";
     public const string AudienceMismatch = "audience_mismatch";
     public const string MembershipUnavailable = "membership_unavailable";
 }

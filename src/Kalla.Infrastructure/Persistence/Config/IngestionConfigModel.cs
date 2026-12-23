@@ -123,6 +123,7 @@ internal static class IngestionConfigModel
             e.Property(x => x.Kind).HasMaxLength(20).HasDefaultValue(CollectionKinds.Standard);
             e.Property(x => x.ContactName).HasMaxLength(200);
             e.Property(x => x.ContactEmail).HasMaxLength(254);
+            e.Property(x => x.McpAllowedBy).HasMaxLength(200);
             e.HasIndex(x => x.Slug).IsUnique().HasFilter("\"DeletedAt\" IS NULL"); // a deleted one's name is free at once (Decisions "Deleting knowledge bases, sources and assistants")
             e.HasIndex(x => x.DepartmentId);
             e.HasIndex(x => x.Kind).IsUnique().HasDatabaseName("IX_Collections_Handbook").HasFilter($"\"Kind\" = '{CollectionKinds.Handbook}'"); // at most one handbook
@@ -162,6 +163,13 @@ internal static class IngestionConfigModel
                 ClassificationCheck(t, "Sources");
                 ValuesCheck(t, "Sources", "Type", SourceTypes.All);
                 ValuesCheck(t, "Sources", "State", SourceStates.All);
+                // A closed source is a website with a stated audience and its confirmations, and never public; that the mark stays and
+                // what it does to the collection's level are the migration's triggers.
+                const string answers = "\"Readers\", \"ClosedAt\", \"ClosedBy\", \"OwnerAgreedBy\", \"OwnerAgreedOn\"";
+                t.HasCheckConstraint("CK_Sources_Closed",
+                    $"(NOT \"Closed\" AND num_nonnulls({answers}) = 0) OR (\"Closed\" AND num_nulls({answers}) = 0 " +
+                    $"AND \"Classification\" <> '{Classification.Public}' AND \"Type\" IN ('{SourceTypes.Crawl}', '{SourceTypes.UrlList}'))");
+                t.HasCheckConstraint("CK_Sources_Readers", $"\"Readers\" IN ({string.Join(", ", SourceReaders.Accepted.Select(r => $"'{r}'"))})");
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Type).HasMaxLength(20);
@@ -173,6 +181,10 @@ internal static class IngestionConfigModel
             // NOT NULL DEFAULT true (data-model §2.1); the sentinel lets EF send false and leave true to the default.
             e.Property(x => x.ContainsThirdPartyText).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.State).HasMaxLength(20);
+            e.Property(x => x.Closed).HasDefaultValue(false);
+            e.Property(x => x.Readers).HasMaxLength(20);
+            e.Property(x => x.ClosedBy).HasMaxLength(200);
+            e.Property(x => x.OwnerAgreedBy).HasMaxLength(200);
             // Immutable: chunks copy the collection id (data-model §2.2).
             e.HasOne<Collection>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.Restrict);

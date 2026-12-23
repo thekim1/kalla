@@ -59,6 +59,30 @@ public static class AdminErrorCodes
     /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
+    /// <summary>The level of a source whose website isn't open to everyone, or of its knowledge base, set lower than now.</summary>
+    public static AdminErrorCode ClosedLevelLowered { get; } = new("closed_level_lowered", 400,
+        "The content comes from a website that isn't open to everyone, so the level can't be lowered.");
+
+    /// <summary>The mark needs <c>Manage</c>, also on the create route the editors hold.</summary>
+    public static AdminErrorCode ClosedManageOnly { get; } = new("closed_manage_only", 403,
+        "Only an administrator of the department can add a website that isn't open to everyone.");
+
+    /// <summary>A source whose website isn't open to everyone, or its knowledge base, at the level <c>public</c>.</summary>
+    public static AdminErrorCode ClosedNeverPublic { get; } = new("closed_never_public", 400,
+        "This website isn't open to everyone, so its content can't be public. Choose Internal or higher for the source and its knowledge base.");
+
+    /// <summary>One of the two confirmations of a website that isn't open to everyone is not given.</summary>
+    public static AdminErrorCode ClosedNotConfirmed { get; } = new("closed_not_confirmed", 400, "Confirm this first.");
+
+    /// <summary>The readers differ from page to page, or are not known.</summary>
+    public static AdminErrorCode ClosedReadersMixed { get; } = new("closed_readers_mixed", 400,
+        "Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read, " +
+        "or use an account that only sees those pages.");
+
+    /// <summary>Only some departments or groups can read the pages.</summary>
+    public static AdminErrorCode ClosedReadersSome { get; } = new("closed_readers_some", 400,
+        "Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.");
+
     /// <summary>
     /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the
     /// handbook sync alone fills it from the bundle the release carries.
@@ -71,6 +95,10 @@ public static class AdminErrorCodes
 
     /// <summary>V2: lowering a collection to <c>{level}</c> would put a source above it; <c>affected</c> lists the sources.</summary>
     public static AdminErrorCode CollectionLevelConflict { get; } = new("collection_level_conflict", 409, "The collection cannot be lowered to {level}: a source has a higher level.");
+
+    /// <summary>The MCP switch of a collection without a website that isn't open to everyone: its audiences alone decide.</summary>
+    public static AdminErrorCode CollectionNotClosed { get; } = new("collection_not_closed", 409,
+        "Every website in this knowledge base is open to everyone, so there is nothing to allow.");
 
     /// <summary>V11: a collection of another department that is not shared with the assistant's; <c>affected</c> lists them.</summary>
     public static AdminErrorCode CollectionNotShared { get; } = new("collection_not_shared", 409, "A knowledge bank belongs to another department and is not shared with this one.");
@@ -425,11 +453,19 @@ public static class AdminErrorCodes
     /// <summary>V1: a source above its collection <c>{collection}</c> (<c>{level}</c>).</summary>
     public static AdminErrorCode SourceAboveCollection { get; } = new("source_above_collection", 400, "A source cannot have a higher level than its collection {collection} ({level}).");
 
+    /// <summary>The source is already marked as a website that isn't open to everyone; the mark and its answers stay.</summary>
+    public static AdminErrorCode SourceAlreadyClosed { get; } = new("source_already_closed", 409,
+        "This source is already marked as a website that isn't open to everyone.");
+
     /// <summary>
     /// Pause on an upload source: it has no schedule, and a paused upload source would take a batch its sync job then drops
     /// (admin design §4.5, #1007).
     /// </summary>
     public static AdminErrorCode SourceNotPausable { get; } = new("source_not_pausable", 409, "An upload source has no schedule to pause.");
+
+    /// <summary>An upload source can't be marked as a website that isn't open to everyone.</summary>
+    public static AdminErrorCode SourceNotWebsite { get; } = new("source_not_website", 409,
+        "Only a website or an address list can be marked as not open to everyone.");
 
     /// <summary>Sync now on a paused source: the worker would start no run. Resume it first.</summary>
     public static AdminErrorCode SourcePaused { get; } = new("source_paused", 409, "The source is paused. Resume it first.");
@@ -575,9 +611,16 @@ public static class AdminErrorCodes
         AudienceAboveCeiling,
         ClientManagedByDeployment,
         ClientStoresHistory,
+        ClosedLevelLowered,
+        ClosedManageOnly,
+        ClosedNeverPublic,
+        ClosedNotConfirmed,
+        ClosedReadersMixed,
+        ClosedReadersSome,
         CollectionBuiltIn,
         CollectionInUse,
         CollectionLevelConflict,
+        CollectionNotClosed,
         CollectionNotShared,
         CollectionSharedInUse,
         ConcurrentChange,
@@ -674,7 +717,9 @@ public static class AdminErrorCodes
         SkillVersionServed,
         SlugTaken,
         SourceAboveCollection,
+        SourceAlreadyClosed,
         SourceNotPausable,
+        SourceNotWebsite,
         SourcePaused,
         SourceSettingsInvalid,
         SyncFailed,

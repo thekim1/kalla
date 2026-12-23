@@ -60,7 +60,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON config."Settings", config."DataProtectio
 GRANT SELECT ON config."Settings", config."DataProtectionPolicies", config."EmbeddingProfiles", config."Collections",
   config."Sources", config."Pipelines", config."PipelineVersions" TO kalla_worker;
 GRANT SELECT ON config."Settings", config."DataProtectionPolicies", config."EmbeddingProfiles", config."Collections" TO kalla_api;
-GRANT SELECT ("Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules")
+GRANT SELECT ("Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed")
   ON config."Sources" TO kalla_api;
 -- Collection shares (data-model §1.2, admin design §3.2): the admin manages them; the api reads who may link a
 -- collection; the worker never needs them.

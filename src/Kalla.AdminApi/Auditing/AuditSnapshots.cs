@@ -84,7 +84,7 @@ public static class AuditSnapshots
     [
         typeof(ClientAudit), typeof(NetworkSettings), typeof(RetentionSettings), typeof(DeletionGuardSettings), typeof(EvaluationSettings),
         typeof(JsonSectionSettings), typeof(PiiSettings), typeof(WorkerSettings), typeof(DataProtectionDto),
-        typeof(CollectionAudit), typeof(SourceAudit), typeof(KeyAudit), typeof(AssistantAudit), typeof(DraftAudit), typeof(AssistantTemplateAudit),
+        typeof(CollectionAudit), typeof(ClosedCollectionAudit), typeof(SourceAudit), typeof(KeyAudit), typeof(AssistantAudit), typeof(DraftAudit), typeof(AssistantTemplateAudit),
         typeof(SignInAudit), typeof(SignInCredentialAudit), typeof(SkillAudit), typeof(SkillDraftAudit), typeof(SkillFileAudit),
     ];
 }
