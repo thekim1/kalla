@@ -91,7 +91,7 @@ theme:
 
 | Theme | Open items |
 |---|---|
-| **Sources that need a sign-in** (user, 2026-12-22, #1658; [`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)) | Today's faults at a sign-in wall are fixed (K-59); next are closed sources with rules that follow the content (K-60 to K-62; first sites that everyone who works here can read), the first credentials (K-63, K-64) and a spike of single sign-on (K-65). Pages for some departments (K-68) wait until an assistant can be offered to departments |
+| **Sources that need a sign-in** (user, 2026-12-22, #1658; [`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)) | Today's faults at a sign-in wall are fixed (K-59); next are closed sources with rules that follow the content (K-60 to K-62; first sites that everyone who works here can read), a source's new level that reaches the documents it has (K-69, #1708), the first credentials (K-63, K-64) and a spike of single sign-on (K-65). Pages for some departments (K-68) wait until an assistant can be offered to departments |
 | **Events tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)) | The server, its hourly fetch and the event's link in the answer are built; left are the deployment, off by default (K-56), and a live run that waits for the user (K-58) |
 | **Self-learning crawl** (user, 2026-12-20; [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)) | A parse-rule page with a preview of an unsaved rule (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51) |
 | **Faults** | A flaky accessibility case (K-21) |
