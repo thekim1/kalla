@@ -102,8 +102,10 @@ the line *The answer stopped at the length limit.* shows; a longer limit is set 
 ### Answer from the model before filtering
 
 *Answer from the model before filtering*, under the answer in the test panel, is a folded part with the model's own text
-before the platform checked it, for example before it took out links that are not allowed. It is shown only when there
-is such a text, and it shows what the platform changed in the answer before the users saw it.
+before the platform checked it, for example before links to sites that are not allowed became plain text. A backslash
+inside an address in the answer, as in `https\://`, is what keeps apps from making it a link; the apps do not show it. An
+address that a tool returned for the question stays a link when the model copied it unchanged. The part is shown only
+when there is such a text, and it shows what the platform changed in the answer before the users saw it.
 
 ### Save as test question
 

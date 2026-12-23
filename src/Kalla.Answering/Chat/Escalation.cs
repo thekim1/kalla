@@ -144,7 +144,7 @@ public static partial class Escalation
             text = end > 0 ? head[..(end + 1)] : head.LastIndexOf(' ') is > 0 and var space ? head[..space] : head;
         }
 
-        return text.Length < SummaryMinChars || Condenser.IsRefusal(text) ? null : text;
+        return text.Length < SummaryMinChars || Condenser.IsRefusal(text) ? null : AnswerTransducer.Title(text, null); // plain for every client
     }
 
     /// <summary>The first <paramref name="max"/> characters, cut at the last space before them when there is one.</summary>

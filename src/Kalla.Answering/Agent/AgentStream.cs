@@ -40,6 +40,8 @@ internal sealed class AgentStream : IAgentStreamSink
 
     void IAgentStreamSink.Text(string text) => _channel.Writer.TryWrite(new AnswerEvent.AgentText(text));
 
+    void IAgentStreamSink.Links(IReadOnlyList<string> addresses) => _channel.Writer.TryWrite(new AnswerEvent.AgentLinks(addresses));
+
     void IAgentStreamSink.Broken(AgentLoopResult partial) => Partial = partial;
 
     /// <summary>What a run that failed or was cancelled did until then (null: it has not broken off).</summary>

@@ -164,7 +164,7 @@ public sealed class ChatSse(ChatAnswer answer, bool openWebUi, bool includeUsage
             switch (piece)
             {
                 case AnswerPiece.FirstCitation first when openWebUi:
-                    await WriteAsync(response, SourceEvent(first.Source, Plan.Language), ct);
+                    await WriteAsync(response, SourceEvent(first.Source, Plan.Language, Plan.Platform.AllowedLinkHosts), ct);
                     break;
                 case AnswerPiece.Text text when text.Content.Length > 0 || text.Annotations.Count > 0:
                     if (openWebUi || text.Annotations.Count == 0)
@@ -189,13 +189,15 @@ public sealed class ChatSse(ChatAnswer answer, bool openWebUi, bool includeUsage
         }
     }
 
-    /// <summary>The Open WebUI <c>source</c> event of one document (§9.3): link and label; the first chunk's text as the snippet.</summary>
-    private static object SourceEvent(PromptSource source, string language)
+    /// <summary>The Open WebUI <c>source</c> event of one document (§9.3): link and label; the first chunk's text as the snippet, which
+    /// Open WebUI shows as Markdown, so it goes through the answer's rule (§9.4).</summary>
+    public static object SourceEvent(PromptSource source, string language, IEnumerable<string> allowedLinkHosts)
     {
+        ArgumentNullException.ThrowIfNull(source);
         var link = Citations.Link(source);
         var label = Citations.Label(source, language);
         var first = source.Chunks[0];
-        var text = first.Text.Length > 1000 ? first.Text[..1000] : first.Text;
+        var text = AnswerTransducer.Quotation(first.Text.Length > 1000 ? first.Text[..1000] : first.Text, link, allowedLinkHosts);
         return new
         {
             @event = new

@@ -1,13 +1,13 @@
 ---
 id: K-57
-status: ready
+status: done
 order: 808
 waits-on: [K-54]
 area: chat
 wave: "Events tool (user, 2026-12-22)"
 ---
 
-# K-57 A link from a tool's result reaches the reader
+# K-57 A link from a tool's result reaches the reader (#1691)
 
 - **Do:** `plans/proposals/events-tool.md` §6, option A. Today the agent's prompt forbids links, and the output filter
   removes those to hosts outside `Chat:AllowedLinkHosts`.

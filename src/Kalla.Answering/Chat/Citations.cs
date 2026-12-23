@@ -111,7 +111,8 @@ public static partial class Citations
             dates.Add((language == LanguageGuess.English ? "checked " : "kontrollerad ") + Day(checkedAt));
         }
 
-        return dates.Count > 0 ? $"{label} ({string.Join(", ", dates)})" : label;
+        // Indexed text, for clients that may show it as Markdown (§9.4).
+        return AnswerTransducer.Title(dates.Count > 0 ? $"{label} ({string.Join(", ", dates)})" : label, Link(source));
     }
 
     private static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

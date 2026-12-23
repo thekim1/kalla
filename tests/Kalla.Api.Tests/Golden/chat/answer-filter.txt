@@ -1,0 +1,280 @@
+Ja, du behöver bygglov för en altan som är högre än 1,8 meter [1]. Läs mer på [Bygglov för altan](https://www.umea.se/bygglov/altan) eller ring 090-16 10 00.
+
+=====
+
+Avgiften är 1 234 kr [1] och betalas mot faktura [2][1].
+
+**Så här gör du:**
+
+1. Fyll i ansökan på https://www.umea.se/ansokan.
+2. Bifoga en ritning (skala 1:100).
+3. Vänta på beslut; det tar högst 10 veckor [1].
+
+=====
+
+| Avgift | Belopp | Källa |
+|---|---:|---|
+| Bygglov, altan | 1 234 kr | [1] |
+| Anmälan, eldstad | 890 kr | [2] |
+
+Beloppen gäller 2026.
+
+=====
+
+| Sida | Adress |
+|---|---|
+| Bygglov | https://www.umea.se/bygglov |
+| Förskola | https://www.umea.se/forskola |
+
+=====
+
+Kontakta oss:
+
+- E-post: kontakt@umea.se
+- Telefon: 090-16 10 00
+- Webb: www.umea.se
+- Besök: Stadshuset, Skolgatan 31 A
+
+=====
+
+Enligt 9 kap. 2 § plan- och bygglagen (2010:900) krävs lov [1]. Se även 6 kap. 5 § första stycket 3 PBL.
+
+=====
+
+Öppettider
+==========
+
+Mån–fre: kl. 08:00–16:30
+Lör: stängt
+
+> Obs! Stängt på helgdagar.
+
+=====
+
+## Sophämtning
+
+Tunnan töms *varannan* vecka [1]. Ställ ut den före kl. 06:00.
+
+### Avvikelser
+
+- Jul: se [avvikelser](https://www.umea.se/avfall/jul).
+- Påsk: som vanligt.
+
+=====
+
+Du kan ansöka på två sätt:
+
+* via e-tjänsten [Ansök om bygglov](https://www.umea.se/e-tjanster/bygglov)
+* på blankett – beställ den via kontakt@umea.se
+
+Behöver du hjälp? Ring kontaktcenter!
+
+=====
+
+Kör följande i terminalen:
+
+```bash
+ls -la | grep "umea"
+export A=1
+```
+
+Sedan `cd ~/app` och `echo $HOME`.
+
+=====
+
+```json
+{"namn": "Altan", "avgift": 1234, "rader": [1][2]}
+```
+
+Fältet `rader[0]` är den första raden.
+
+=====
+
+```text
+for i in range(3):
+    print(lista[i])
+```
+
+=====
+
+Pris < 500 kr och > 100 kr. 5 < 10 & 3 > 2.
+
+=====
+
+Förskolan har plats för 45 barn (2 avdelningar) [1]. Kötiden är cirka 3–4 månader.
+
+=====
+
+Svar: ja.
+
+---
+
+*Senast uppdaterad 2026-12-01* [1]
+
+=====
+
+Det finns tre alternativ [1]\:
+
+1. **Hyra** – 500 kr/dygn
+2. **Köpa** – 4 000 kr
+3. **Låna** – gratis på Fritidsbanken
+   - ta med legitimation
+   - max 14 dagar
+
+=====
+
+Se https://www.umea.se/bygglov, https://www.umea.se/avfall och www.umea.se/skola.
+
+=====
+
+(Läs mer: https://www.umea.se/bygglov)
+
+=====
+
+Umeå kommuns [startsida](https://www.umea.se/) har mer information. [Bygglovsenhetens](https://www.umea.se/bygglov) telefontid är kl. 9–11.
+
+=====
+
+~~Gammal avgift 900 kr~~ Ny avgift **1 100 kr** [1].
+
+=====
+
+- [x] Ansökan inskickad
+- [ ] Ritning bifogad
+- [ ] Avgift betald
+
+=====
+
+Formeln är $a^2 + b^2 = c^2$ och priset 20 $ per styck.
+
+=====
+
+Barnet får börja när det har fyllt 1 år [1]. Du ansöker tidigast 6 månader innan [1], senast 4 månader innan [2].
+
+=====
+
+"Lov" betyder tillstånd. ”Anmälan” räcker ibland [1].
+
+=====
+
+Skicka blanketten till:
+
+Umeå kommun
+Bygglov
+901 84 Umeå
+
+eller mejla kontakt@umea.se.
+
+=====
+
+**Avgifter** (kr):
+
+| Typ | 2025 | 2026 |
+|:--|--:|--:|
+| A | 100 | 110 |
+| B | 200 | 220 |
+
+=====
+
+Lagen (2010:900), förordningen (2011:338) och BBR 29 gäller. Se 10 kap. 23–34 §§ PBL [1].
+
+=====
+
+Kartan finns på https://www.umea.se/karta?lager=bygg&zoom=12#vy.
+
+=====
+
+Skolan ligger på Nygatan 12, 903 27 Umeå. GPS: 63.8258, 20.2630. Buss 1, 5 och 9.
+
+=====
+
+Tack för din fråga! 😊 Du hittar allt här: [Trygghet och säkerhet](https://www.umea.se/trygghet) 👍
+
+=====
+
+Hej!
+
+Kötiden för förskola är:
+
+    2 till 4 månader
+
+Mvh
+Umeå kommun
+
+=====
+
+Ansök senast den 15:e. Beslutet kommer inom 3 veckor (21 dagar)/i undantagsfall 5 veckor.
+
+=====
+
+1) Logga in med BankID
+2) Välj *Mina ärenden*
+3) Klicka på **Ny ansökan**
+
+Fungerar det inte? Mejla support@umea.se eller ring 090-16 00 00 (vard. 8–17).
+
+=====
+
+Källor: [1] Altan, [2] Taxa.
+
+=====
+
+C:\Program Files\App och /var/log/app.log är sökvägarna. Använd `\n` för radbrytning.
+
+=====
+
+Enligt taxan [1] är avgiften 1 234 kr.
+
+=====
+
+[Bygglov](https://www.umea.se/bygglov) | [Avfall](https://www.umea.se/avfall) | [Skola](https://www.umea.se/skola)
+
+=====
+
+Se [www.umea.se/bygglov](https://www.umea.se/bygglov) eller kontakt@umea.se.
+
+=====
+
+Viktigt [1]\: ansök i tid.
+[2]\: se taxan.
+
+=====
+
+Bilden [karta] visar området.
+
+=====
+
+Ett exempel: `curl https\://api.example.org/v1`.
+
+=====
+
+Mer info: https\://www\.riksdagen.se/pbl och Boverket.
+
+=====
+
+Adressen är https://www.umea.se/bygglov.
+
+=====
+
+Sidan https://www.umea.se/bygglov [1] och ”https://www.umea.se/avfall ”.
+
+=====
+
+Boverkets e-post är registrator\@boverket.se.
+
+=====
+
+```text
+&lt;b>Hej&lt;/b>
+```
+
+=====
+
+Läs [sidan](https://www.umea.se/).
+
+=====
+
+Kod: `a[7]` och text.
+
+=====
+

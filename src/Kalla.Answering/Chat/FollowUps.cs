@@ -102,8 +102,8 @@ public static partial class FollowUps
 
     /// <summary>
     /// The accept rule (§9.8 "Accept"): the output split into lines, leading bullets, numbering and quotes removed; a line is
-    /// dropped when it is shorter than 5 or longer than 150 characters, or contains a citation marker, <c>http</c>, <c>www.</c>,
-    /// <c>&lt;</c>, <c>@</c>, a run of six or more digits (spaces and hyphens between them allowed), <c>### Task</c>, a refusal
+    /// dropped when it is shorter than 5 or longer than 150 characters, or contains a citation marker, a link (<c>](</c>), <c>//</c>,
+    /// <c>http</c>, <c>www.</c>, <c>&lt;</c>, <c>@</c>, a run of six or more digits (spaces and hyphens between them allowed), <c>### Task</c>, a refusal
     /// pattern (§5), or repeats one of <paramref name="questions"/> or an earlier line (case-insensitive). The first
     /// <paramref name="count"/> lines left.
     /// </summary>
@@ -145,7 +145,7 @@ public static partial class FollowUps
     [GeneratedRegex(@"^(?:[-*•]|\d{1,2}[.)])\s*")]
     private static partial Regex Bullet();
 
-    [GeneratedRegex(@"\[\s*\d|http|www\.|<|@|### Task", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\[\s*\d|\]\(|//|http|www\.|<|@|### Task", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Forbidden();
 
     /// <summary>Personal identity and phone numbers: six or more digits, spaces and hyphens between them allowed.</summary>
