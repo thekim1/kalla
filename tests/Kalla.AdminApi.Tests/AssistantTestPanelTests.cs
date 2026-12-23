@@ -33,9 +33,14 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
     /// <summary>The panel's chat calls to the gateway, in order (B-32: their bodies are what the answer model was sent).</summary>
     private readonly System.Collections.Concurrent.ConcurrentQueue<RecordedRequest> _chatCalls = new();
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) =>
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway, Kalla.Domain.Tools.IToolHub? hub = null) =>
         database.HeaderFactory().AdminWith(gateway, [GatewayQueryEmbedder.HttpClientName], services =>
         {
+            if (hub is not null)
+            {
+                services.AddSingleton(hub);
+            }
+
             services.AddHttpClient(GatewayChatClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway.Server.CreateHandler(), _chatCalls));
             services.AddHttpClient(Kalla.Retrieval.ChatModelReranker.HttpClientName)
@@ -325,6 +330,61 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
     {
         // B-94 (admin design §4.9; tools design §6): a draft with a tool linked directly runs the agent loop in the panel; the
         // response says so, names the skill inclusion, and lists each call with its outcome, arguments and the start of its result.
+        await AskToolAssistantAsync(_ => AdminGateway.Create(), null, "fake-tools:steps-2", (result, feeTool) =>
+        {
+            result.GetProperty("usesTools").GetBoolean().ShouldBeTrue();
+            result.GetProperty("skillInclusion").GetString().ShouldBe("static");
+            // The server tool is offered and its call goes through the hub (no server answers here, so the hub's outcome is not ok,
+            // but it is the hub's: a tool the run could not see would be denied by the loop); then current_date.
+            var calls = result.GetProperty("toolCalls").EnumerateArray().ToList();
+            calls.Select(c => c.GetProperty("tool").GetString()).ShouldBe([feeTool, Kalla.Domain.Tools.BuiltInToolNames.CurrentDate]);
+            calls[0].GetProperty("state").GetString().ShouldNotBe(ToolCallOutcomes.Denied);
+            (calls[1].GetProperty("state").GetString(), calls[1].GetProperty("arguments").GetString()).ShouldBe(("ok", "{}"));
+            calls[1].GetProperty("resultExcerpt").GetString()!.ShouldContain("Europe/Stockholm");
+            result.GetProperty("answer").GetProperty("delivered").GetString()!.ShouldEndWith(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(2)); // after the caveat when the search was degraded
+            var agentSteps = _chatCalls.Where(c => c.Header("x-fors-step")?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
+            agentSteps.Select(c => c.Header("x-fors-step")).ShouldBe(["agent-1", "agent-2", "agent-3"]);
+            JsonDocument.Parse(agentSteps[0].Body).RootElement.GetProperty("tools").EnumerateArray()
+                .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ShouldContain(feeTool);
+        });
+    }
+
+    [Fact]
+    public async Task The_panel_shows_a_link_a_tool_returned_and_removes_any_other_as_chat_does()
+    {
+        // Tools design §6.8: the address in the result's url field passes as a link and bare; one with a query added and one from the
+        // result's text do not. The model's own text beside it is unfiltered.
+        const string link = "https://alltomvasterbotten.se/evenemang/prova-pa/";
+        const string answer = $"Kom och [prova på]({link}), se {link} eller [här]({link}?d=hemligt) och [mer](https://evil.example/i-texten).";
+        await AskToolAssistantAsync(tool => AdminGateway.Create(web => web.UseSetting($"{(fakegateway::Kalla.FakeGateway.FakeChatScripts.SectionName)}:links",
+            JsonSerializer.Serialize(new object[] { new[] { new { name = tool, arguments = new { } } }, answer }))), new LinkHub(link), "fake-tools:links", (result, _) =>
+        {
+            result.GetProperty("toolCalls").EnumerateArray().ShouldHaveSingleItem().GetProperty("state").GetString().ShouldBe("ok");
+            var shown = result.GetProperty("answer");
+            shown.GetProperty("raw").GetString().ShouldBe(answer);
+            shown.GetProperty("delivered").GetString()!.ShouldEndWith($"Kom och [prova på]({link}), se {link} eller här och mer.");
+            shown.GetProperty("filtered").GetProperty("link").GetInt32().ShouldBe(2);
+        });
+    }
+
+    /// <summary>A hub whose every call returns <paramref name="link"/> in the field <c>url</c> and another address in a text.</summary>
+    private sealed class LinkHub(string link) : Kalla.Domain.Tools.IToolHub
+    {
+        public Task<Kalla.Domain.Tools.ToolCallOutcome> CallAsync(Kalla.Domain.Tools.ToolCallRequest request, CancellationToken cancellationToken)
+        {
+            var json = JsonSerializer.Serialize(new { text = "Mer på https://evil.example/i-texten", url = link });
+            return Task.FromResult(new Kalla.Domain.Tools.ToolCallOutcome(ToolCallOutcomes.Ok, $"<tool_result>\n{json}\n</tool_result>", JsonDocument.Parse(json).RootElement, false,
+                json.Length, 1, Classification.Public, null));
+        }
+    }
+
+    /// <summary>
+    /// Asks the panel <paramref name="script"/>'s question of a draft with one linked server tool, over <paramref name="hub"/> (null:
+    /// the admin's own) and the gateway made for the tool's model name, and hands the answer and that name to <paramref name="check"/>.
+    /// </summary>
+    private async Task AskToolAssistantAsync(Func<string, WebApplicationFactory<FakeGatewayProgram>> gatewayFor, Kalla.Domain.Tools.IToolHub? hub, string script,
+        Action<JsonElement, string> check)
+    {
         var code = "G" + Random.Shared.Next(100_000, 999_999);
         await using var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
         var profile = await writer.AddEmbeddingProfileAsync(8, Ct);
@@ -415,28 +475,15 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
         await db.SaveChangesAsync(Ct);
         await db.Assistants.Where(a => a.Id == assistant.Id).ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, draft.Id), Ct);
 
-        await using var gateway = AdminGateway.Create();
-        await using var factory = Admin(gateway);
+        await using var gateway = gatewayFor(feeTool);
+        await using var factory = Admin(gateway, hub);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
         _chatCalls.Clear();
-        using var response = await editor.PostAsJsonAsync($"/api/assistants/{assistant.Id}/test", new { question = $"Vilket datum är det, och behövs bygglov för en {word}? fake-tools:steps-2" }, Ct);
+        using var response = await editor.PostAsJsonAsync($"/api/assistants/{assistant.Id}/test", new { question = $"Vilket datum är det, och behövs bygglov för en {word}? {script}" }, Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        result.GetProperty("usesTools").GetBoolean().ShouldBeTrue();
-        result.GetProperty("skillInclusion").GetString().ShouldBe("static");
-        // The server tool is offered and its call goes through the hub (no server answers here, so the hub's outcome is not ok,
-        // but it is the hub's: a tool the run could not see would be denied by the loop); then current_date.
-        var calls = result.GetProperty("toolCalls").EnumerateArray().ToList();
-        calls.Select(c => c.GetProperty("tool").GetString()).ShouldBe([feeTool, Kalla.Domain.Tools.BuiltInToolNames.CurrentDate]);
-        calls[0].GetProperty("state").GetString().ShouldNotBe(ToolCallOutcomes.Denied);
-        (calls[1].GetProperty("state").GetString(), calls[1].GetProperty("arguments").GetString()).ShouldBe(("ok", "{}"));
-        calls[1].GetProperty("resultExcerpt").GetString()!.ShouldContain("Europe/Stockholm");
-        result.GetProperty("answer").GetProperty("delivered").GetString()!.ShouldEndWith(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(2)); // after the caveat when the search was degraded
-        var agentSteps = _chatCalls.Where(c => c.Header("x-fors-step")?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
-        agentSteps.Select(c => c.Header("x-fors-step")).ShouldBe(["agent-1", "agent-2", "agent-3"]);
-        JsonDocument.Parse(agentSteps[0].Body).RootElement.GetProperty("tools").EnumerateArray()
-            .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ShouldContain(feeTool);
+        check(result, feeTool);
         }
         finally
         {

@@ -55,6 +55,9 @@ public sealed record AgentToolRun(Func<string> Text, string Outcome = AgentCallO
 
     public int? ResultBytes { get; init; }
 
+    /// <summary>The addresses of the result the answer may show (<see cref="ToolLinks"/>); none for a built-in tool or a failed call.</summary>
+    public IReadOnlyList<string> Links { get; init; } = [];
+
     /// <summary>
     /// The tool capped its content itself before wrapping it (the hub's <c>&lt;tool_result&gt;</c>, <c>&lt;skill_file&gt;</c>;
     /// §4.8), so the loop leaves the text whole: a second cut would drop the closing tag.

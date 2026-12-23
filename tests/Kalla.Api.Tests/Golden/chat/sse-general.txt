@@ -12,9 +12,9 @@ data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completio
 
 data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":" p\u00E5"}}]}
 
-data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":" \u0022Fr\u00E5ga:"}}]}
+data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":" \u0022Fr\u00E5ga"}}]}
 
-data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":" Hur"}}]}
+data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":": Hur"}}]}
 
 data: {"id":"chatcmpl-00000000000000000000000000000000","object":"chat.completion.chunk","created":0,"model":"bygg","choices":[{"index":0,"delta":{"content":" l\u00E5ngt"}}]}
 

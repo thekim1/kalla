@@ -52,7 +52,7 @@ public sealed class AnswerTransducerTests
             "Läs [mer](https://www.umea.se/bygglov) eller [här](https://evil.example/steal?d=1) och [js](javascript:alert(1)). ",
             "Besök https://evil.example/a och https://kommun.umea.se/b");
 
-        text.ShouldBe("Se [karta] och . Läs [mer](https://www.umea.se/bygglov) eller här och js. Besök `https://evil.example/a` och https://kommun.umea.se/b");
+        text.ShouldBe("Se [karta] och . Läs [mer](https://www.umea.se/bygglov) eller här och js. Besök https\\://evil.example/a och https://kommun.umea.se/b");
         ShouldBeInert(text);
         transducer.Filtered["image"].ShouldBe(1);
         transducer.Filtered["html"].ShouldBe(1);
@@ -110,6 +110,6 @@ public sealed class AnswerTransducerTests
     public void An_allowed_link_survives_the_escaping()
     {
         Run(new AnswerTransducer(Sources, ["umea.se", "*.umea.se"]), "Läs [Bygglov](https://www.umea.se/bygglov) och a < b.").Text
-            .ShouldBe("Läs [Bygglov](https://www.umea.se/bygglov) och a &lt; b.");
+            .ShouldBe("Läs [Bygglov](https://www.umea.se/bygglov) och a < b.");
     }
 }

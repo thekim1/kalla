@@ -162,6 +162,10 @@ that can call tools and has a known price ([model_no_tools](../reference/error-c
 [lethal_trifecta](../reference/error-codes.md#lethal_trifecta) rule. The tools are saved with the draft and reach the
 apps on the next publish. Only the roles that save the draft see *Add tool* and *Remove*.
 
+An answer may show an address that a tool returned for that question, such as an event's page, exactly as the tool gave
+it. Other addresses stay clickable only when they go to one of the allowed hosts or are the address of a document found
+for the question.
+
 ### Limits of the agent loop
 
 *Limits of the agent loop*, on the *Build* tab, bounds what one question may spend on tools. It shows once the assistant

@@ -146,6 +146,29 @@ observations are `GET /api/tool-observations`.
 Withdrawing an approval turns an approved tool off at once, and the assistants that use it lose it until it is
 approved again.
 
+## Links in the answer
+
+Every answer is checked before it is delivered: a link or an address stays clickable only when it goes to an allowed
+host (*Hosts answers may link to* under *Settings → Chat*), or is exactly the address of one of the documents found for
+the question or one that a tool returned for it. Any other address shows as plain text, and a link to one leaves only
+its text.
+
+- **What counts as a tool's address:** an `https` address that is the value of a field named `url` in the tool's
+  structured result (`structuredContent`). An address in a text, in a field with another name or in a result without
+  structured content does not count. Neither does one that is longer than 2,048 characters, holds a user name or was cut
+  off with the end of a long result. A structured result over 32 KB gives no links at all.
+- **What passes:** exactly that address, character for character. One more character, another case or other
+  percent-encoding makes it another address. A link whose text names another site than the one it leads to, or holds
+  other characters than letters, digits and ordinary punctuation, leaves only its text. An address with `*` or `~`, or
+  one that ends with punctuation, passes only as a link with a text, never written out.
+- **For how long:** the answer in which the tool was called. A later answer in the same conversation shows the link only
+  if a tool returns it again. An answer keeps the first 200 addresses.
+
+**When you approve a tool**, look at every field named `url` in its result: the tool decides which addresses reach
+residents, and Källa does not check where they lead. Don't approve a tool that puts one of its own arguments into such a
+field, since the model, or a text it has read, could then choose the address. When you write a server, return a page's
+address in `url`, and only addresses you would publish yourself.
+
 ## Planned changes and drift
 
 **A planned change** (a release of the server with a changed tool): before deploying it, a system owner uploads the

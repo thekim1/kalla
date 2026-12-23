@@ -130,7 +130,8 @@ public static class RelatedDocuments
                 var chunks = document.ToList();
                 var first = chunks[0];
                 int? number = numbers.TryGetValue(document.Key, out var n) ? n : null;
-                return new RelatedDocument(document.Key, first.Citation.Title, Citations.Link(new PromptSource(0, first.Citation, chunks)), first.CollectionSlug,
+                var link = Citations.Link(new PromptSource(0, first.Citation, chunks));
+                return new RelatedDocument(document.Key, AnswerTransducer.Title(first.Citation.Title, link), link, first.CollectionSlug,
                     first.Tags, i + 1, number is not null, number, first.Citation.Modified?.ToUniversalTime(), first.Citation.Checked?.ToUniversalTime());
             }),
         ];

@@ -30,6 +30,9 @@ public abstract record AnswerEvent
 
     /// <summary>Text an agent run's hold-back released, on its way to the transducer; never yielded by an answer.</summary>
     internal sealed record AgentText(string Text) : AnswerEvent;
+
+    /// <summary>The addresses of a tool's result the run's later text may show, on their way to the transducer; never yielded by an answer.</summary>
+    internal sealed record AgentLinks(IReadOnlyList<string> Addresses) : AnswerEvent;
 }
 
 /// <summary>
@@ -272,6 +275,12 @@ public sealed class ChatAnswer : IDisposable
                 {
                     statuses = true;
                     yield return status;
+                    continue;
+                }
+
+                if (item is AnswerEvent.AgentLinks links)
+                {
+                    transducer.AllowToolLinks(links.Addresses);
                     continue;
                 }
 

@@ -54,8 +54,8 @@ const cost = (usd: number) => (usd > 0 && usd < 0.00005 ? ASSISTANT.costBelow(fo
       <section class="grid gap-1" aria-labelledby="assistant-test-answer" data-test="answer">
         <h3 id="assistant-test-answer" class="font-medium">{{ ASSISTANT.answer }}</h3>
         <div><UiBadge :label="ASSISTANT.outcome[result.answer.outcome.replace('-', '')] ?? result.answer.outcome" class="mb-2" /></div>
-        <p class="whitespace-pre-wrap">{{ result.answer.delivered }}</p>
-        <details v-if="result.answer.raw" class="mt-2"><summary class="cursor-pointer text-small">{{ ASSISTANT.raw }}</summary><p class="whitespace-pre-wrap text-small text-fg-2">{{ result.answer.raw }}</p></details>
+        <p class="wrap-anywhere whitespace-pre-wrap">{{ result.answer.delivered }}</p>
+        <details v-if="result.answer.raw" class="mt-2"><summary class="cursor-pointer text-small">{{ ASSISTANT.raw }}</summary><p class="wrap-anywhere whitespace-pre-wrap text-small text-fg-2">{{ result.answer.raw }}</p></details>
         <p class="mt-2 text-small text-fg-3" data-test="test-general-knowledge">
           {{ ASSISTANT.testGeneralKnowledgeRan(ASSISTANT.generalKnowledgeNames[result.generalKnowledge] ?? result.generalKnowledge) }}
         </p>
