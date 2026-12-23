@@ -15,7 +15,7 @@ param toolsCertificateStart string
 param toolsCertificateEnd string
 
 @description('The hosted MCP servers, each a registration kalla-mcp-<name>.')
-param mcpServers string[] = ['kommun']
+param mcpServers string[] = ['kommun', 'evenemang']
 
 param ownerIds string[]
 
@@ -54,7 +54,7 @@ resource serverApps 'Microsoft.Graph/applications@v1.0' = [
     signInAudience: 'AzureADMyOrg'
     identifierUris: ['api://kalla-mcp-${name}']
     api: {
-      // v2 tokens: aud is the application id (KALLA_MCP_KOMMUN_AUDIENCE), the issuer the authority's v2.0 one.
+      // v2 tokens: aud is the application id (KALLA_MCP_<NAME>_AUDIENCE), the issuer the authority's v2.0 one.
       requestedAccessTokenVersion: 2
     }
     appRoles: [

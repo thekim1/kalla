@@ -8,10 +8,14 @@
 #   - the options: --profiles (the renderer and ClamAV only with theirs), --host-memory 24 and 16 (its overlays on and
 #     off), --backup-target (a share's directories, s3:// with its credentials and endpoint), --set-file (a secret that
 #     reaches kalla-bootstrap), --hardened with --oidc-authority and --proxy-address (the host firewall's rules)
-#   - telemetry: KALLA_OTEL_ENDPOINT and the sampler reach kalla-api, kalla-admin, kalla-worker and kalla-mcp-kommun and
-#     the firewall; the gateway's FORS_OTEL_* reach nothing here, are listed as retired when set, and --set refuses them
+#   - telemetry: KALLA_OTEL_ENDPOINT and the sampler reach kalla-api, kalla-admin, kalla-worker, kalla-mcp-kommun and
+#     kalla-mcp-evenemang and the firewall; the gateway's FORS_OTEL_* reach nothing here, are listed as retired when set, and --set refuses them
 #   - refusals with one line: a retired variable, a service that has no credential key, a bad domain, a host name as a
 #     proxy address, s3:// without credentials, --yes without the gateway's address
+#   - the profile mcp-evenemang: refused in one line while the image is a placeholder; the firewall opens three
+#     destinations for its network and nothing without the profile (the calendar's host is never looked up); a page whose
+#     host no longer resolves is left out with a warning, and every other rule is written
+#   - a space in COMPOSE_PROFILES, which Compose trims: the env file has none, and the firewall reads one set by hand
 #   - the host firewall's subnets are compose.hardened.yaml's
 #   - a site overlay in COMPOSE_FILE survives a re-run, after the bundle's own files
 #   - the state directory: a deploy/.env from before is moved there with its values, a re-run keeps it, the gateway's CA
@@ -128,7 +132,7 @@ rm "$env"; refused "The gateway's URL (https://...) is required" --domain exampl
 ok "a retired variable, a parser key, a bad domain, a proxy's host name, s3:// without credentials, an unknown profile and a missing gateway"
 
 echo "== telemetry: Källa's own variables, the gateway's retired here"
-otel_services=(kalla-api kalla-admin kalla-worker kalla-mcp-kommun)
+otel_services=(kalla-api kalla-admin kalla-worker kalla-mcp-kommun kalla-mcp-evenemang)
 # otel ENDPOINT SAMPLER ARG: every Källa service's OTLP endpoint and sampler as rendered.
 otel() {
   local c; c="$(json)"
@@ -139,7 +143,8 @@ otel() {
   done
 }
 retired_set() { json | jq -r '.services["kalla-bootstrap"].environment.KALLA_RETIRED_SET' | tr ' ' '\n' | grep -E '^[A-Z]' | sort | tr '\n' ' '; }
-init --domain example.se --gateway-url https://192.0.2.20 --profiles clamav,mcp --oidc-authority https://192.0.2.10/realms/fors \
+init --domain example.se --gateway-url https://192.0.2.20 --profiles clamav,mcp,mcp-evenemang --oidc-authority https://192.0.2.10/realms/fors \
+  --set KALLA_MCP_EVENEMANG_IMAGE=kalla/mcp-evenemang:test --set KALLA_EVENTS_URL=https://192.0.2.60/lov.html \
   --hardened --set KALLA_OTEL_ENDPOINT=https://192.0.2.30:4317 --set KALLA_OTEL_TRACES_SAMPLER_ARG=0.5 --yes
 otel https://192.0.2.30:4317 parentbased_traceidratio 0.5
 [ "$(retired_set)" = "" ] || fail "retired variables listed without one set: $(retired_set)"
@@ -156,8 +161,89 @@ rules="$(bash "$d/host/docker-user-firewall.sh" --dry-run --env-file "$env" --dn
 rm "$env"
 ok "KALLA_OTEL_* set every service's telemetry and the firewall; FORS_OTEL_* set nothing and are listed as retired"
 
+echo "== the holiday calendar's server (profile mcp-evenemang)"
+base=(--domain example.se --gateway-url https://192.0.2.20 --oidc-authority https://192.0.2.10/realms/fors --hardened \
+  --set KALLA_OTEL_ENDPOINT=https://192.0.2.30:4317 --yes)
+# The image's default before the first release that has it, and after (release.yml's pin).
+image_default() { sed -i -E "s#(KALLA_MCP_EVENEMANG_IMAGE:-)[^}]*#\1ghcr.io/example/mcp-evenemang:$1@sha256:$(printf '0%.0s' $(seq 64))#" "$d/compose.rag.yaml"; }
+image_default unreleased
+refused "before the first release with kalla-mcp-evenemang's image" "${base[@]}" --profiles mcp-evenemang
+[ ! -e "$env" ] || fail "a refused run wrote deploy/.env"
+init "${base[@]}" --profiles mcp-evenemang --set KALLA_MCP_EVENEMANG_IMAGE=kalla/mcp-evenemang:test
+image_default 9.9.9
+init "${base[@]}" --profiles mcp-evenemang --set KALLA_MCP_EVENEMANG_IMAGE=
+refused 'KALLA_EVENTS_URL is an https:// URL' --set KALLA_EVENTS_URL=http://192.0.2.60/lov.html
+init "${base[@]}" --profiles mcp-evenemang --oidc-authority ''
+grep -q 'The profile mcp-evenemang needs the sign-in provider' "$work/init.log" || fail "the next steps don't name the missing provider"
+# A stand-in for the resolver: the calendar's host is never really looked up here.
+events_url="$(json | jq -r '.services["kalla-mcp-evenemang"].environment.Events__SourceUrl')"
+events_host="${events_url#https://}"; events_host="${events_host%%/*}"
+mkdir -p "$work/bin"
+# shellcheck disable=SC2016 # expanded by the stand-in's shell
+printf '#!/bin/sh\necho "$2" >> "%s"\ncase "$2" in gone.*) exit 2;; esac\necho "192.0.2.61 STREAM $2"\n' "$work/looked-up" > "$work/bin/getent"; chmod +x "$work/bin/getent"
+events_rules() { # events_rules: the firewall's lines about the server's subnet, as "destination port" or the last word
+  : > "$work/looked-up"
+  PATH="$work/bin:$PATH" bash "$d/host/docker-user-firewall.sh" --dry-run --env-file "$env" --dns 192.0.2.53 > "$work/rules" 2>&1 \
+    || { cat "$work/rules"; fail "the firewall's dry run"; }
+  grep -F -- '-s 172.30.9.0/24' "$work/rules" || true
+}
+expect_rules() { # expect_rules PORTS...: DNS, exactly these IP:PORT for the network, everything else rejected
+  local net='-A UME-RAG-EGRESS -s 172.30.9.0/24' in='-A UME-RAG-INPUT -s 172.30.9.0/24' reject='-j REJECT --reject-with icmp-admin-prohibited' at
+  { echo "$net -d 172.30.9.0/24 -j RETURN"
+    if [ $# -gt 0 ]; then for proto in udp tcp; do echo "$net -d 192.0.2.53 -p $proto --dport 53 -j RETURN"; done; fi
+    for at in "$@"; do
+      echo "$net -d ${at%:*} -p tcp --dport ${at#*:} -j RETURN"
+      echo "$net -p tcp -m conntrack --ctorigdst ${at%:*} --ctorigdstport ${at#*:} -j RETURN"
+      echo "$in -d ${at%:*} -p tcp --dport ${at#*:} -j RETURN"
+    done
+    echo "$net $reject"; echo "$in $reject"; } | sort > "$work/want"
+  events_rules | sort | diff -u "$work/want" - || fail "the firewall's rules for 172.30.9.0/24 differ"
+}
+init "${base[@]}" --profiles mcp-evenemang
+expect_rules 192.0.2.10:443 192.0.2.30:4317 192.0.2.61:443
+looked_up() { grep -vxF database.clamav.net "$work/looked-up" | sort -u; }  # freshclam's mirror, with every profile
+[ "$(looked_up)" = "$events_host" ] || fail "the firewall's default page is on $(looked_up), compose.rag.yaml's on $events_host"
+init --set KALLA_EVENTS_URL=https://192.0.2.60:8443/lov.html --yes
+[ "$(json | jq -r '.services["kalla-mcp-evenemang"].environment.Events__SourceUrl')" = https://192.0.2.60:8443/lov.html ] || fail "KALLA_EVENTS_URL"
+expect_rules 192.0.2.10:443 192.0.2.30:4317 192.0.2.60:8443
+[ -z "$(looked_up)" ] || fail "the firewall looked up $(looked_up)"
+# An address ends at its path, its query or its fragment.
+for tail in '?dag=1' '#idag' '/lov.html?a=/b#c'; do
+  init --set "KALLA_EVENTS_URL=https://192.0.2.60$tail" --yes
+  expect_rules 192.0.2.10:443 192.0.2.30:4317 192.0.2.60:443
+done
+# The page's host is gone: its opening is left out and named, and the other rules are there.
+init --set KALLA_EVENTS_URL=https://gone.example/lov.html --yes
+expect_rules 192.0.2.10:443 192.0.2.30:4317
+grep -q '^warning: .*gone\.example.*KALLA_EVENTS_URL' "$work/rules" || fail "no warning names the page's host: $(grep -v '^-A' "$work/rules")"
+for rule in '-A UME-RAG-EGRESS -s 172.30.3.0/24 -d 192.0.2.20 -p tcp --dport 443 -j RETURN' COMMIT; do
+  grep -qxF -- "$rule" "$work/rules" || fail "with the page's host gone the rules lack: $rule"
+done
+# Any other destination still stops the script, so that nothing runs with half its rules.
+init --gateway-url https://gone.example --yes
+if PATH="$work/bin:$PATH" bash "$d/host/docker-user-firewall.sh" --dry-run --env-file "$env" --dns 192.0.2.53 > "$work/rules" 2>&1; then
+  fail "the firewall goes on without the gateway"
+fi
+grep -qx 'error: cannot resolve gone.example' "$work/rules" || fail "the gateway that is gone: $(cat "$work/rules")"
+# A space after a comma: Compose starts the service, so everything here has to see the profile too.
+init --gateway-url https://192.0.2.20 --profiles 'clamav, mcp-evenemang' --set KALLA_EVENTS_URL=https://192.0.2.60/lov.html --yes
+has "COMPOSE_PROFILES='clamav,mcp-evenemang'"
+sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=clamav, mcp-evenemang/" "$env"
+json | jq -e '.services | has("kalla-mcp-evenemang")' >/dev/null || fail "Compose does not start a profile after a space"
+expect_rules 192.0.2.10:443 192.0.2.30:4317 192.0.2.60:443
+init --yes; has "COMPOSE_PROFILES='clamav,mcp-evenemang'"
+# With the profile mcp alone: no way out for the network, and the calendar's host is not even looked up.
+init --profiles clamav,mcp --set KALLA_EVENTS_URL= --yes
+expect_rules
+[ -z "$(looked_up)" ] || fail "the firewall looks up the calendar's host without the profile"
+json | jq -e '(.services | has("kalla-mcp-evenemang") | not) and (.networks | has("mcp-evenemang-egress") | not)' >/dev/null \
+  || fail "the server or its network without the profile"
+rm "$env"
+ok "a placeholder image, an http page and a missing provider are named; the firewall opens the provider, the OTLP endpoint and the page's host, and nothing without the profile; a page that is gone stops no other rule; a space in the profiles changes nothing"
+
 echo "== the host firewall's subnets are compose.hardened.yaml's"
-init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render,mcp --yes
+init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render,mcp,mcp-evenemang \
+  --set KALLA_MCP_EVENEMANG_IMAGE=kalla/mcp-evenemang:test --yes
 json | jq -r '.networks | to_entries[] | "\(.key) \(.value.ipam.config[0].subnet)"' | sort > "$work/subnets"
 bash "$d/host/docker-user-firewall.sh" --print-subnets | sort | diff -u "$work/subnets" - || fail "the subnets differ"
 # Without an env file the script still prints its subnets (#1308: env_value must not end it under set -e and pipefail).

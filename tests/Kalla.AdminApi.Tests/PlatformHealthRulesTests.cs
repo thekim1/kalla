@@ -213,15 +213,17 @@ public sealed class PlatformHealthRulesTests
     [Fact]
     public void The_parts_come_in_a_fixed_order_with_the_database_and_the_gateway_last()
     {
-        var server = new ToolServerFacts(Guid.CreateVersion7(), ToolServerStates.Active, Now.AddDays(-1), new ToolServerLastCheck(true, null, Now.AddMinutes(-3), Now.AddMinutes(-3)));
+        ToolServerFacts Server(string service) =>
+            new(service, Guid.CreateVersion7(), ToolServerStates.Active, Now.AddDays(-1), new ToolServerLastCheck(true, null, Now.AddMinutes(-3), Now.AddMinutes(-3)));
         var health = PlatformHealth.Build(Now,
         [
             Row(ServiceRoles.Worker, "kalla-worker", "1.0.0", TimeSpan.FromSeconds(5), null, ("parser", "healthy")),
             Row(ServiceRoles.Admin, "kalla-admin", "1.0.0", TimeSpan.FromSeconds(5)),
             Row(ServiceRoles.Api, "kalla-api", "1.0.0", TimeSpan.FromSeconds(5)),
-        ], Database, Gateway, [server]);
+        ], Database, Gateway, [Server("kalla-mcp-evenemang"), Server("kalla-mcp-kommun")]);
 
-        health.Parts.Select(p => p.Service).ShouldBe(["kalla-api", "kalla-admin", "kalla-worker", "parser", "kalla-mcp-kommun", "postgres", "gateway"]);
+        health.Parts.Select(p => p.Service).ShouldBe(
+            ["kalla-api", "kalla-admin", "kalla-worker", "parser", "kalla-mcp-kommun", "kalla-mcp-evenemang", "postgres", "gateway"]);
         var database = health.Parts.Single(p => p.Kind == HealthPartKinds.Database);
         database.Version.ShouldBe("20261219130754_ServiceInstances");
         database.Details["serverVersion"].ShouldBe("17.2");
@@ -229,7 +231,8 @@ public sealed class PlatformHealthRulesTests
         var gateway = health.Parts.Single(p => p.Kind == HealthPartKinds.Gateway);
         gateway.Version.ShouldBe("0.14.0");
         gateway.LastSeenAt.ShouldBe(Now.AddMinutes(-1));
-        health.Parts.Single(p => p.Kind == HealthPartKinds.ToolServer).State.ShouldBe(HealthStates.Healthy);
+        health.Parts.Where(p => p.Kind == HealthPartKinds.ToolServer).Select(p => (p.Name, p.State))
+            .ShouldBe([("kalla-mcp-kommun", HealthStates.Healthy), ("kalla-mcp-evenemang", HealthStates.Healthy)]);
     }
 
     [Fact]
@@ -253,14 +256,19 @@ public sealed class PlatformHealthRulesTests
         part.Attention.ShouldBeFalse();
     }
 
-    [Fact]
-    public void The_tool_server_follows_its_last_poll_or_test_and_is_degraded_before_the_first()
+    [Theory]
+    [InlineData("kalla-mcp-kommun")]
+    [InlineData("kalla-mcp-evenemang")]
+    public void A_tool_server_follows_its_last_poll_or_test_and_is_degraded_before_the_first(string service)
     {
         var id = Guid.CreateVersion7();
-        ToolServerFacts Facts(ToolServerLastCheck? check, string state = ToolServerStates.Active) => new(id, state, Now.AddDays(-2), check);
+        ToolServerFacts Facts(ToolServerLastCheck? check, string state = ToolServerStates.Active) => new(service, id, state, Now.AddDays(-2), check);
         HealthPartDto Of(ToolServerFacts facts) => PlatformHealth.Build(Now, [], Database, Gateway, [facts]).Parts.Single(p => p.Kind == HealthPartKinds.ToolServer);
 
         var unchecked_ = Of(Facts(null));
+        unchecked_.Id.ShouldBe($"tool_server:{id}");
+        unchecked_.Service.ShouldBe(service);
+        unchecked_.Name.ShouldBe(service);
         unchecked_.State.ShouldBe(HealthStates.Degraded);
         unchecked_.Details["checked"].ShouldBe("false");
         unchecked_.LastSeenAt.ShouldBe(Now.AddDays(-2));
@@ -274,14 +282,25 @@ public sealed class PlatformHealthRulesTests
         Of(Facts(new ToolServerLastCheck(false, "unreachable", Now, null), ToolServerStates.Disabled)).Attention.ShouldBeFalse();
     }
 
+    [Fact]
+    public void A_tool_server_that_is_not_registered_has_no_row()
+    {
+        PlatformHealth.Build(Now, [], Database, Gateway, []).Parts.ShouldNotContain(p => p.Kind == HealthPartKinds.ToolServer);
+        var one = new ToolServerFacts("kalla-mcp-kommun", Guid.CreateVersion7(), ToolServerStates.Active, null, null);
+        PlatformHealth.Build(Now, [], Database, Gateway, [one]).Parts.Where(p => p.Kind == HealthPartKinds.ToolServer).Select(p => p.Service).ShouldBe(["kalla-mcp-kommun"]);
+    }
+
     [Theory]
-    [InlineData("https://kalla-mcp-kommun:8443/mcp", true)]
-    [InlineData("https://kalla-mcp-kommun.kalla.svc.cluster.local/mcp", true)]
-    [InlineData("https://KALLA-MCP-KOMMUN:8443/mcp", true)]
-    [InlineData("https://kalla-mcp-kommun-other:8443/mcp", false)]
-    [InlineData("https://tools.example.org/mcp", false)]
-    [InlineData("not a url", false)]
-    public void The_platforms_own_tool_server_is_known_by_its_host(string url, bool ours) => PlatformHealth.IsMcpKommun(url).ShouldBe(ours);
+    [InlineData("https://kalla-mcp-kommun:8443/mcp", "kalla-mcp-kommun")]
+    [InlineData("https://kalla-mcp-kommun.kalla.svc.cluster.local/mcp", "kalla-mcp-kommun")]
+    [InlineData("https://KALLA-MCP-KOMMUN:8443/mcp", "kalla-mcp-kommun")]
+    [InlineData("https://kalla-mcp-evenemang:8443/mcp", "kalla-mcp-evenemang")]
+    [InlineData("https://Kalla-Mcp-Evenemang.kalla.svc.cluster.local:8443/mcp", "kalla-mcp-evenemang")]
+    [InlineData("https://kalla-mcp-kommun-other:8443/mcp", null)]
+    [InlineData("https://kalla-mcp-evenemang-other:8443/mcp", null)]
+    [InlineData("https://tools.example.org/mcp", null)]
+    [InlineData("not a url", null)]
+    public void The_platforms_own_tool_servers_are_known_by_their_host(string url, string? service) => PlatformHealth.OwnToolServer(url).ShouldBe(service);
 
     [Fact]
     public void Home_has_one_item_for_every_part_that_needs_attention()

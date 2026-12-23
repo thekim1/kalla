@@ -153,7 +153,8 @@ the user profile, the client `fors-admin` and two gateway roles). The tests chec
 `ToolRealmAdditionsTests.cs` imports `rag-additions.tools.json` after `rag-additions.json`: without
 `KALLA_TOOLS_CLIENT_SECRET` the job stops before it applies anything (no file of the run); with it, a client-credentials token of
 `kalla-tools` asked for with `scope=kalla-mcp-kommun` has `kalla-mcp-kommun` as its only `aud`, `Tools.Invoke` in
-`roles`, `client_id` and no `sid`, one asked for without the scope has neither, and a second import deletes nothing.
+`roles`, `client_id` and no `sid`, and `kalla-mcp-evenemang` refuses it; the same the other way round; one asked for
+without a scope has neither, and a second import deletes nothing.
 
 `StandaloneRealmTests.cs` imports `standalone/10-rag-realm.json` and `rag-additions.json` into an empty Keycloak and
 checks the password policy, brute-force protection, the user profile, the `kalla-admin` token and a clean second

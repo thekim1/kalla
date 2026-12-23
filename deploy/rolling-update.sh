@@ -13,9 +13,9 @@
 # Only for releases the upgrade guide marks "Rolling update: yes": the old version keeps running against the new
 # schema until its slot is replaced. The worker is stopped before its replacement starts (two would exceed its role's
 # connection limit; its job leases make the pause harmless); the parser, ClamAV and the renderer are recreated only if
-# they run and their image changed (the worker retries what was in flight). Then kalla-mcp-kommun and Open WebUI (with
-# its one-shot kalla-openwebui-setup after it), one at a time, where they run: one instance each, so each is briefly
-# down. The stack's TLS proxy (profile proxy) is never replaced: it knows one slot of each, so a rolling deployment
+# they run and their image changed (the worker retries what was in flight). Then kalla-mcp-kommun, kalla-mcp-evenemang and
+# Open WebUI (with its one-shot kalla-openwebui-setup after it), one at a time, where they run: one instance each, so each
+# is briefly down. The stack's TLS proxy (profile proxy) is never replaced: it knows one slot of each, so a rolling deployment
 # has a proxy of its own; where it runs anyway, the last lines give the command.
 set -euo pipefail
 
@@ -47,7 +47,7 @@ running="$("${compose[@]}" ps --services --status running)"
 # The ones that run: a single left stopped stays so. The enabled profiles' single-instance services come last.
 for s in kalla-worker kalla-parser kalla-clamav kalla-renderer; do grep -qx "$s" <<<"$running" && singles+=("$s"); done
 profile_singles=()
-for s in kalla-mcp-kommun kalla-openwebui; do grep -qx "$s" <<<"$running" && profile_singles+=("$s"); done
+for s in kalla-mcp-kommun kalla-mcp-evenemang kalla-openwebui; do grep -qx "$s" <<<"$running" && profile_singles+=("$s"); done
 # What the last lines say about each service, in the order handled.
 declare -A outcome=(); order=()
 note() { [ -n "${outcome[$1]+x}" ] || order+=("$1"); outcome[$1]="$2"; }
@@ -142,7 +142,7 @@ for svc in "${singles[@]}"; do
 done
 
 # The profiles' services, last and one at a time: a single instance each, so a short interruption of that service alone
-# (the tools of kalla-mcp-kommun, or the chat in Open WebUI) while it restarts.
+# (the tools of kalla-mcp-kommun or kalla-mcp-evenemang, or the chat in Open WebUI) while it restarts.
 failed=0
 for svc in ${profile_singles[@]+"${profile_singles[@]}"}; do
   echo "==> Updating $svc (single instance: recreated only if it changed; $svc alone is down while it restarts)"

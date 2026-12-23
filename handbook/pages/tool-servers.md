@@ -156,8 +156,8 @@ hint says: "The scope Källa asks for when it fetches the server’s token (clie
 server as one service identity, never as the person who asked, and the token it sends is for this scope only.
 
 The field is optional and can be at most 500 characters; the platform team gives the value when it sets the server up,
-such as `kalla-mcp-kommun`. A wrong scope shows on the server's page: *Test connection* and *Discover tools* fail with
-the reason. Only platform administrators and system owners read the scope.
+such as `kalla-mcp-kommun` or `kalla-mcp-evenemang`. A wrong scope shows on the server's page: *Test connection* and
+*Discover tools* fail with the reason. Only platform administrators and system owners read the scope.
 
 ### May receive conversations up to
 

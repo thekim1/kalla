@@ -31,7 +31,7 @@ param toolsCertificateStart string = ''
 param toolsCertificateEnd string = ''
 
 @description('With includeTools: the hosted MCP servers, each a registration kalla-mcp-<name>.')
-param mcpServers string[] = ['kommun']
+param mcpServers string[] = ['kommun', 'evenemang']
 
 // The identity running the deployment. It is made an owner of every object it creates, so that with only
 // Application.ReadWrite.OwnedBy and Group.Create it can update them on the next run (§12.4).

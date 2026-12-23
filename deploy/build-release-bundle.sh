@@ -5,7 +5,7 @@
 #
 #   KALLA_API_IMAGE=... KALLA_ADMIN_IMAGE=... KALLA_WORKER_IMAGE=... KALLA_MIGRATIONS_IMAGE=... KALLA_PARSER_IMAGE=... \
 #   KALLA_CLAMAV_IMAGE=... KALLA_RENDERER_IMAGE=... KALLA_POSTGRES_IMAGE=... KALLA_MCP_KOMMUN_IMAGE=... \
-#   deploy/build-release-bundle.sh VERSION OUTPUT_DIR
+#   KALLA_MCP_EVENEMANG_IMAGE=... deploy/build-release-bundle.sh VERSION OUTPUT_DIR
 #
 # Each KALLA_*_IMAGE (the variables of the Portainer stack and of a release's images.env) is a full reference pinned by
 # digest (registry/repo[:tag]@sha256:<64 hex>); an unset or unpinned one fails. Writes OUTPUT_DIR/kalla-VERSION.tar.gz:
@@ -21,13 +21,13 @@
 # file.
 set -euo pipefail
 
-usage="usage: build-release-bundle.sh VERSION OUTPUT_DIR (with KALLA_API_IMAGE ... KALLA_MCP_KOMMUN_IMAGE set)"
+usage="usage: build-release-bundle.sh VERSION OUTPUT_DIR (with KALLA_API_IMAGE ... KALLA_MCP_EVENEMANG_IMAGE set)"
 version="${1:?$usage}"
 out="${2:?$usage}"
 die() { echo "error: $*" >&2; exit 1; }
 
 images=(KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_WORKER_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_PARSER_IMAGE KALLA_CLAMAV_IMAGE
-  KALLA_RENDERER_IMAGE KALLA_POSTGRES_IMAGE KALLA_MCP_KOMMUN_IMAGE)
+  KALLA_RENDERER_IMAGE KALLA_POSTGRES_IMAGE KALLA_MCP_KOMMUN_IMAGE KALLA_MCP_EVENEMANG_IMAGE)
 # A reference pinned by digest; the character set also keeps it safe in the sed replacement below.
 pinned='^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$'
 

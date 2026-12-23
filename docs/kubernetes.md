@@ -24,6 +24,7 @@ Docker Compose stays the default.
 | `components/renderer/` | Optional kalla-renderer for JavaScript-rendered pages (needs a seccomp profile on the nodes, below) |
 | `components/ingress-controller/` | The NetworkPolicy that lets the Ingress controller reach kalla-api and kalla-admin; in the example by default (below) |
 | `components/mcp-kommun/` | Optional hosted MCP server `kalla-mcp-kommun` for tools, with its NetworkPolicies (*Tools*, below) |
+| `components/mcp-evenemang/` | Optional hosted MCP server `kalla-mcp-evenemang`, the holiday calendar, in the same way |
 | `example/` | An overlay to copy: namespace, images, settings, Ingress, the blob volume's storage class |
 | `create-secrets.sh` | Generates the certificates and secrets and creates the Kubernetes secrets from them |
 | `deploy.sh` | Deploys or updates an overlay: Postgres, the migration, then a rolling update |
@@ -256,9 +257,10 @@ namespaces (Ubuntu 23.10 and later), check that the pod becomes ready. The worke
 
 ## Tools
 
-The hosted MCP server `kalla-mcp-kommun` is the component `components/mcp-kommun`, with its certificate and the tool
-identity's credential from `create-secrets.sh` and `Tools__HostedNetworks__0` set to the cluster's Service CIDR. The
-steps and registering it: [tools](tools.md#kubernetes).
+The hosted MCP servers `kalla-mcp-kommun` and `kalla-mcp-evenemang` are the components `components/mcp-kommun` and
+`components/mcp-evenemang`, each with its certificate and the tool identity's credential from `create-secrets.sh` and
+`Tools__HostedNetworks__0` set to the cluster's Service CIDR. The steps and registering them:
+[tools](tools.md#kubernetes).
 
 ## Network policies
 

@@ -199,6 +199,18 @@ run_bootstrap 7
 [ -z "$(tool_files)" ] || fail "Tools__ClientSecret stays after KALLA_TOOLS_CLIENT_SECRET is removed: $(tool_files)"
 grep -q 'KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but the tool identity kalla-tools has no credential' \
   "$work/bootstrap-7.log" || fail "the checklist does not name the tool identity's missing credential"
+# kalla-mcp-evenemang by its own profile, without mcp: its certificate from now on, and the same two on the checklist.
+in_helper -v "${project}_kalla-certs:/c:ro" "$helper" -c '[ ! -e /c/mcp-evenemang ]' || fail "kalla-mcp-evenemang has certificates without its profile"
+! grep -q 'mcp-evenemang' "$work"/bootstrap-*.log || fail "kalla-bootstrap names kalla-mcp-evenemang without its profile"
+sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=clamav,mcp-evenemang/' "$work/stack.env"
+run_bootstrap evenemang
+[ "$(in_helper -v "${project}_kalla-certs:/c:ro" "$helper" -c 'stat -c "%a %u:%g" /c/mcp-evenemang/mcp-evenemang.key; cmp /c/mcp-evenemang/ca.pem /c/worker/ca.pem')" = "600 1654:1654" ] \
+  || fail "kalla-mcp-evenemang's key is not its user's, or it does not trust what kalla-worker trusts"
+for what in 'KALLA_OIDC_AUTHORITY: the profile mcp-evenemang needs the sign-in provider declared' \
+            'KALLA_TOOLS_CLIENT_SECRET: the profile mcp-evenemang runs kalla-mcp-evenemang, but the tool identity kalla-tools has no credential'; do
+  grep -q "$what" "$work/bootstrap-evenemang.log" || fail "the checklist does not say: $what"
+done
+! grep -q 'the profile mcp ' "$work/bootstrap-evenemang.log" || fail "the checklist names the profile mcp, which is off"
 # A deployment from before A-56: no audit key anywhere. The next run generates one, and it is kept from then on.
 in_secrets 'rm -f /s/.tool-audit-key /s/api/Security__ToolAuditKey /s/admin/Security__ToolAuditKey'
 run_bootstrap 8

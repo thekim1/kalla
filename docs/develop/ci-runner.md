@@ -85,8 +85,8 @@ then `gh api -X DELETE repos/<owner>/<repo>/actions/runners/<id>/labels/kalla-ba
   (`kalla-smoke`, `kalla-portainer-boot`, `kalla-portainer-upgrade`, `kalla-odd`) in an `if: always()` step. Check the
   host with `docker network ls | wc -l` (a handful when idle; near 31 is trouble) and `docker ps -a`.
 - **Fixed test subnets:** the renderer image test uses `10.214.0.0/24` and `10.214.1.0/24`, the worker's renderer
-  container test in `verify.yml` `10.215.0.0/24`. Both runners share one Docker daemon, so two renderer jobs at once can
-  collide.
+  container test in `verify.yml` `10.215.0.0/24`, and `deploy/tests/compose-mcp.sh`, by hand, `10.216.20.0/24`. Both
+  runners share one Docker daemon, so two renderer jobs at once can collide.
 
 ## Packages (once, with sudo)
 
@@ -136,7 +136,8 @@ docker network create pool-check && docker network inspect -f '{{(index .IPAM.Co
   && docker network rm pool-check
 ```
 
-The subnet printed is a /24. The fixed test subnets above (`10.214.*`, `10.215.0.0/24`) are outside that pool.
+The subnet printed is a /24. The fixed test subnets above (`10.214.*`, `10.215.0.0/24`, `10.216.20.0/24`) are outside
+that pool.
 
 ## Chromium's system libraries (for `e2e.yml`)
 

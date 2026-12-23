@@ -83,7 +83,7 @@ section "Project"
 compose_file=""; profiles=""; env_readable=0
 if [ -r "$env_file" ]; then
   env_readable=1
-  compose_file="$(env_value COMPOSE_FILE)"; profiles="$(env_value COMPOSE_PROFILES)"
+  compose_file="$(env_value COMPOSE_FILE)"; profiles="$(env_value COMPOSE_PROFILES | tr -d ' ')"
   [ -n "$project" ] || project="$shell_project"
   [ -n "$project" ] || project="$(env_value COMPOSE_PROJECT_NAME)"
   ok "env file $env_file"

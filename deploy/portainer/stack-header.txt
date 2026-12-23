@@ -1,11 +1,11 @@
 #
 # ---- Källa (added by the RAG repository's deploy/portainer/build-stack.sh) ------------------------------------------
 # The same stack also runs Källa: kalla-postgres, kalla-migrate, kalla-api (8543), kalla-admin (9543), kalla-worker,
-# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render) and
-# kalla-mcp-kommun (mcp). Its one-shot kalla-bootstrap creates RAG's certificates and secrets in the volumes
-# <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot kalla-roles renames the database roles from
-# before 0.9 (ume_rag_*) and updates the vector extension after a new database image, before kalla-migrate. Keep the
-# stack name: the gateway's volumes are found by it.
+# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render),
+# kalla-mcp-kommun (mcp) and kalla-mcp-evenemang (mcp-evenemang). Its one-shot kalla-bootstrap creates RAG's
+# certificates and secrets in the volumes <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot
+# kalla-roles renames the database roles from before 0.9 (ume_rag_*) and updates the vector extension after a new
+# database image, before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -104,6 +104,12 @@
 #     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
 #     KALLA_MCP_SUBNET         the mcp network's subnet (10.217.17.0/24), only when that range is taken on the host
 #                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
+#   COMPOSE_PROFILES=clamav,mcp-evenemang  also kalla-mcp-evenemang, the hosted MCP server over the municipality's holiday
+#                             calendar, with or without mcp and with the same sign-in and credential. It fetches one web
+#                             page when it starts and then every hour (docs/tools.md):
+#     KALLA_EVENTS_URL         that page (https), only when it moves
+#     KALLA_MCP_EVENEMANG_AUDIENCE  on Entra, the registration kalla-mcp-evenemang's application id
+#                             A platform admin then registers https://kalla-mcp-evenemang:8443/mcp
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres
 # with pg_dump or volume snapshots.

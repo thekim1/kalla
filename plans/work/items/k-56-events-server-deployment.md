@@ -1,13 +1,13 @@
 ---
 id: K-56
-status: ready
+status: done
 order: 806
 waits-on: [K-55]
 area: deploy
 wave: "Events tool (user, 2026-12-22)"
 ---
 
-# K-56 `kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default
+# K-56 `kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default (#1698)
 
 - **From K-55 (#1690):** a container started without `Events__SourceUrl` fetches the real page at once, so every image, network and
   Compose check sets a page of its own; the runbook's *Alerting* gets the age above 6 hours **and** no `outcome=ok` for some

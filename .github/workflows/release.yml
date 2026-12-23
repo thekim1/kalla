@@ -3,7 +3,7 @@ name: Release
 #   1. verify.yml and parser.yml run beside build (2-3), unless the gate (below) finds a green dry run of this commit;
 #      the browser tests are not part of a release: they run locally before a push (Decisions "E2E runs locally");
 #   2. every image is pushed to ghcr.io/<owner>/kalla/<service>:X.Y.Z (and :latest unless X.Y.Z is a pre-release):
-#      api, admin (with the admin UI), worker, migrations and mcp-kommun (the hosted MCP server, A-56) by
+#      api, admin (with the admin UI), worker, migrations, mcp-kommun and mcp-evenemang (the hosted MCP servers) by
 #      `dotnet publish -t:PublishContainer`, postgres, clamav, renderer and parser from their Dockerfiles; an SPDX SBOM
 #      per image (Microsoft.Sbom.DotNetTool for the .NET services, Syft for the other four);
 #   3. deploy/build-release-bundle.sh pins the bundle's Compose defaults and the Portainer stack to those digests;
@@ -139,12 +139,13 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::'$VERSION' is not X.Y.Z[-pre]"; exit 1; }
           prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kalla"
           : > images.env
-          for name in api admin worker migrations postgres clamav renderer parser mcp-kommun; do
+          for name in api admin worker migrations postgres clamav renderer parser mcp-kommun mcp-evenemang; do
             ref="$prefix/$name:$VERSION"
             digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)" || true
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              # kalla-mcp-kommun is released from 0.13.0 on; an earlier version's stack runs without it (profile mcp).
-              if [ "$name" = mcp-kommun ]; then echo "::warning::no image $ref on ghcr.io"; continue; fi
+              # kalla-mcp-kommun is released from 0.13.0 on and kalla-mcp-evenemang after 0.15.1; an earlier version's stack
+              # runs without them (their profiles are off here).
+              case "$name" in mcp-*) echo "::warning::no image $ref on ghcr.io"; continue ;; esac
               echo "::error::no image $ref on ghcr.io"; exit 1
             fi
             var="KALLA_${name^^}_IMAGE"; echo "${var//-/_}=$ref@$digest" | tee -a images.env
@@ -344,7 +345,7 @@ jobs:
           DOTNET_ROLL_FORWARD: Major
         run: |
           mkdir -p sbom
-          for entry in api:Api admin:AdminApi worker:Worker migrations:MigrationService mcp-kommun:Mcp.Kommun; do
+          for entry in api:Api admin:AdminApi worker:Worker migrations:MigrationService mcp-kommun:Mcp.Kommun mcp-evenemang:Mcp.Evenemang; do
             name="${entry%%:*}"; project="src/Kalla.${entry#*:}"
             ui=(); [ "$name" = admin ] && ui=(-p:PublishAdminUi=true)
             dotnet publish "$project" -c Release -t:PublishContainer --os linux --arch x64 --nologo "${ui[@]}" \

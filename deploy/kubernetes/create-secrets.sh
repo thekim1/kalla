@@ -39,6 +39,8 @@
 #   --renderer         also the renderer's WebSocket path (components/renderer) and the worker's Render__Endpoint;
 #                      without it the endpoint is left out, so the worker refuses rendering instead of waiting
 #   --mcp-kommun       also the certificate of the hosted MCP server kalla-mcp-kommun (components/mcp-kommun)
+#   --mcp-evenemang    also the certificate of the hosted MCP server kalla-mcp-evenemang (components/mcp-evenemang); its first
+#                      run needs <certs dir>/ca.key. On a re-run without the option the certificate is kept, not renewed
 #   --tools-client-secret-file FILE
 #                      the tool identity kalla-tools' client secret on Keycloak (the realm additions
 #                      rag-additions.tools.json have the same value): Tools__ClientSecret of kalla-api and kalla-admin,
@@ -54,15 +56,15 @@
 # credential key Gateway__Key of api, admin and worker, kalla-admin's setup secret Setup__Secret and, when sign-in is
 # declared instead of set in the setup wizard, its client secret Oidc__ClientSecret) and
 # kalla-<service>-certs (TLS certificate, the CAs it trusts, Data Protection certificate) for api, admin, worker and
-# migrations, kalla-parser-certs (and kalla-mcp-kommun-certs with --mcp-kommun), and kalla-blob-key (the blob master
-# key). kalla-api's and kalla-admin's secrets also hold the tool-call audit key Security__ToolAuditKey and, with
-# --tools-client-secret-file, the tool identity's Tools__ClientSecret. The connection strings point at the
-# host "postgres" (--postgres-host for your own database) and are written again on every run from
-# <secrets dir>/postgres/<role>_password.
+# migrations, kalla-parser-certs (and kalla-mcp-kommun-certs with --mcp-kommun, kalla-mcp-evenemang-certs with
+# --mcp-evenemang), and kalla-blob-key (the blob master key). kalla-api's and kalla-admin's secrets also hold the
+# tool-call audit key Security__ToolAuditKey and, with --tools-client-secret-file, the tool identity's
+# Tools__ClientSecret. The connection strings point at the host "postgres" (--postgres-host for your own database) and
+# are written again on every run from <secrets dir>/postgres/<role>_password.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-certs="$here/../certs"; secrets="$here/../secrets"; ns=""; datastores=0; renderer=0; mcp_kommun=0; generate_only=0
+certs="$here/../certs"; secrets="$here/../secrets"; ns=""; datastores=0; renderer=0; mcp_kommun=0; mcp_evenemang=0; generate_only=0
 tools_secret_file=""; tools_certificate=""
 domain=""; api_host=""; admin_host=""; oidc_secret_file=""; oidc_refuse_guests=""
 backup_target=""; s3_credentials=""; s3_region=""
@@ -91,6 +93,7 @@ while [ $# -gt 0 ]; do
     --backup-s3-region) s3_region="$2"; shift 2;;
     --renderer) renderer=1; shift;;
     --mcp-kommun) mcp_kommun=1; shift;;
+    --mcp-evenemang) mcp_evenemang=1; shift;;
     --tools-client-secret-file) tools_secret_file="$2"; shift 2;;
     --tools-certificate-file) tools_certificate="$2"; shift 2;;
     --certs-dir) certs="$2"; shift 2;;
@@ -159,6 +162,7 @@ if [ -n "$s3_credentials" ]; then
   s3_key="$(sed -n 1p "$s3_credentials" | tr -d '\r')"; s3_key_secret="$(sed -n 2p "$s3_credentials" | tr -d '\r')"
 fi
 profiles=""; [ "$renderer" = 0 ] || profiles="render"
+[ "$mcp_evenemang" = 0 ] || profiles="$profiles,mcp-evenemang"
 
 # The bootstrap's own closing lines are about a stack (its variables, its guide), so they are shown only when it fails.
 if ! env KALLA_BOOTSTRAP_CERTS="$certs" KALLA_BOOTSTRAP_SECRETS="$secrets" KALLA_BOOTSTRAP_CONF="" \
@@ -206,6 +210,7 @@ if [ "$generate_only" = 0 ]; then
   secret kalla-worker-certs "$certs/worker"
   secret kalla-parser-certs "$certs/parser"
   [ "$mcp_kommun" = 0 ] || secret kalla-mcp-kommun-certs "$certs/mcp-kommun"
+  [ "$mcp_evenemang" = 0 ] || secret kalla-mcp-evenemang-certs "$certs/mcp-evenemang"
   apply kalla-blob-key --from-file="$secrets/keys/rag-blob-internal"
   if [ "$datastores" = 1 ]; then
     secret kalla-postgres-secrets "$secrets/postgres"

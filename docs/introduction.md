@@ -64,6 +64,7 @@ containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernete
 | `kalla-openwebui` | Open WebUI, a chat interface, with its one-shot `kalla-openwebui-setup` (profile `openwebui`) |
 | `kalla-proxy` | A TLS proxy in front of the services, with your certificate (profile `proxy`) |
 | `kalla-mcp-kommun` | The hosted MCP server with the first tools (profile `mcp`) |
+| `kalla-mcp-evenemang` | The hosted MCP server over the municipality's holiday calendar (profile `mcp-evenemang`) |
 
 A **profile** is a group of services a deployment switches on or leaves out
 ([optional components](optional-components.md), [tools](tools.md)).

@@ -181,12 +181,12 @@ enough.
 
 ## Tools
 
-A deployment that runs hosted MCP servers (the profile `mcp`, [tools](tools.md)) needs a second realm file,
-`deploy/keycloak/rag-additions.tools.json`. It holds the tool hub's identity `kalla-tools` (service account only,
-client credentials), and for `kalla-mcp-kommun` its client (the audience), its client role `Tools.Invoke` given to
-`service-account-kalla-tools`, and the optional client scope `kalla-mcp-kommun` that puts the audience and the role
-into a token only when the hub asks for it. It is a file of its own because keycloak-config-cli stops on a placeholder
-without a value, and a deployment without tools has no such secret.
+A deployment that runs hosted MCP servers (the profiles `mcp` and `mcp-evenemang`, [tools](tools.md)) needs a second
+realm file, `deploy/keycloak/rag-additions.tools.json`. It holds the tool hub's identity `kalla-tools` (service account
+only, client credentials), and for each hosted server, `kalla-mcp-kommun` and `kalla-mcp-evenemang`, its client (the
+audience), its client role `Tools.Invoke` given to `service-account-kalla-tools`, and the optional client scope of the
+same name that puts the audience and the role into a token only when the hub asks for it. It is a file of its own
+because keycloak-config-cli stops on a placeholder without a value, and a deployment without tools has no such secret.
 
 1. Choose the secret: `openssl rand -hex 32 > kalla-tools.secret`.
 2. In the gateway operator's env file (beside `KALLA_OIDC_CLIENT_SECRET`): `KALLA_TOOLS_CLIENT_SECRET=<the secret>`.
@@ -197,11 +197,15 @@ without a value, and a deployment without tools has no such secret.
    Compose host (then `up -d`), the variable `KALLA_TOOLS_CLIENT_SECRET` in the Portainer stack, or
    `create-secrets.sh --tools-client-secret-file` on Kubernetes. kalla-api and kalla-admin get it, never the worker.
 
-The server is then registered with the scope `kalla-mcp-kommun` (the client scope's name). A token of `kalla-tools`
-asked for with that scope carries `kalla-mcp-kommun` as its only audience and `Tools.Invoke` in `roles`; without the
-scope, neither. A new secret: change both values, re-run the gateway's Keycloak `up` and Källa's update; the hub fails
-its calls with security event 5013 (`token_failed`) in between. On Entra ID the tool identity is a registration with a
-certificate instead (the repository's `infra/entra/tools.bicep`; [tools](tools.md#the-tool-identitys-sign-in)).
+**A realm that has the file from an earlier release** gets the servers added since by step 3 alone, with this release's
+file and the secret unchanged: nothing is deleted, and `kalla-tools` keeps its secret.
+
+A server is then registered with its client scope's name, `kalla-mcp-kommun` or `kalla-mcp-evenemang`. A token of
+`kalla-tools` asked for with that scope carries that server as its only audience and `Tools.Invoke` in `roles`, so
+another server refuses it; without the scope, neither. A new secret: change both values, re-run the gateway's Keycloak
+`up` and Källa's update; the hub fails its calls with security event 5013 (`token_failed`) in between. On Entra ID the
+tool identity is a registration with a certificate instead (the repository's `infra/entra/tools.bicep`;
+[tools](tools.md#the-tool-identitys-sign-in)).
 
 ## When something fails
 

@@ -29,6 +29,9 @@
 #              Its subnet is compose.rag.yaml's, KALLA_MCP_SUBNET when the env file sets one
 #   mcp-kommun-egress  kalla-mcp-kommun (profile mcp): the OIDC authority (KALLA_OIDC_AUTHORITY), whose keys it checks
 #              tokens with, the OTLP endpoint and DNS. A system it wraps later is added here
+#   mcp-evenemang-egress  kalla-mcp-evenemang: with the profile mcp-evenemang in COMPOSE_PROFILES the same, and the host of
+#              the holiday calendar's page (KALLA_EVENTS_URL, else compose.rag.yaml's default); else none. A page
+#              whose host does not resolve is left out with a warning; any other host that does not stops the script
 # DNS: the upstream resolvers Docker's embedded DNS forwards to from the container (the non-loopback nameservers of
 # /etc/resolv.conf, or of /run/systemd/resolve/resolv.conf behind systemd-resolved); --dns IP replaces them.
 #
@@ -53,11 +56,13 @@ chain=UME-RAG-EGRESS; input_chain=UME-RAG-INPUT
 reject=(-j REJECT --reject-with icmp-admin-prohibited)
 
 # Networks in the order the rules are written, with the subnets of compose.hardened.yaml.
-names=(kalla-edge kalla-data llm kalla-ingestion kalla-parser kalla-render kalla-crawl kalla-mirror backup mcp mcp-kommun-egress)
+names=(kalla-edge kalla-data llm kalla-ingestion kalla-parser kalla-render kalla-crawl kalla-mirror backup mcp mcp-kommun-egress
+  mcp-evenemang-egress)
 declare -A subnet=(
   [kalla-edge]=172.30.1.0/24 [kalla-data]=172.30.2.0/24 [llm]=172.30.3.0/24 [kalla-ingestion]=172.30.4.0/24
   [kalla-parser]=172.30.5.0/24 [kalla-render]=172.30.18.0/24 [kalla-crawl]=172.30.6.0/24 [kalla-mirror]=172.30.7.0/24
   [backup]=172.30.16.0/24 [mcp]=10.217.17.0/24 [mcp-kommun-egress]=172.30.8.0/24
+  [mcp-evenemang-egress]=172.30.9.0/24
 )
 private=(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24
   192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4)
@@ -119,20 +124,20 @@ fi
 
 if [ ! -r "$env_file" ]; then echo "warning: cannot read $env_file; only --allow destinations are used" >&2; fi
 
-# endpoint URL-OR-HOST[:PORT] DEFAULT-PORT — prints "HOST PORT" (scheme, path and user info dropped).
+# endpoint URL-OR-HOST[:PORT] DEFAULT-PORT — prints "HOST PORT" (scheme, path, query, fragment and user info dropped).
 endpoint() {
   local s="$1" port="$2" host
   case "$s" in http://*) port=80;; esac
-  s="${s#*://}"; s="${s%%/*}"; s="${s##*@}"
+  s="${s#*://}"; s="${s%%[/?#]*}"; s="${s##*@}"
   host="${s%%:*}"
   [ "$host" = "$s" ] || port="${s##*:}"
   echo "$host $port"
 }
-# resolve HOST — sets ips to its IPv4 addresses (in this shell, so a failure stops the script).
+# resolve HOST — sets ips to its IPv4 addresses; false when it has none.
 resolve() {
   if [[ "$1" =~ ^[0-9]+(\.[0-9]+){3}(/[0-9]+)?$ ]]; then ips=("$1"); return; fi
   mapfile -t ips < <(getent ahostsv4 "$1" | awk '{print $1}' | sort -u)
-  [ ${#ips[@]} -gt 0 ] || die "cannot resolve $1"
+  [ ${#ips[@]} -gt 0 ]
 }
 
 if [ ${#dns_servers[@]} -eq 0 ]; then
@@ -143,21 +148,33 @@ if [ ${#dns_servers[@]} -eq 0 ]; then
   mapfile -t dns_servers < <(awk '$1 == "nameserver" && $2 ~ /^[0-9.]+$/ && $2 !~ /^127\./ {print $2}' "$conf" | sort -u)
 fi
 
-declare -A allows=()  # network -> "HOST PORT" lines
-add() { # add NETWORK URL-OR-HOST[:PORT] — nothing when the value is empty
+declare -A allows=()  # network -> "HOST PORT [VARIABLE]" lines
+add() { # add NETWORK URL-OR-HOST[:PORT] [VARIABLE] — nothing when the value is empty
+  # With VARIABLE, which sets it, the destination is optional: one that does not resolve is left out with a warning.
   [ -n "$2" ] || return 0
-  allows[$1]+="$(endpoint "$2" 443)"$'\n'
+  allows[$1]+="$(endpoint "$2" 443)${3:+ $3}"$'\n'
 }
+# A space after a comma is Compose's to trim, so it is dropped here too.
+profiles=",$(env_value COMPOSE_PROFILES | tr -d ' '),"
 gateway="$(env_value KALLA_GATEWAY_URL)"; otel="$(env_value KALLA_OTEL_ENDPOINT)"
 add llm "$gateway"; add llm "$(env_value KALLA_OIDC_AUTHORITY)"
 add llm "$otel"
 add mcp-kommun-egress "$(env_value KALLA_OIDC_AUTHORITY)"; add mcp-kommun-egress "$otel"
+# compose.rag.yaml's default of KALLA_EVENTS_URL (deploy/tests/compose-init.sh compares them).
+events_default=https://www.skola.umea.se/skolor/ung-i-umea-kommun/sidor/hander-pa-lovet.html
+case "$profiles" in
+  *,mcp-evenemang,*)
+    events="$(env_value KALLA_EVENTS_URL)"
+    add mcp-evenemang-egress "$(env_value KALLA_OIDC_AUTHORITY)"; add mcp-evenemang-egress "$otel"
+    # A municipal web page that moves or goes away must not leave the host without its firewall.
+    add mcp-evenemang-egress "${events:-$events_default}" KALLA_EVENTS_URL;;
+esac
 add kalla-crawl "$gateway"; add kalla-crawl "$otel"
 proxy="$(env_value KALLA_FRESHCLAM_PROXY)"
 if [ -n "$proxy" ]; then add kalla-mirror "$proxy"; else add kalla-mirror database.clamav.net; fi
 add backup "$(env_value KALLA_BACKUP_ENDPOINT)"
 openwebui=0
-case ",$(env_value COMPOSE_PROFILES)," in *,openwebui,*) openwebui=1;; esac
+case "$profiles" in *,openwebui,*) openwebui=1;; esac
 if [ "$openwebui" = 1 ]; then
   # Its provider: the deployment's, else the default, kalla-admin's authority (identity design §19). A provider set only in
   # the setup wizard on another host needs --allow kalla-edge=HOST. It reaches kalla-api inside the stack.
@@ -199,9 +216,13 @@ for n in "${names[@]}"; do
       out+=("-A $chain -s $s -d $ip -p udp --dport 53 -j RETURN" "-A $chain -s $s -d $ip -p tcp --dport 53 -j RETURN")
     done
   fi
-  while read -r host port; do
+  while read -r host port optional; do
     [ -n "$host" ] || continue
-    resolve "$host"
+    if ! resolve "$host"; then
+      [ -n "$optional" ] || die "cannot resolve $host"
+      echo "warning: cannot resolve $host, so $n gets no way to it; $optional sets the address, and every other rule is in place" >&2
+      continue
+    fi
     for ip in "${ips[@]}"; do
       out+=("-A $chain -s $s -d $ip -p tcp --dport $port -j RETURN")
       # The same endpoint published on this host by a container (the gateway or Keycloak next to RAG): Docker's DNAT

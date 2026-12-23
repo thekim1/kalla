@@ -139,6 +139,8 @@ collector is no longer needed for them.
 | `rag.clamav.signature_age_hours` | above 48 | freshclam has stopped updating the signatures |
 | `rag.retrieval.search_unavailable{reason}` | a sustained rate | searches refused for want of a slot or a timed-out statement |
 | `rag.tools.circuit.open` | any increase | a tool server failed often enough for its circuit to open |
+| `rag.mcp.events.age` | above 21600 (6 hours) | `kalla-mcp-evenemang`'s copy of the holiday calendar is old: answers now say so, and after 72 hours the tool stops answering. Only with the profile `mcp-evenemang`. Not sent while there is no copy at all, so set the next row too |
+| `rag.mcp.events.fetch{outcome}` | no increase with `outcome` `ok` for 4 hours | the calendar's page is not read: the other outcomes say why (`http`, `timeout`, `too_large`, `format`, `emptied`), and so does `dc logs kalla-mcp-evenemang` ([tools](tools.md#when-something-fails)). The server stays healthy meanwhile |
 | `rag.egress.blocked{reason}` | bursts | the crawler was refused a private or blocked address; also security event 5101, for the SIEM |
 
 **The gateway's own metrics** (`fors.gateway.*`: its error share, usage queue, fallbacks and latency) are listed with

@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # End-to-end test of updates without downtime on Docker Compose (docs/zero-downtime-updates.md), adapted from the
-# gateway's: boots compose.rag.yaml + compose.rolling.yaml with the profiles mcp, openwebui and proxy from a copy of
+# gateway's: boots compose.rag.yaml + compose.rolling.yaml with the profiles mcp, mcp-evenemang, openwebui and proxy from a copy of
 # deploy/, puts nginx in front with deploy/proxy/nginx.conf.example (both slots of each service), pins new images (the
 # ones it started from with a label added, so each has a new image id) and runs rolling-update.sh while clients send
 # POST and GET requests to kalla-api and load the admin UI. Fails if a single request is lost, if a slot,
-# kalla-mcp-kommun or kalla-openwebui is not on its new image afterwards, if kalla-openwebui-setup did not run with
+# kalla-mcp-kommun, kalla-mcp-evenemang or kalla-openwebui is not on its new image afterwards, if kalla-openwebui-setup did not run with
 # exit 0, or if kalla-proxy was replaced or is not named, with the command, in the script's last lines.
 #
 #   deploy/tests/compose-rolling-e2e.sh      # compose.rag.yaml's pinned images, or set KALLA_API_IMAGE, KALLA_ADMIN_IMAGE,
-#                                            # KALLA_MIGRATIONS_IMAGE and KALLA_POSTGRES_IMAGE (local builds, for example)
+#                                            # KALLA_MIGRATIONS_IMAGE, KALLA_POSTGRES_IMAGE and KALLA_MCP_EVENEMANG_IMAGE
+#                                            # (local builds, for example)
 #
-# Only kalla-api, kalla-admin, their second slots, kalla-mcp-kommun, kalla-openwebui, kalla-proxy and what they need
+# kalla-mcp-evenemang fetches its page the moment it starts: here its egress network is internal, so it has no way out, and
+# the page is a name that does not exist. It is left out while its image in compose.rag.yaml is a placeholder and none is
+# given.
+#
+# Only kalla-api, kalla-admin, their second slots, the hosted MCP servers, kalla-openwebui, kalla-proxy and what they need
 # start (kalla-bootstrap, kalla-postgres, kalla-migrate): rolling-update.sh then has no worker, parser, ClamAV or
 # renderer running to update, and the test needs no gateway, ClamAV signatures or cgroup slice. Needs Docker (Linux
 # host), python3 and openssl; no sudo.
@@ -38,20 +43,31 @@ cleanup() {
 trap cleanup EXIT
 
 images=()
-for v in KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_POSTGRES_IMAGE; do
+profiles=mcp,openwebui,proxy; profiled=(kalla-mcp-kommun kalla-openwebui)
+if [ -n "${KALLA_MCP_EVENEMANG_IMAGE:-}" ] || ! grep -q 'mcp-evenemang:unreleased@' deploy/compose.rag.yaml; then
+  profiles="$profiles,mcp-evenemang"; profiled+=(kalla-mcp-evenemang)
+fi
+for v in KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_POSTGRES_IMAGE KALLA_MCP_EVENEMANG_IMAGE; do
   [ -z "${!v:-}" ] || images+=(--set "$v=${!v}")
 done
 # From here on deploy/.env is the only source: Compose would prefer these over the pins the test sets below.
-unset KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_POSTGRES_IMAGE
+unset KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_POSTGRES_IMAGE KALLA_MCP_EVENEMANG_IMAGE
 # The stack's TLS proxy (profile proxy) reads its certificate from a host directory, as its user (101).
 mkdir -p edge proxy-certs
 openssl req -x509 -newkey rsa:2048 -nodes -keyout proxy-certs/tls.key -out proxy-certs/tls.crt -days 1 -subj "/CN=rag.test" \
   -addext "subjectAltName=DNS:rag.test,DNS:rag-admin.test" >/dev/null 2>&1
 chmod 755 proxy-certs; chmod 644 proxy-certs/tls.key proxy-certs/tls.crt
-./deploy/init-deployment.sh --rolling --profiles mcp,openwebui,proxy --domain test --api-host rag.test \
+./deploy/init-deployment.sh --rolling --profiles "$profiles" --domain test --api-host rag.test \
   --admin-host rag-admin.test --gateway-url https://llm.test --oidc-authority https://login.microsoftonline.com/common/v2.0 \
   --set "KALLA_PROXY_CERTS_DIR=$work/proxy-certs" --set KALLA_PROXY_BIND=127.0.0.1 --set KALLA_PROXY_PORT=18443 \
-  --set KALLA_OPENWEBUI_PORT=18300 ${images[@]+"${images[@]}"} --yes >/dev/null
+  --set KALLA_OPENWEBUI_PORT=18300 --set KALLA_EVENTS_URL=https://lov.invalid/lov.html ${images[@]+"${images[@]}"} --yes >/dev/null
+printf 'networks:\n  mcp-evenemang-egress: {internal: true}\n' > no-way-out.yaml
+sed -i "s#^COMPOSE_FILE='\(.*\)'\$#COMPOSE_FILE='\1:$work/no-way-out.yaml'#" deploy/.env
+"${compose[@]}" config --format json | python3 -I -c '
+import json, sys
+c = json.load(sys.stdin); s = c["services"].get("kalla-mcp-evenemang")
+if s and (s["environment"]["Events__SourceUrl"] != "https://lov.invalid/lov.html" or not all(c["networks"][n].get("internal") for n in s["networks"])):
+    sys.exit("error: kalla-mcp-evenemang would start with a way out of this host")'
 for h in rag.test rag-admin.test; do
   openssl req -x509 -newkey rsa:2048 -nodes -keyout "edge/$h.key" -out "edge/$h.crt" -days 1 -subj "/CN=$h" \
     -addext "subjectAltName=DNS:$h" >/dev/null 2>&1
@@ -68,7 +84,6 @@ grep -q "server $upstream:9544;" edge/example.conf || { echo "error: the example
     -e "s/server $upstream:9543;/zone kalla_admin 64k; server kalla-admin:8443 resolve;/" \
     -e "s/server $upstream:9544;/server kalla-admin-b:8443 resolve;/" edge/example.conf; } > edge/nginx.conf
 
-profiled=(kalla-mcp-kommun kalla-openwebui)
 "${compose[@]}" up -d --wait --wait-timeout 600 kalla-api kalla-api-b kalla-admin kalla-admin-b "${profiled[@]}" kalla-proxy
 docker run -d --name "$edge" -p "127.0.0.1:$port:$port" --network "${project}_kalla-edge" \
   -v "$work/edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$work/edge:/etc/ssl:ro" \
@@ -87,8 +102,9 @@ running_image() { docker inspect -f '{{.Image}}' "$("${compose[@]}" ps -q "$1")"
 proxy_before="$(running_image kalla-proxy)"
 sets=()
 for pair in KALLA_API_IMAGE:kalla-api KALLA_ADMIN_IMAGE:kalla-admin KALLA_MCP_KOMMUN_IMAGE:kalla-mcp-kommun \
-            OPENWEBUI_IMAGE:kalla-openwebui KALLA_PROXY_IMAGE:kalla-proxy; do
+            KALLA_MCP_EVENEMANG_IMAGE:kalla-mcp-evenemang OPENWEBUI_IMAGE:kalla-openwebui KALLA_PROXY_IMAGE:kalla-proxy; do
   var="${pair%%:*}"; svc="${pair##*:}"; tag="$newtag:$svc"
+  [ -n "$("${compose[@]}" ps -q "$svc" 2>/dev/null)" ] || continue
   printf 'FROM %s\nLABEL kalla.rolling-e2e=new\n' "$(docker inspect -f '{{.Config.Image}}' "$("${compose[@]}" ps -q "$svc")")" \
     | docker build -q -t "$tag" - >/dev/null
   sets+=(--set "$var=$tag")

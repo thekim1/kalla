@@ -24,9 +24,10 @@ judges them; nothing on the page reaches across the platform's internal networks
 
 The rows are the chat and search service (`kalla-api`, one row per slot, so a second slot during an update has a row of
 its own), the admin service (`kalla-admin`), each worker, the document parser, the page renderer and the virus scanner
-(ClamAV) as the workers report them, the platform's own tool server (`kalla-mcp-kommun`) when it is registered, the
-database, and the AI gateway. Open WebUI and the reverse proxy in front of the platform are not on the page, and a line
-under the table says so: "Open WebUI and the proxy are not on this page. The host’s monitoring watches them."
+(ClamAV) as the workers report them, the platform's own tool servers (`kalla-mcp-kommun` and `kalla-mcp-evenemang`) when
+they are registered, the database, and the AI gateway. Open WebUI and the reverse proxy in front of the platform are not
+on the page, and a line under the table says so: "Open WebUI and the proxy are not on this page. The host’s monitoring
+watches them."
 
 The page reads the reports again every 30 seconds while it is open. When a part is unhealthy, or has gone silent
 without a newer instance taking its place, *Home* shows an item under *Needs attention* that links here. The page
@@ -67,10 +68,10 @@ busy; the table keeps the last answer until the new one arrives.
 ### Part
 
 The *Part* column of the *Health* page names the part: a service's slot such as `kalla-api-b`, a worker's name, the
-dependency (`parser`, `renderer`, `clamav`), `kalla-mcp-kommun`, *Database* or *AI gateway*. A line under the name says
-more where there is more to say: the service a slot belongs to, how many running workers report a dependency, the
-database's Postgres version and any migrations not applied, or whether the last read of the gateway failed. For the tool
-server, *Open the tool server* goes to its page.
+dependency (`parser`, `renderer`, `clamav`), a tool server such as `kalla-mcp-kommun`, *Database* or *AI gateway*. A
+line under the name says more where there is more to say: the service a slot belongs to, how many running workers report
+a dependency, the database's Postgres version and any migrations not applied, or whether the last read of the gateway
+failed. For the tool server, *Open the tool server* goes to its page.
 
 ### State
 
@@ -115,9 +116,11 @@ moment of the check, and for the tool server the last check that reached it.
 
 ### Open the tool server
 
-*Open the tool server*, under `kalla-mcp-kommun` on the *Health* page, opens the tool server's own page, where *Test
-connection* checks it at once. The *Health* page shows the result of that test, or of the regular check every 15
-minutes, as the tool server's state.
+*Open the tool server*, under `kalla-mcp-kommun` or `kalla-mcp-evenemang` on the *Health* page, opens the tool server's
+own page, where *Test connection* checks it at once. The *Health* page shows the result of that test, or of the regular
+check every 15 minutes, as the tool server's state. The state says whether the server answers, not how old its data is:
+the holiday calendar's server goes on answering from its last copy when it can't read the calendar's page, and its
+answers then say when the calendar was fetched. A server that is not registered has no row.
 
 ## What you can do here
 
