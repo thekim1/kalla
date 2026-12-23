@@ -107,8 +107,13 @@ public static class SourceEndpoints
                 // The deletion guard's count (connectors design §10, §13.2): an e-mail's attachments follow it, so they are left out.
                 var documents = await admin.Db.Documents.AsNoTracking().CountAsync(d => d.SourceId == id && d.DeletedAt == null && d.ParentDocumentId == null, ct);
                 var usedBy = await CollectionEndpoints.UsedByAsync(admin, source.CollectionId, ct);
-                string[] refetch = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
-                return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(refetch).Order(StringComparer.Ordinal)],
+                List<string> more = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
+                if (ClosedSources.CheckHosts(admin, source, settings).Count > 0)
+                {
+                    more.Add(SourceRules.ClosedHosts);
+                }
+
+                return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(more).Order(StringComparer.Ordinal)],
                     documents, usedBy, SourceRules.NeedsToken(effects) ? SourceRules.ImpactToken(source, settings) : null);
             })
             .RequireAuthorization(AdminPolicies.Edit).WithName("SourceImpact").WithSummary("What a settings change does; the token a scope or identity change needs");
@@ -118,7 +123,14 @@ public static class SourceEndpoints
                 {
                     var source = await Scoped(admin).SingleOrDefaultAsync(s => s.Id == id, attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                     admin.ExpectVersion(source, request.Version);
+                    if (request.Closed is { ValueKind: not JsonValueKind.Null })
+                    {
+                        // Said, not ignored: whoever sends it believes that this request marks the source, or takes the mark away.
+                        throw AdminFaults.Field("closed", AdminErrorCodes.ClosedNotInUpdate);
+                    }
+
                     var settings = SourceRules.Settings(source.Type, request.Settings);
+                    var hosts = ClosedSources.CheckHosts(admin, source, settings);
                     var effects = SourceRules.Effects(source, settings);
                     if (SourceRules.NeedsToken(effects) && !string.Equals(request.ImpactToken, SourceRules.ImpactToken(source, settings), StringComparison.Ordinal))
                     {
@@ -133,6 +145,7 @@ public static class SourceEndpoints
 
                     SourceRules.CheckLevel(collection, request.Classification);
                     CheckThirdPartyText(admin, request.ContainsThirdPartyText, source.ContainsThirdPartyText);
+                    AuditAlso[] also = hosts.Count > 0 ? [await ClosedSources.AddHostsAsync(admin, source, hosts, attempt)] : [];
                     var before = SourceAudit.Of(source);
                     source.Name = request.Name.Trim();
                     source.Classification = request.Classification;
@@ -143,7 +156,7 @@ public static class SourceEndpoints
                     source.UpdatedBy = admin.Actor;
                     return new AdminChange<Source>(source, "update", AuditEntityTypes.Source, source.Id, before, SourceAudit.Of(source))
                     {
-                        DepartmentId = collection.DepartmentId, Classification = source.Classification,
+                        DepartmentId = collection.DepartmentId, Classification = source.Classification, Also = also,
                     };
                 }, ct), ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("UpdateSource").WithSummary("Change a source (V1, V25; scope and identity changes need the impact token)");
@@ -455,6 +468,9 @@ public static class SourceRules
     /// <summary>The impact's effect for a change that fetches every page again (<see cref="Refetches"/>).</summary>
     public const string Refetch = "refetch";
 
+    /// <summary>The impact's effect for a closed source that gets another host (<see cref="ClosedSources.CheckHosts"/>): MCP is off again.</summary>
+    public const string ClosedHosts = "closed-hosts";
+
     /// <summary>
     /// The change starts a sync that fetches every page again in the new mode (connectors design §12.3: <c>fetchMode</c>,
     /// <c>readySelector</c>, <c>scrollToLoad</c>): a <c>behaviour</c> change that needs no token, shown on save.
@@ -710,6 +726,9 @@ public sealed record SourceUpdateRequest : SourceFields
 
     [Required]
     public string? Version { get; init; }
+
+    /// <summary>Refused unless null: the mark is <c>POST /api/sources/{id}/close</c>'s, and it isn't taken back.</summary>
+    public JsonElement? Closed { get; init; }
 }
 
 public sealed record SourceImpactRequest : AdminRequest

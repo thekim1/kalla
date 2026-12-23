@@ -59,6 +59,18 @@ public static class AdminErrorCodes
     /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
+    /// <summary>
+    /// A source that was fetched at a lower level than it has now, or is about to be, can't be marked as a website that isn't open to
+    /// everyone: its pages keep the level they were first fetched at.
+    /// </summary>
+    public static AdminErrorCode ClosedFetchedLower { get; } = new("closed_fetched_lower", 409,
+        "This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. " +
+        "Delete it and add the website again as not open to everyone.");
+
+    /// <summary>Another host <c>{host}</c> in a source whose website isn't open to everyone needs <c>Manage</c>, as the mark does.</summary>
+    public static AdminErrorCode ClosedHostManageOnly { get; } = new("closed_host_manage_only", 403,
+        "Only an administrator of the department can add another website ({host}) to a source that isn't open to everyone.");
+
     /// <summary>The level of a source whose website isn't open to everyone, or of its knowledge base, set lower than now.</summary>
     public static AdminErrorCode ClosedLevelLowered { get; } = new("closed_level_lowered", 400,
         "The content comes from a website that isn't open to everyone, so the level can't be lowered.");
@@ -74,10 +86,13 @@ public static class AdminErrorCodes
     /// <summary>One of the two confirmations of a website that isn't open to everyone is not given.</summary>
     public static AdminErrorCode ClosedNotConfirmed { get; } = new("closed_not_confirmed", 400, "Confirm this first.");
 
+    /// <summary>A <c>closed</c> member in a change of a source's settings, which neither marks a source nor takes a mark away.</summary>
+    public static AdminErrorCode ClosedNotInUpdate { get; } = new("closed_not_in_update", 400,
+        "A source is not marked by changing its settings, and the mark can't be taken back. Use the source's own action for it.");
+
     /// <summary>The readers differ from page to page, or are not known.</summary>
     public static AdminErrorCode ClosedReadersMixed { get; } = new("closed_readers_mixed", 400,
-        "Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read, " +
-        "or use an account that only sees those pages.");
+        "Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read.");
 
     /// <summary>Only some departments or groups can read the pages.</summary>
     public static AdminErrorCode ClosedReadersSome { get; } = new("closed_readers_some", 400,
@@ -611,10 +626,13 @@ public static class AdminErrorCodes
         AudienceAboveCeiling,
         ClientManagedByDeployment,
         ClientStoresHistory,
+        ClosedFetchedLower,
+        ClosedHostManageOnly,
         ClosedLevelLowered,
         ClosedManageOnly,
         ClosedNeverPublic,
         ClosedNotConfirmed,
+        ClosedNotInUpdate,
         ClosedReadersMixed,
         ClosedReadersSome,
         CollectionBuiltIn,

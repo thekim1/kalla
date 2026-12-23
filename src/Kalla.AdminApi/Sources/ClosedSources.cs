@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
@@ -8,6 +7,7 @@ using Kalla.Infrastructure.Persistence;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
+using SourceHosts = Kalla.Pipelines.Sources.SourceHosts;
 
 namespace Kalla.AdminApi.Sources;
 
@@ -20,6 +20,7 @@ namespace Kalla.AdminApi.Sources;
 public static class ClosedSources
 {
     public const string CloseAction = "close";
+    public const string HostsAction = "close-hosts";
     public const string McpAction = "mcp-allowed";
 
     public static RouteGroupBuilder MapClosedSources(this RouteGroupBuilder api)
@@ -95,6 +96,12 @@ public static class ClosedSources
         }
 
         Check(answers, StockholmTime.DayOf(admin.Now));
+        // Before the level: raising it would not help a source that has been fetched.
+        if (await FetchedBelowAsync(admin.Db, source.Id, source.Classification == Classification.Public ? Classification.Internal : source.Classification, ct))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.ClosedFetchedLower);
+        }
+
         if (source.Classification == Classification.Public || collection.Classification == Classification.Public)
         {
             throw AdminFaults.Field("classification", AdminErrorCodes.ClosedNeverPublic);
@@ -107,10 +114,7 @@ public static class ClosedSources
         source.ClosedBy = admin.Actor;
         source.OwnerAgreedBy = answers.OwnerAgreedBy!.Trim();
         source.OwnerAgreedOn = answers.OwnerAgreedOn;
-        collection.McpAllowedAt = null;
-        collection.McpAllowedBy = null;
-        collection.UpdatedAt = admin.Now;
-        collection.UpdatedBy = admin.Actor;
+        ShutMcp(admin, collection);
         return new AuditAlso(CloseAction, AuditEntityTypes.Collection, collection.Id, before, new ClosedCollectionAudit(true, null, source.Id))
         {
             Classification = collection.Classification,
@@ -139,7 +143,7 @@ public static class ClosedSources
         var rows = await db.Sources.AsNoTracking().Where(s => s.Closed && collectionIds.Contains(s.CollectionId))
             .Select(s => new { s.CollectionId, s.Settings, Deleted = s.DeletedAt != null }).ToListAsync(ct);
         return rows.GroupBy(r => r.CollectionId).ToDictionary(g => g.Key, g => new ClosedState(
-            [.. g.SelectMany(r => HostsOf(r.Settings)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], g.All(r => r.Deleted)));
+            [.. g.SelectMany(r => SourceHosts.Of(r.Settings)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], g.All(r => r.Deleted)));
     }
 
     /// <summary>
@@ -153,15 +157,56 @@ public static class ClosedSources
     internal static IReadOnlyList<string> HostsOf(IReadOnlyDictionary<Guid, ClosedState> closed, IReadOnlyList<CollectionLink> links) =>
         [.. links.Select(l => closed.GetValueOrDefault(l.CollectionId)).OfType<ClosedState>().SelectMany(c => c.Hosts).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
-    /// <summary>The hosts a website source starts from: its start addresses' and listed addresses', and the crawl's further hosts.</summary>
-    public static IReadOnlyList<string> HostsOf(string settings)
+    /// <summary>
+    /// A change of a closed source's settings that takes in another host (<see cref="SourceHosts"/>): the confirmations were given for the
+    /// hosts it had, so it takes <c>Manage</c> as the mark does. Returns the hosts gained; none for an open source.
+    /// </summary>
+    internal static IReadOnlyList<string> CheckHosts(AdminContext admin, Source source, string settings)
     {
-        using var json = JsonDocument.Parse(settings);
-        IEnumerable<string> Texts(string name) => json.RootElement.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!) : [];
-        return [.. Texts("startUrls").Concat(Texts("urls")).Select(u => Uri.TryCreate(u.Trim(), UriKind.Absolute, out var uri) ? uri.IdnHost : null).OfType<string>()
-            .Concat(Texts("extraHosts")).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.Closed)
+        {
+            return [];
+        }
+
+        string[] gained = [.. SourceHosts.Of(settings).Except(SourceHosts.Of(source.Settings), StringComparer.Ordinal)];
+        return gained.Length == 0 || admin.Holds(AdminPolicies.Manage)
+            ? gained
+            : throw AdminFaults.Of(AdminErrorCodes.ClosedHostManageOnly, new Dictionary<string, string> { ["host"] = string.Join(", ", gained) });
     }
+
+    /// <summary>The write of <see cref="CheckHosts"/>'s hosts: the collection's MCP switch is off again, as for a further closed source. Its audit entry.</summary>
+    internal static async Task<AuditAlso> AddHostsAsync(AdminContext admin, Source source, IReadOnlyList<string> gained, CancellationToken ct)
+    {
+        var collection = await admin.Db.Collections.SingleAsync(c => c.Id == source.CollectionId, ct);
+        var before = new ClosedCollectionAudit(true, collection.McpAllowedAt, null);
+        ShutMcp(admin, collection);
+        return new AuditAlso(HostsAction, AuditEntityTypes.Collection, collection.Id, before, new ClosedCollectionAudit(true, null, source.Id) { Hosts = gained })
+        {
+            Classification = collection.Classification,
+        };
+    }
+
+    /// <summary>
+    /// MCP off, and the collection stamped: its version moves, so a platform admin's <i>Allow</i> made on a page from before is a
+    /// <c>concurrent_change</c>.
+    /// </summary>
+    private static void ShutMcp(AdminContext admin, Collection collection)
+    {
+        collection.McpAllowedAt = null;
+        collection.McpAllowedBy = null;
+        collection.UpdatedAt = admin.Now;
+        collection.UpdatedBy = admin.Actor;
+    }
+
+    /// <summary>
+    /// Whether the source was ever fetched below <paramref name="level"/>, or a job that would is waiting
+    /// (<c>config.rag_source_fetched_below</c>, which the mark's trigger asks too): its documents keep the level they were first
+    /// fetched at, so new text of them would be stored there.
+    /// </summary>
+    private static Task<bool> FetchedBelowAsync(RagDbContext db, Guid sourceId, string level, CancellationToken ct) =>
+        db.Database.SqlQuery<bool>($"""SELECT config.rag_source_fetched_below({sourceId}, {level}) AS "Value" """).SingleAsync(ct);
 
     /// <summary>The answer to who can read the pages, then the confirmations; each refusal names its field.</summary>
     private static void Check(ClosedAnswers? answers, DateOnly today)
@@ -259,4 +304,8 @@ public sealed record ClosedState(IReadOnlyList<string> Hosts, bool Removing)
 }
 
 /// <summary>The audit of a mark on its collection: closed or not, the MCP switch it turned off, and the source.</summary>
-public sealed record ClosedCollectionAudit(bool Closed, DateTimeOffset? McpAllowedAt, Guid? SourceId);
+public sealed record ClosedCollectionAudit(bool Closed, DateTimeOffset? McpAllowedAt, Guid? SourceId)
+{
+    /// <summary>The hosts a change of a closed source's settings added; null for the mark itself.</summary>
+    public IReadOnlyList<string>? Hosts { get; init; }
+}

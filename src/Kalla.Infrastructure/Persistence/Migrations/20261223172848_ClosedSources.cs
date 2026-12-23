@@ -89,15 +89,43 @@ namespace Kalla.Infrastructure.Persistence.Migrations
             // lock already takes one change at a time; here the source's write locks its collection's row (FOR SHARE, in a statement of its
             // own) and a change of that row's level waits for it, so two writers at once can't each miss the other. The collection's
             // state is not stored: it is closed while a row with the mark is left, and a source's row goes after its last document.
+            //
+            // A document keeps the level it was first fetched at, its blobs and chunks with it, so a source that was ever fetched below its
+            // level now would go on storing the closed text there, and at public without encryption. Such a source isn't marked. A run,
+            // also one that has ended or was cancelled, counts as its documents do: a fetch of it may still be about to store one.
             migrationBuilder.Sql("""
                 CREATE FUNCTION config.rag_level_rank(level text) RETURNS integer
                 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
                 AS $$ SELECT array_position(ARRAY['public', 'internal', 'sensitive'], level) $$;
 
+                CREATE FUNCTION config.rag_source_fetched_below(source uuid, level text) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+                AS $$
+                    SELECT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = source
+                                   AND config.rag_level_rank(d."Classification") < config.rag_level_rank(level))
+                        OR EXISTS (SELECT 1 FROM content."Runs" r WHERE r."SourceId" = source
+                                   AND config.rag_level_rank(r."Classification") < config.rag_level_rank(level))
+                        OR EXISTS (SELECT 1 FROM content."CrawlClaims" c WHERE c."SourceId" = source
+                                   AND config.rag_level_rank(c."Classification") < config.rag_level_rank(level))
+                        OR EXISTS (SELECT 1 FROM content."Jobs" j WHERE j."State" IN ('queued', 'running') AND j."Payload" ->> 'sourceId' = source::text
+                                   AND config.rag_level_rank(j."Classification") < config.rag_level_rank(level))
+                $$;
+
                 CREATE FUNCTION config.rag_closed_source_guard() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
                 DECLARE collection_level text;
                 BEGIN
+                    IF TG_OP = 'DELETE' THEN
+                        -- The mark goes with the row, so the row stays while there is something it holds for.
+                        IF OLD."Closed" AND (EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = OLD."Id")
+                                             OR EXISTS (SELECT 1 FROM content."Runs" r WHERE r."SourceId" = OLD."Id" AND r."State" = 'running')) THEN
+                            RAISE EXCEPTION 'A closed source stays until its documents are purged' USING ERRCODE = 'check_violation', CONSTRAINT = 'closed_source_stays';
+                        END IF;
+                        RETURN OLD;
+                    END IF;
+                    IF TG_OP = 'UPDATE' AND NEW."Closed" AND NOT OLD."Closed" AND config.rag_source_fetched_below(NEW."Id", NEW."Classification") THEN
+                        RAISE EXCEPTION 'A source fetched at a lower level is not marked closed' USING ERRCODE = 'check_violation', CONSTRAINT = 'closed_fetched_lower';
+                    END IF;
                     IF TG_OP = 'UPDATE' AND OLD."Closed" THEN
                         IF NOT NEW."Closed" THEN
                             RAISE EXCEPTION 'A closed source stays closed' USING ERRCODE = 'check_violation', CONSTRAINT = 'closed_source_stays';
@@ -128,8 +156,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     RETURN NEW;
                 END $$;
 
-                REVOKE ALL ON FUNCTION config.rag_level_rank(text), config.rag_closed_source_guard(), config.rag_closed_collection_guard() FROM PUBLIC;
-                CREATE TRIGGER "TR_Sources_Closed" BEFORE INSERT OR UPDATE ON config."Sources"
+                REVOKE ALL ON FUNCTION config.rag_level_rank(text), config.rag_source_fetched_below(uuid, text), config.rag_closed_source_guard(), config.rag_closed_collection_guard() FROM PUBLIC;
+                CREATE TRIGGER "TR_Sources_Closed" BEFORE INSERT OR UPDATE OR DELETE ON config."Sources"
                     FOR EACH ROW EXECUTE FUNCTION config.rag_closed_source_guard();
                 CREATE TRIGGER "TR_Collections_Closed" BEFORE UPDATE ON config."Collections"
                     FOR EACH ROW EXECUTE FUNCTION config.rag_closed_collection_guard();
@@ -226,6 +254,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 DROP TRIGGER "TR_Sources_Closed" ON config."Sources";
                 DROP FUNCTION config.rag_closed_collection_guard();
                 DROP FUNCTION config.rag_closed_source_guard();
+                DROP FUNCTION config.rag_source_fetched_below(uuid, text);
                 DROP FUNCTION config.rag_level_rank(text);
                 """);
 

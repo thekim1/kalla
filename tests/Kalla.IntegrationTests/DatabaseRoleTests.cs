@@ -443,6 +443,11 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(database.Connection(Api), $"SELECT content.rag_ensure_profile_index('{unknown}', 3)");
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), $"SELECT content.rag_ensure_profile_index('{unknown}', 3)");
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), "SELECT config.rag_config_changed()");
+        // Only the admin asks whether a source was fetched below a level, before it marks one closed.
+        var fetched = $"SELECT config.rag_source_fetched_below('{unknown}', 'internal')";
+        (await Sql.ScalarAsync<bool>(database.Connection(Admin), fetched)).ShouldBeFalse();
+        await Sql.ShouldBeDeniedAsync(database.Connection(Api), fetched);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Worker), fetched);
         // Retrieval counters (data-model §12.3): only the api flushes them, and only through the function.
         const string count = "SELECT content.rag_count_retrievals(current_date, '{}', '{}', '{}', '{}', '{}', '{}')";
         (await Sql.ScalarAsync<int>(database.Connection(Api), count)).ShouldBe(0);

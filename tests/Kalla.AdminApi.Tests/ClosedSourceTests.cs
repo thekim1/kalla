@@ -255,6 +255,116 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
         await RefusedAsync(await PutCollectionAsync(platform, seed, "public"), AdminErrorCodes.ClosedNeverPublic, "classification");
     }
 
+    /// <summary>What a source fetched at public leaves: each alone keeps it from being marked, whatever its level is raised to.</summary>
+    public static TheoryData<string> Traces() =>
+        ["document", "deleted document", "running run", "cancelled run", "finished run", "claim", "queued job", "running job"];
+
+    [Theory]
+    [MemberData(nameof(Traces))]
+    public async Task A_source_that_was_or_is_being_fetched_as_public_is_not_marked_also_when_its_level_is_raised_first(string trace)
+    {
+        // The pages keep the level they were first fetched at, so the closed text would go on being stored as public, unencrypted.
+        var seed = await SeedAsync(sourceLevel: Classification.Public);
+        using var admin = await AdminAsync(seed);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await (trace switch
+            {
+                "document" or "deleted document" => AddDocumentAsync(seed.Source, Classification.Public, deleted: trace != "document"),
+                "claim" => db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "State")
+                    VALUES ('public', sha256({seed.Source.ToByteArray()}), 'https://staff.example/', 'staff.example', 'idle');
+                    INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "Listed", "RemovalCheck", "State", "ClaimedAt")
+                    VALUES ('public', sha256({seed.Source.ToByteArray()}), {seed.Source}, {Guid.NewGuid()}, 0, false, false, false, 'idle', now())
+                    """, Ct),
+                "queued job" or "running job" => db.Database.ExecuteSqlAsync($$"""
+                    INSERT INTO content."Jobs" ("Id", "Class", "State", "Classification", "Payload", "MaxAttempts")
+                    VALUES ({{Guid.NewGuid()}}, 'sync', {{trace.Split(' ')[0]}}, 'public', jsonb_build_object('sourceId', {{seed.Source.ToString()}}), 5)
+                    """, Ct),
+                _ => db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "State", "StartedAt")
+                    VALUES ({Guid.NewGuid()}, {seed.Source}, 'public', 'sync', 'manual', {trace.Split(' ')[0] switch { "finished" => "succeeded", var state => state }}, now())
+                    """, Ct),
+            });
+        }
+
+        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchedLower); // not "raise the level", which would not help
+        await OkAsync(await PutSourceAsync(admin, seed, "internal"));
+        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchedLower);
+        (await RowAsync(seed.Source))!.Closed.ShouldBeFalse();
+        // The way the message says: the website again, marked from the start.
+        await OkAsync(await admin.PostAsJsonAsync($"{seed.Path}/sources", NewSource("https://staff.example/", Answers()), Ct), HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task Another_host_in_a_closed_source_takes_manage_and_shuts_mcp_again_however_the_settings_name_it()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminAsync(seed);
+        using var editor = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Editor, seed.Code);
+        using var platform = await PlatformAsync();
+        await OkAsync(await CloseAsync(admin, seed));
+        async Task AllowAsync() => await OkAsync(await platform.PutAsJsonAsync($"{seed.Path}/mcp", new { allowed = true, version = await VersionAsync(admin, seed.Path) }, Ct));
+        async Task<bool> AllowedAsync() => (await GetAsync(admin, seed.Path)).GetProperty("closed").GetProperty("mcpAllowedAt").ValueKind != JsonValueKind.Null;
+        async Task<HttpResponseMessage> SaveAsync(HttpClient who, object settings)
+        {
+            using var asked = await who.PostAsJsonAsync($"{seed.SourcePath}/impact", new { settings }, Ct);
+            var token = asked.IsSuccessStatusCode ? (await asked.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("impactToken").GetString() : null;
+            return await PutSourceAsync(who, seed, "internal", settings, new { impactToken = token });
+        }
+
+        await AllowAsync();
+        string[] start = ["https://staff.example/"];
+        object[] wider =
+        [
+            new { startUrls = new[] { "https://staff.example/", "https://hr.example/" } },
+            new { startUrls = new[] { "https://hr.example/" } },
+            new { startUrls = start, extraHosts = new[] { "hr.example" } },
+            new { startUrls = start, include = new[] { "staff.example/**", "https://HR.example/pages/**" } }, // a host an include names is crawled too
+        ];
+        foreach (var settings in wider)
+        {
+            await RefusedAsync(await editor.PostAsJsonAsync($"{seed.SourcePath}/impact", new { settings }, Ct), AdminErrorCodes.ClosedHostManageOnly);
+            await RefusedAsync(await SaveAsync(editor, settings), AdminErrorCodes.ClosedHostManageOnly);
+        }
+
+        // Within its host the source stays an editor's, and MCP stays as it is.
+        await OkAsync(await SaveAsync(editor, new { startUrls = new[] { "https://STAFF.example/other", "https://staff.example:443/" }, include = new[] { "staff.example/**", "**/x/*" } }));
+        (await AllowedAsync()).ShouldBeTrue();
+
+        foreach (var settings in wider)
+        {
+            await AllowAsync();
+            var version = await VersionAsync(admin, seed.Path);
+            var impact = await OkAsync(await admin.PostAsJsonAsync($"{seed.SourcePath}/impact", new { settings }, Ct));
+            impact.GetProperty("effects").EnumerateArray().Select(e => e.GetString()).ShouldContain(SourceRules.ClosedHosts);
+            await OkAsync(await SaveAsync(admin, settings));
+            (await AllowedAsync()).ShouldBeFalse();
+            await RefusedAsync(await platform.PutAsJsonAsync($"{seed.Path}/mcp", new { allowed = true, version }, Ct), AdminErrorCodes.ConcurrentChange);
+            // Taking a host out again is an editor's, and changes nothing else.
+            await AllowAsync();
+            await OkAsync(await SaveAsync(admin, new { startUrls = new[] { "https://staff.example/", "https://hr.example/" } }));
+            await AllowAsync();
+            await OkAsync(await SaveAsync(editor, new { startUrls = start }));
+            (await AllowedAsync()).ShouldBeTrue();
+        }
+
+        (await AuditAsync(seed.Collection, ClosedSources.HostsAction))[^1].Details!.ShouldContain("hr.example");
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    [InlineData("""{"readers":"everyone","everyoneGetsAnswers":true,"ownerAgreed":true,"ownerAgreedBy":"x","ownerAgreedOn":"2026-12-01"}""")]
+    public async Task A_mark_sent_with_the_settings_is_refused_and_not_ignored(string value)
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminAsync(seed);
+        await RefusedAsync(await PutSourceAsync(admin, seed, "internal", extra: new { closed = JsonNode.Parse(value) }), AdminErrorCodes.ClosedNotInUpdate, "closed");
+        (await RowAsync(seed.Source))!.Name.ShouldBe("Staff pages"); // nothing of the save is kept
+        await OkAsync(await PutSourceAsync(admin, seed, "internal", extra: new { closed = (object?)null }));
+    }
+
     [Fact]
     public async Task Neither_level_is_lowered_from_sensitive_either_but_both_can_be_raised()
     {
@@ -417,14 +527,15 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
         await db.Database.ExecuteSqlRawAsync("SELECT config.rag_retention_config_step(1000)", Ct);
     }
 
-    private async Task AddDocumentAsync(Guid source)
+    private async Task AddDocumentAsync(Guid source, string level = Classification.Internal, bool deleted = false)
     {
         await using var db = TestPostgres.Context(database.Connection(null));
         var hash = Guid.NewGuid().ToByteArray();
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash",
-                "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
-            VALUES ({Guid.CreateVersion7()}, {source}, 'internal', 'url', {"https://intra.example/" + source}, {hash}, 1, 0, now(), now())
+                "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt", "DeletedAt", "PurgeAfter")
+            VALUES ({Guid.CreateVersion7()}, {source}, {level}, 'url', {"https://intra.example/" + source}, {hash}, 1, 0, now(), now(),
+                CASE WHEN {deleted} THEN now() END, CASE WHEN {deleted} THEN now() + interval '14 days' END)
             """, Ct);
     }
 
@@ -528,12 +639,4 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
             new { sharedWith = "department", departmentIds = Array.Empty<Guid>(), version = await VersionAsync(admin, seed.Path) }, Ct));
         (await HostsAsync()).ShouldAllBe(hosts => hosts.Length == 0);
     }
-
-    [Theory]
-    [InlineData("""{"startUrls":["https://Staff.example/a","https://staff.example/b"],"extraHosts":["files.example"]}""", "files.example,staff.example")]
-    [InlineData("""{"urls":["https://b.example/x"," https://a.example/y "]}""", "a.example,b.example")]
-    [InlineData("""{"startUrls":["https://räksmörgås.example/"]}""", "xn--rksmrgs-5wao1o.example")]
-    [InlineData("""{"startUrls":"not a list"}""", "")]
-    [InlineData("{}", "")]
-    public void The_hosts_are_those_the_source_starts_from(string settings, string hosts) => string.Join(',', ClosedSources.HostsOf(settings)).ShouldBe(hosts);
 }

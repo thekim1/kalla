@@ -187,6 +187,8 @@ GRANT EXECUTE ON FUNCTION content.rag_retention_content_step(integer) TO kalla_w
 GRANT EXECUTE ON FUNCTION content.rag_reset_profile(uuid) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_lock_profile_if_unchanged(uuid, text, integer, boolean) TO kalla_worker;
 GRANT EXECUTE ON FUNCTION config.rag_retention_config_step(integer) TO kalla_admin;
+-- Whether a source was ever fetched below a level: it can't then be marked as a website that isn't open to everyone.
+GRANT EXECUTE ON FUNCTION config.rag_source_fetched_below(uuid, text) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION chat.rag_retention_chat_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION audit.rag_retention_audit_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_count_retrievals(date, uuid[], bytea[], uuid[], character varying[], integer[], integer[])

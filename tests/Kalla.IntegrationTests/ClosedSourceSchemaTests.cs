@@ -107,6 +107,67 @@ public sealed class ClosedSourceSchemaTests(RagDatabaseFixture database)
             """, "closed_level");
     }
 
+    [Fact]
+    public async Task A_source_fetched_at_a_lower_level_is_not_marked_whatever_its_level_is_now()
+    {
+        // Its document keeps the level, so what is fetched after the mark would be stored there.
+        var seed = await SeedAsync(Classification.Public);
+        await AddDocumentAsync(seed.Source, Classification.Public);
+        await Sql.ExecuteAsync(AdminRole, $"""
+            UPDATE config."Collections" SET "Classification" = 'internal' WHERE "Id" = '{seed.Collection}';
+            UPDATE config."Sources" SET "Classification" = 'internal' WHERE "Id" = '{seed.Source}';
+            """);
+        await RefusedAsync($"""UPDATE config."Sources" SET {Answers} WHERE "Id" = '{seed.Source}'""", "closed_fetched_lower");
+
+        // One fetched at the level it has is marked, and stays marked when its level is raised later.
+        var other = await SeedAsync();
+        await AddDocumentAsync(other.Source, Classification.Internal);
+        await CloseAsync(other.Source);
+        await Sql.ExecuteAsync(AdminRole, $"""
+            UPDATE config."Collections" SET "Classification" = 'sensitive' WHERE "Id" = '{other.Collection}';
+            UPDATE config."Sources" SET "Classification" = 'sensitive' WHERE "Id" = '{other.Source}';
+            """);
+    }
+
+    [Fact]
+    public async Task The_admins_role_deletes_a_closed_sources_row_only_after_its_last_document_and_run()
+    {
+        var seed = await SeedAsync();
+        await CloseAsync(seed.Source);
+        var document = await AddDocumentAsync(seed.Source, Classification.Internal);
+        var superuser = database.Connection(null);
+        var delete = $"""DELETE FROM config."Sources" WHERE "Id" = '{seed.Source}'""";
+
+        await RefusedAsync(delete, "closed_source_stays");
+        await Sql.ExecuteAsync(superuser, $"""UPDATE content."Documents" SET "DeletedAt" = now(), "PurgeAfter" = now() + interval '14 days' WHERE "Id" = '{document}'""");
+        await RefusedAsync(delete, "closed_source_stays");
+        var run = Guid.NewGuid();
+        await Sql.ExecuteAsync(superuser, $"""
+            DELETE FROM content."Documents" WHERE "Id" = '{document}';
+            INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "State", "StartedAt")
+            VALUES ('{run}', '{seed.Source}', 'internal', 'sync', 'manual', 'running', now());
+            """);
+        await RefusedAsync(delete, "closed_source_stays");
+        await Sql.ExecuteAsync(superuser, $"""UPDATE content."Runs" SET "State" = 'succeeded', "FinishedAt" = now() WHERE "Id" = '{run}'""");
+        await Sql.ExecuteAsync(AdminRole, delete);
+
+        // An open source's row is deleted as before.
+        var open = await SeedAsync();
+        await AddDocumentAsync(open.Source, Classification.Internal);
+        await Sql.ExecuteAsync(AdminRole, $"""DELETE FROM config."Sources" WHERE "Id" = '{open.Source}'""");
+    }
+
+    private async Task<Guid> AddDocumentAsync(Guid source, string level)
+    {
+        var (id, identity) = (Guid.CreateVersion7(), Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()));
+        await Sql.ExecuteAsync(database.Connection(null), $"""
+            INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash",
+                "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+            VALUES ('{id}', '{source}', '{level}', 'url', 'https://staff.example/{identity}', '\x{identity}', 1, 0, now(), now());
+            """);
+        return id;
+    }
+
     /// <summary>
     /// The admin's writes take one lock, so this can't happen there; the guard is for a writer that doesn't. Each order is made to happen:
     /// the first writer's change is made and not committed when the second one starts, which then waits for it.
@@ -287,7 +348,7 @@ public sealed class ClosedSourceSchemaTests(RagDatabaseFixture database)
         (await Sql.ScalarAsync<long>(superuser, """
             SELECT count(*) FROM information_schema.columns WHERE table_schema = 'config' AND column_name IN ('Closed', 'Readers', 'McpAllowedAt')
             """)).ShouldBe(0);
-        (await Sql.ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_proc WHERE proname IN ('rag_closed_source_guard', 'rag_closed_collection_guard', 'rag_level_rank')")).ShouldBe(0);
+        (await Sql.ScalarAsync<long>(superuser, "SELECT count(*) FROM pg_proc WHERE proname IN ('rag_closed_source_guard', 'rag_closed_collection_guard', 'rag_level_rank', 'rag_source_fetched_below')")).ShouldBe(0);
         (await Sql.ScalarAsync<string>(superuser, "SELECT pg_get_functiondef('config.rag_retention_config_step(integer)'::regprocedure)")).ShouldNotContain("\"Runs\"");
     }
 }
