@@ -92,7 +92,10 @@ is kalla-api Knowledge__PublicBaseUrl https://rag.example.se "kalla-api's public
 is kalla-openwebui WEBUI_URL https://chat.example.se "Open WebUI's address is unchanged"
 is kalla-openwebui IFRAME_CSP "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'" \
   "Open WebUI's preview of an answer's code loads nothing"
-if [ "$(jq -r '.services["kalla-openwebui"].environment.DEFAULT_INTERFACE_SETTINGS | fromjson | [.detectArtifacts, .iframeSandboxAllowScripts, .iframeSandboxAllowForms, .iframeSandboxAllowDownloads, .iframeSandboxAllowSameOrigin] | any' "$work/out.json")" = false ]; then
+is kalla-openwebui CONTENT_SECURITY_POLICY "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'" \
+  "Open WebUI's page loads nothing from other sites"
+is kalla-openwebui DEFAULT_MODEL_PARAMS '{"reasoning_tags":false}' "Open WebUI takes nothing in an answer for a model's thinking"
+if [ "$(jq -r '.services["kalla-openwebui"].environment.DEFAULT_INTERFACE_SETTINGS | fromjson | [.detectArtifacts, .renderMarkdownInPreviews, .iframeSandboxAllowScripts, .iframeSandboxAllowForms, .iframeSandboxAllowDownloads, .iframeSandboxAllowSameOrigin] | any' "$work/out.json")" = false ]; then
   ok "Open WebUI's preview does not open by itself and runs nothing"
 else
   fail "Open WebUI's preview opens by itself or may run something (DEFAULT_INTERFACE_SETTINGS)"

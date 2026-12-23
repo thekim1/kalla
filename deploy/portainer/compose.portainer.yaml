@@ -979,10 +979,14 @@ services:
       DEFAULT_MODEL_METADATA: '{"capabilities":{"builtin_tools":false}}'
       ENABLE_WEB_SEARCH: "false"
       ENABLE_CODE_EXECUTION: "false"
-      # An answer's code is shown, never run: the preview of HTML and SVG blocks does not open by itself, runs no script and
-      # loads nothing (Open WebUI 0.12.5 opens it at once and lets it do all three). The first holds whatever a user sets.
+      # kalla-api sends no model's thinking, so nothing in an answer is one: Open WebUI would rewrite the text around such tags.
+      DEFAULT_MODEL_PARAMS: '{"reasoning_tags":false}'
+      # The page loads nothing from other sites, whatever an answer or a cited document holds (a header on every response).
+      CONTENT_SECURITY_POLICY: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'"
+      # An answer's code is shown, never run: its preview does not open by itself, runs no script and loads nothing. A cited
+      # document's text is shown as text. IFRAME_CSP holds whatever a user sets.
       IFRAME_CSP: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
-      DEFAULT_INTERFACE_SETTINGS: '{"detectArtifacts":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}'
+      DEFAULT_INTERFACE_SETTINGS: '{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}'
       ENABLE_CODE_INTERPRETER: "false"
       ENABLE_IMAGE_GENERATION: "false"
       USER_PERMISSIONS_FEATURES_WEB_SEARCH: "false"
