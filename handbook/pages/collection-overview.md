@@ -62,7 +62,8 @@ header opens follow at the end.
 The header of a knowledge base's page shows its name, a badge with its information class, such as *Public*, and a badge
 *Published* or *Not published*. A knowledge base that is not published works only in an assistant's test panel; the
 published assistants in the apps do not search it. A knowledge base of another department shows the owning
-department's name under its own and the badge *Shared* instead of the published state.
+department's name under its own and the badge *Shared* instead of the published state. *Not open to everyone* is added when one of its
+sources is a website that isn't open to everyone.
 
 ### Publish
 
@@ -93,7 +94,9 @@ at once and shows "Saved."; *Cancel* closes the drawer. It is offered to the *Pl
 A changed information class is checked against the sources, the knowledge bases and the assistants it affects, as the
 hint under the field says. What stops it is listed under *Not saved* with the objects by name: a source with a higher
 class ([collection_level_conflict](../reference/error-codes.md#collection_level_conflict)) or an assistant with a lower
-class ([assistant_below_collection](../reference/error-codes.md#assistant_below_collection)).
+class ([assistant_below_collection](../reference/error-codes.md#assistant_below_collection)). A knowledge base with a
+website that isn't open to everyone only gets a higher class: the lower ones are greyed out
+([closed_level_lowered](../reference/error-codes.md#closed_level_lowered)).
 
 
 ### Contact person
@@ -380,6 +383,34 @@ the same website are followed from them; at most 100. *Addresses*, for an *Addre
 one per line, at most 5,000. Each must start with http:// or https:// and be at most 2,048 characters; otherwise the
 drawer says "Enter at least one address that starts with http:// or https://." and the admin API refuses the rest
 ([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
+
+### Is the website open to everyone?
+
+*Is the website open to everyone?*, in the *Add source* drawer for a website or an address list, has two answers.
+*Yes, anyone can open it* is chosen from the start, and then nothing more is asked. *No, not everyone can open it* is for
+a website that needs a sign-in or lets in only some networks or servers, also when it lets Källa's server in. Källa has no
+rights for each page, so everyone who can use the knowledge base gets answers from all of them. The answer therefore
+brings rules: the source and its knowledge base can never be *Public*, their information class can only be raised, and
+MCP clients can't search the knowledge base until a platform administrator allows it. It can't be taken back. Only the
+*Platform administrator* and *Department administrator* roles can choose it
+([closed_manage_only](../reference/error-codes.md#closed_manage_only)); an *Editor* adds open websites as before.
+
+### Who can read these pages today?
+
+*Who can read these pages today?*, in the *Add source* drawer, is asked about a website that isn't open to everyone. Only
+*Everyone who works here* can be saved. *Some departments or groups* is refused, because Källa can't limit an assistant to
+some departments yet ([closed_readers_some](../reference/error-codes.md#closed_readers_some)). *It differs from page to
+page, or I don’t know* is refused, because Källa can't follow different access rights for different pages
+([closed_readers_mixed](../reference/error-codes.md#closed_readers_mixed)). Choose pages that everyone who works here can
+read, and limit the source to them with *Only include*.
+
+### Confirm, once
+
+*Confirm, once*, in the *Add source* drawer, has the two things to confirm about a website that isn't open to everyone:
+that everyone who can use the knowledge base gets answers from every page Källa's server can open, and that the website's
+owner has agreed. *Agreed by* is the person or team that answers for the website, and *Date* the day they agreed, today
+or earlier. Both boxes must be ticked ([closed_not_confirmed](../reference/error-codes.md#closed_not_confirmed)). The
+answers are saved with who gave them and when, shown on the source's page and in the audit log, and not asked again.
 
 ### Fetch pages with
 

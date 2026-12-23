@@ -71,6 +71,14 @@ checks its whole published version and its model at the apps' class
 ([model_residency](../reference/error-codes.md#model_residency)). An assistant can be offered in at most 50 apps. With
 no apps on the platform it says "There are no apps yet. A platform administrator adds them under Apps and keys."
 
+### An app that doesn't say who is asking
+
+An app of the type *Integration* has one key for everyone who uses it, so Källa doesn't know who is asking. When such an
+app is ticked under *Apps that offer the assistant*, and the assistant uses a knowledge base with a website that isn't open
+to everyone, a line under the apps says that everyone who can open the app can get answers from that website. It is
+information, and nothing is stopped: untick the app if people who don't work here can open it. The same line is in the
+app's drawer under *Apps and keys*, and in the dialog that publishes the assistant.
+
 ### Connect a new app
 
 *Connect a new app*, under the apps on the *Access* tab, opens *Apps and keys* to add an app, with this assistant

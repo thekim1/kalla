@@ -68,6 +68,12 @@ of a department that would lose access is published with the knowledge base: the
 departments use this knowledge base. They would lose it, so the sharing cannot be narrowed." names those assistants
 ([collection_shared_in_use](../reference/error-codes.md#collection_shared_in_use)).
 
+### Sharing a website that isn't open to everyone
+
+A knowledge base with a website that isn't open to everyone is shared like any other. When *Selected departments* or
+*Whole organisation* is chosen on the *Sharing* tab, a line under the choices names the website, as a reminder of what the
+other departments' assistants will answer from. The assistants must be *Internal* or higher, as the knowledge base is.
+
 ### Departments
 
 *Departments*, on the *Sharing* tab, lists the other departments as tick boxes when *Selected departments* is chosen.
@@ -121,6 +127,16 @@ knowledge base." Each row is one entry with its kind, *Client* or *Group*, and a
 Either way, a signed-in user still needs the knowledge base's information class to be within the client's highest
 information class, as the line under the question says. Sharing with other departments does not give access over MCP,
 and access over MCP does not share the knowledge base with other departments' assistants.
+
+### Allow MCP clients
+
+*Allow MCP clients*, in a box under *Access over MCP* on the *Sharing* tab, is there only when the knowledge base has a
+website that isn't open to everyone. MCP clients can't search such a knowledge base, whatever the list under the box says,
+because the text would go to another product. A platform administrator turns it on with *Allow MCP clients* and confirms
+it; the box then says who did it and when, and *Stop MCP clients* turns it off again. Both are in the audit log and reach
+searches within seconds. Another website that isn't open to everyone, added later, turns it off again: the platform
+administrator had not seen it. The button is shown only to the *Platform administrator* role; a department
+administrator reads "Answers from this knowledge base would go to another product. Ask a platform administrator."
 
 ### Add client
 
@@ -203,6 +219,9 @@ An MCP client finds a knowledge base only when *Access over MCP* on its *Sharing
 signed-in user's token, and the list is saved. The knowledge base's information class must also be within the client's
 highest information class; a client below it is greyed out under *Add client*. Sharing with other departments has no
 effect on MCP clients. Check the client's highest information class under *Apps and keys*.
+
+When the knowledge base has a website that isn't open to everyone, the list is not enough: a platform administrator must
+also have chosen *Allow MCP clients* on the *Sharing* tab.
 
 ## Related
 

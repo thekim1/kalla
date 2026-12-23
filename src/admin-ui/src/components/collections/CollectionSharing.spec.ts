@@ -116,7 +116,7 @@ describe('With a website that isn’t open to everyone', () => {
     const wrapper = mountTab(setup(collectionFixture({ closed, audiences: [{ kind: 'client', clientId: 'mcp1', clientName: 'Copilot' }] })))
     await flushPromises()
     const box = wrapper.get('[data-test=mcp-switch]')
-    expect(box.text()).toContain('MCP clients can’t search this knowledge base, also those listed below.')
+    expect(box.text()).toContain('MCP clients can’t search this knowledge base, not even those listed below.')
     expect(box.text()).toContain('Answers from this knowledge base would go to another product. Ask a platform administrator.')
     expect(box.find('button').exists()).toBe(false)
     wrapper.unmount()

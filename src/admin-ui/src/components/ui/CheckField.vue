@@ -17,7 +17,7 @@ const inputId = computed(() => props.id ?? `c-${own}`)
     <input
       :id="inputId"
       type="checkbox"
-      class="mt-px"
+      class="mt-px shrink-0"
       :checked="modelValue"
       :disabled="disabled"
       :aria-describedby="describedby"

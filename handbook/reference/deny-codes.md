@@ -65,6 +65,10 @@ The deny code `anonymous_not_allowed` is shown in *Check access* as “Anonymous
 
 The deny code `client_stores_history` is shown in *Check access* as “The client stores conversations, which the information class does not allow.”
 
+## closed_collection
+
+The deny code `closed_collection` is shown in *Check access* as “A knowledge base of the assistant has a website that isn’t open to everyone, and MCP clients aren’t allowed to search it.”
+
 ## audience_mismatch
 
 The deny code `audience_mismatch` is shown in *Check access* as “The user is not in the assistant's audience for this client.”

@@ -59,7 +59,7 @@ The *Source* page shows the header with its badges and buttons, the paused banne
 
 The header of a *Source* page shows the source's name and badges with its type (*Website*, *Address list* or *Files*) and
 its information class, such as *Public*. A source's class is never higher than its knowledge base's. *Paused* is added
-while the source's scheduled fetches are stopped.
+while the source's scheduled fetches are stopped, and *Not open to everyone* when its website isn't open to everyone.
 
 ### Paused
 
@@ -113,6 +113,23 @@ that what it already saved stays, and that the next scheduled run or *Fetch now*
 the dialog. After *Cancel run* the button reads "Cancelling the run…" and then "The run was cancelled." shows. A run that
 has ended meanwhile gives [run_not_active](../reference/error-codes.md#run_not_active). It is shown to the
 *Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Not open to everyone…
+
+*Not open to everyone…*, in the ⋯ menu of a website's or an address list's *Source* page, marks a source that was added as
+an open website. It is for a website that needs a sign-in, or lets in only some networks or servers. The drawer
+*The website isn’t open to everyone* asks *Who can read these pages today?* and the two confirmations, as the *Add source*
+drawer does for a new source; *Mark as not open to everyone* saves them. The mark can't be taken back, and the menu item is
+gone afterwards. The source and its knowledge base must be *Internal* or higher first
+([closed_never_public](../reference/error-codes.md#closed_never_public)). It is shown to the *Platform administrator* and
+*Department administrator* roles.
+
+### Who can read the pages
+
+*Who can read the pages*, *The website’s owner agreed* and *Confirmed by*, in the *Settings* card of a *Source* page, show
+the answers that marked a website as not open to everyone: its readers, who agreed that Källa reads it and when, and who
+confirmed it in Källa and when. An open website doesn't have these lines. The answers can't be changed. A website whose
+readers have changed since, so that not everyone who works here can read it any more, must be taken out with *Delete…*.
 
 ### Delete
 

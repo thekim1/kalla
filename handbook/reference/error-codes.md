@@ -75,6 +75,30 @@ The error code `client_stores_history` comes with HTTP status 409. The admin UI 
 
 The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sensitive-assistants-only-for-clients-without-history).
 
+## closed_level_lowered
+
+The error code `closed_level_lowered` comes with HTTP status 400. The admin UI shows “Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.” The admin API's own text is “The content comes from a website that isn't open to everyone, so the level can't be lowered.”
+
+## closed_manage_only
+
+The error code `closed_manage_only` comes with HTTP status 403. The admin UI shows “Only a department administrator can add a website that isn’t open to everyone.” The admin API's own text is “Only an administrator of the department can add a website that isn't open to everyone.”
+
+## closed_never_public
+
+The error code `closed_never_public` comes with HTTP status 400. The admin UI shows “This website isn’t open to everyone, so its content can’t be public. Choose Internal or higher for the source and its knowledge base.” The admin API's own text is “This website isn't open to everyone, so its content can't be public. Choose Internal or higher for the source and its knowledge base.”
+
+## closed_not_confirmed
+
+The error code `closed_not_confirmed` comes with HTTP status 400. The admin UI shows “Tick the box to confirm.” The admin API's own text is “Confirm this first.”
+
+## closed_readers_mixed
+
+The error code `closed_readers_mixed` comes with HTTP status 400. The admin UI shows “Källa can’t follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages.” The admin API's own text is “Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages.”
+
+## closed_readers_some
+
+The error code `closed_readers_some` comes with HTTP status 400. The admin UI shows “Källa can’t limit an assistant to some departments yet, so it can’t use these pages. Choose pages that everyone who works here can read.” The admin API's own text is “Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.”
+
 ## collection_built_in
 
 The error code `collection_built_in` comes with HTTP status 409. The admin UI shows “The handbook’s knowledge base is built in and read-only. Each release brings its content.” The admin API's own text is “The handbook's knowledge base is built in and read-only. Each release brings its content.”
@@ -88,6 +112,10 @@ The error code `collection_in_use` comes with HTTP status 409. The admin UI show
 The error code `collection_level_conflict` comes with HTTP status 409. The admin UI shows “The knowledge base cannot be lowered to {level}: a source has a higher information class.” The admin API's own text is “The collection cannot be lowered to {level}: a source has a higher level.”
 
 The cross-rules that answer with `collection_level_conflict`: [V2](v-rules.md#v2-lowering-a-collections-level).
+
+## collection_not_closed
+
+The error code `collection_not_closed` comes with HTTP status 409. The admin UI shows “Every website in this knowledge base is open to everyone, so there is nothing to allow. Reload the page.” The admin API's own text is “Every website in this knowledge base is open to everyone, so there is nothing to allow.”
 
 ## collection_not_shared
 
@@ -555,9 +583,17 @@ The error code `source_above_collection` comes with HTTP status 400. The admin U
 
 The cross-rules that answer with `source_above_collection`: [V1](v-rules.md#v1-source-level--its-collections-level).
 
+## source_already_closed
+
+The error code `source_already_closed` comes with HTTP status 409. The admin UI shows “This source is already marked as a website that isn’t open to everyone.” The admin API's own text is “This source is already marked as a website that isn't open to everyone.”
+
 ## source_not_pausable
 
 The error code `source_not_pausable` comes with HTTP status 409. The admin UI shows “An upload source has no schedule to pause.” The admin API's own text is “An upload source has no schedule to pause.”
+
+## source_not_website
+
+The error code `source_not_website` comes with HTTP status 409. The admin UI shows “Only a website or an address list can be marked as not open to everyone.” The admin API's own text is “Only a website or an address list can be marked as not open to everyone.”
 
 ## source_paused
 
