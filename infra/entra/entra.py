@@ -182,11 +182,11 @@ groups {", ".join(f"`{g['uniqueName']}` (`{g['id']}`)" for g in outputs["groups"
                 f"   az rest --method post --url '{GRAPH}/servicePrincipals/{tools_sp}/appRoleAssignments' "
                 f"--headers content-type=application/json --body '{body}'"
             )
-        servers = ", ".join(f"`{s['appId']}` (kalla-mcp-{s['name']})" for s in outputs["mcpServerApps"])
+        servers = ", ".join(f"`KALLA_MCP_{s['name'].upper()}_AUDIENCE` = `{s['appId']}`" for s in outputs["mcpServerApps"])
         lines += [
             "   ```",
             f"   Then the deployment's variables: `KALLA_TOOLS_CLIENT_ID` = `{outputs['toolsAppId']}`,"
-            f" `KALLA_MCP_KOMMUN_AUDIENCE` = {servers}; the certificate with its private key as `kalla-tools-entra.pfx`"
+            f" {servers}; the certificate with its private key as `kalla-tools-entra.pfx`"
             " (docs/tools.md, The tool identity's sign-in).",
         ]
         print("\n".join(lines))

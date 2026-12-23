@@ -16,7 +16,7 @@ registration, and it requests no Graph application permission for RAG.
 | security groups | `main.bicep` | `Källa pilot users`, `Källa platform admins`, `Källa department admins – <pilot department>` (names to agree with IT) |
 | **Package 2** (P2 tools, only with `includeTools = true`): `kalla-tools` registration | `tools.bicep` | single tenant; the tool hub's identity for client credentials with a certificate (`keyCredentials`: the public certificate of `kalla-tools-entra.pfx`, parameters `toolsCertificate`, `toolsCertificateStart`, `toolsCertificateEnd`); no redirect URI, no delegated permission, no secret |
 | its service principal | `tools.bicep` | – |
-| `kalla-mcp-<name>` registration per hosted MCP server (`mcpServers`, default `kommun`) | `tools.bicep` | single tenant; identifier URI `api://kalla-mcp-<name>`; v2 access tokens (`aud` = its application id); app role `Tools.Invoke` for applications (id from `guid('kalla-mcp-<name>', 'Tools.Invoke')`) |
+| `kalla-mcp-<name>` registration per hosted MCP server (`mcpServers`, default `kommun` and `evenemang`) | `tools.bicep` | single tenant; identifier URI `api://kalla-mcp-<name>`; v2 access tokens (`aud` = its application id); app role `Tools.Invoke` for applications (id from `guid('kalla-mcp-<name>', 'Tools.Invoke')`) |
 | its service principal | `tools.bicep` | `appRoleAssignmentRequired = true` |
 
 App role ids are derived from the role values (`guid('kalla-admin', value)`), so they never change between runs. The
@@ -48,10 +48,10 @@ with the object ids filled in (`entra.py next-steps`):
    cost-centre code (the gateway's `docs/identity-and-roles.md`, Entra ID step 4), by IT.
 6. **Package 2 only: `Tools.Invoke` for `kalla-tools`** on each `kalla-mcp-<name>` (an application permission, so it
    is an app role assignment to `kalla-tools`' service principal; the summary prints the `az rest` command). Then the
-   deployment's `KALLA_TOOLS_CLIENT_ID` (kalla-tools' application id), `KALLA_MCP_KOMMUN_AUDIENCE` (kalla-mcp-kommun's)
-   and the certificate with its key as `kalla-tools-entra.pfx` (`docs/tools.md`, *The tool identity's sign-in*). The
-   certificate is created by the operator (`openssl req -x509 ...`, two years at most); only its public part is a
-   parameter here.
+   deployment's `KALLA_TOOLS_CLIENT_ID` (kalla-tools' application id), `KALLA_MCP_KOMMUN_AUDIENCE` and
+   `KALLA_MCP_EVENEMANG_AUDIENCE` (the servers' own) and the certificate with its key as `kalla-tools-entra.pfx`
+   (`docs/tools.md`, *The tool identity's sign-in*). The certificate is created by the operator
+   (`openssl req -x509 ...`, two years at most); only its public part is a parameter here.
 
 ## Identities and settings (one-time, part of the approval)
 

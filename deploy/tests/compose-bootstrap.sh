@@ -9,6 +9,9 @@
 #     the log ends at the setup wizard, https://rag-admin.<domain>/setup
 #   - the gateway's FORS_OTEL_*, retired in this file only (a line of KALLA_RETIRED_SET marked #@alone), are named on the
 #     checklist and in kalla-admin's retired names when set, and the mark is not
+#   - kalla-mcp-evenemang's certificate comes with its profile only: without it an upgrade needs nothing of ca.key, which may
+#     be kept offline, and the checklist is silent; with it the certificate is the service user's, trusts the gateway's CA and
+#     the checklist names a missing provider and credential
 #   - the overlays' inputs: the backup target's repo.conf and passphrase (compose.backup.yaml), the repository and the
 #     upload copy owned by Postgres and the services' uid, the 24 GB Postgres settings (compose.host-24g.yaml), and
 #     ClamAV's 24 GB confs with freshclam's proxy (compose.clamav-conf.yaml)
@@ -117,10 +120,42 @@ grep -q "FORS_OTEL_ENDPOINT is set and no longer read (Källa's services read KA
 cp "$work/env-before" "$d/.env"
 ok "FORS_OTEL_* set on a Compose host are on the checklist and in kalla-admin's retired names, the mark is not"
 
+echo "== the holiday calendar's server has a certificate only with its profile"
+owner() { in_helper -v "${project}_$1:/v:ro" "$helper" -c "stat -c '%u:%g %a' /v/$2"; }
+cert_files() { in_helper -v "${project}_kalla-certs:/v:ro" "$helper" -c 'cd /v && find . -type f -exec sha256sum {} + | sort -k2'; }
+! grep -q 'mcp-evenemang' "$work"/bootstrap-*.log || fail "kalla-bootstrap names the server without its profile"
+[ "$(cat_in kalla-certs mcp-evenemang/mcp-evenemang.crt)" = '<none>' ] || fail "a certificate for a server that is not asked for"
+# As after an upgrade with ca.key kept offline: every certificate there is valid, so a run needs nothing of it.
+in_helper -v "${project}_kalla-certs:/v" -v "$work:/w" "$helper" -c 'cp /v/ca.key /w/ca.key.offline && rm /v/ca.key'
+run_bootstrap upgrade
+in_helper -v "${project}_kalla-certs:/v" -v "$work:/w" "$helper" -c 'cp /w/ca.key.offline /v/ca.key && chmod 600 /v/ca.key && rm /w/ca.key.offline'
+cert_files > "$work/certs-before"
+bash "$d/init-deployment.sh" --profiles clamav,render,openwebui,proxy,mcp-evenemang --set KALLA_MCP_EVENEMANG_IMAGE=kalla/mcp-evenemang:test \
+  --yes > "$work/init.log" || { cat "$work/init.log"; fail "init-deployment.sh with the profile mcp-evenemang"; }
+# Written by hand with a space, which Compose trims: the service starts, so kalla-bootstrap has to see the profile too.
+sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES='clamav, render, openwebui, proxy, mcp-evenemang'/" "$d/.env"
+grep -qx kalla-mcp-evenemang <<< "$(dc config --services)" || fail "Compose does not start a profile after a space"
+run_bootstrap evenemang
+grep 'issuing certificate' "$work/bootstrap-evenemang.log" > "$work/issued"
+[ "$(cat "$work/issued")" = 'kalla-bootstrap: issuing certificate for mcp-evenemang (DNS:kalla-mcp-evenemang,DNS:localhost)' ] || fail "issued: $(cat "$work/issued")"
+for f in crt key; do [ "$(owner kalla-certs "mcp-evenemang/mcp-evenemang.$f" | cut -d' ' -f1)" = 1654:1654 ] || fail "mcp-evenemang.$f is not the service user's"; done
+[ "$(owner kalla-certs mcp-evenemang/mcp-evenemang.key)" = "1654:1654 600" ] || fail "the server's key is $(owner kalla-certs mcp-evenemang/mcp-evenemang.key)"
+[ "$(cat_in kalla-certs mcp-evenemang/ca.pem)" = "$(cat_in kalla-certs worker/ca.pem)" ] || fail "the server does not trust what kalla-worker trusts"
+grep -q 'KALLA_OIDC_AUTHORITY: the profile mcp-evenemang needs the sign-in provider declared; without it kalla-mcp-evenemang does not start' \
+  "$work/bootstrap-evenemang.log" || fail "the checklist does not name the missing provider"
+grep -q 'KALLA_TOOLS_CLIENT_SECRET: the profile mcp-evenemang runs kalla-mcp-evenemang, but' "$work/bootstrap-evenemang.log" \
+  || fail "the checklist does not name the missing credential"
+cert_files | grep -v ' \./mcp-evenemang/' | diff "$work/certs-before" - || fail "the profile changed another service's certificate"
+[ "$(cat_in kalla-secrets worker/ClamAv__Mode)" = on ] || fail "a space in the profiles turned the malware scan off"
+# Off again: the certificate stays as it is, and nothing is said of it.
+cert_files > "$work/certs-on"; cp "$work/env-before" "$d/.env"
+run_bootstrap evenemang-off; cert_files | diff "$work/certs-on" - || fail "turning the profile off changed a certificate"
+! grep -q 'mcp-evenemang' "$work/bootstrap-evenemang-off.log" || fail "kalla-bootstrap names the server after its profile is off"
+ok "no certificate, no note and no need of ca.key without the profile; with it the server's own, and the checklist names what is missing"
+
 echo "== the overlays' inputs"
 cat_in kalla-secrets pgbackrest/repo.conf | grep -qx 'repo1-type=posix' || fail "no posix repository in repo.conf"
 cat_in kalla-secrets pgbackrest/repo.conf | grep -q '^repo1-cipher-pass=.' || fail "no passphrase in repo.conf"
-owner() { in_helper -v "${project}_$1:/v:ro" "$helper" -c "stat -c '%u:%g %a' /v/$2"; }
 [ "$(owner kalla-pgbackrest-repo .)" = "999:999 755" ] || fail "the repository is $(owner kalla-pgbackrest-repo .), not Postgres's"
 [ "$(owner kalla-upload-copy . | cut -d' ' -f1)" = 1654:1654 ] || fail "the upload copy is $(owner kalla-upload-copy .)"
 for b in rag spool; do [ "$(owner kalla-blobs "$b")" = "1654:1654 750" ] || fail "blobs/$b is $(owner kalla-blobs "$b")"; done

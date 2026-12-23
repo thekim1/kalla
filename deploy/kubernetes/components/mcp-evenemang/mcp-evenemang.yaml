@@ -1,0 +1,80 @@
+# kalla-mcp-evenemang: stateless Streamable HTTP on /mcp. The calendar's last good copy is in its memory, fetched at start and
+# then every hour, so each replica asks the site too: keep one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kalla-mcp-evenemang
+  labels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-evenemang}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-evenemang}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-evenemang}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kalla-mcp-evenemang
+          image: kalla/mcp-evenemang:latest
+          ports: [{name: https, containerPort: 8443}]
+          envFrom:
+            - configMapRef: {name: kalla-config}
+            - configMapRef: {name: kalla-mcp-evenemang-config}
+          env:
+            - {name: ASPNETCORE_ENVIRONMENT, value: Production}
+            - {name: DOTNET_GCHeapHardLimitPercent, value: "0x4B"}
+            - {name: Kestrel__Endpoints__Https__Url, value: "https://+:8443"}
+            - {name: Kestrel__Endpoints__Https__Certificate__Path, value: /run/certs/mcp-evenemang.crt}
+            - {name: Kestrel__Endpoints__Https__Certificate__KeyPath, value: /run/certs/mcp-evenemang.key}
+            - {name: SSL_CERT_FILE, value: /run/certs/ca.pem}
+            - {name: OTEL_SERVICE_NAME, value: kalla-mcp-evenemang}
+            - {name: OTEL_SERVICE_INSTANCE_ID, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+          startupProbe:
+            httpGet: {path: /health/live, port: https, scheme: HTTPS}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /health/ready, port: https, scheme: HTTPS}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/live, port: https, scheme: HTTPS}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          # Zone tools-hosted (repo-and-deployment §6.2): 0.5 CPU, 384 MiB.
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: certs, mountPath: /run/certs, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: certs
+          secret: {secretName: kalla-mcp-evenemang-certs, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+---
+# "kalla-mcp-evenemang" is also the name in its generated certificate; a platform admin registers
+# https://kalla-mcp-evenemang:8443/mcp.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kalla-mcp-evenemang
+  labels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-evenemang}
+spec:
+  selector: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-evenemang}
+  ports: [{name: https, port: 8443, targetPort: https}]

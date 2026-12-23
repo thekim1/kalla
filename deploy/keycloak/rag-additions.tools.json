@@ -7,6 +7,12 @@
           "name": "Tools.Invoke",
           "description": "Call this server's tools; given only to service-account-kalla-tools"
         }
+      ],
+      "kalla-mcp-evenemang": [
+        {
+          "name": "Tools.Invoke",
+          "description": "Call this server's tools; given only to service-account-kalla-tools"
+        }
       ]
     }
   },
@@ -47,12 +53,62 @@
           }
         }
       ]
+    },
+    {
+      "name": "kalla-mcp-evenemang",
+      "description": "Tokens of the tool identity kalla-tools for the hosted MCP server kalla-mcp-evenemang only (tools design 4.6, 8.1)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "kalla-mcp-evenemang-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "kalla-mcp-evenemang",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "kalla-mcp-evenemang-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "kalla-mcp-evenemang",
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "clients": [
     {
       "clientId": "kalla-mcp-kommun",
       "name": "Hosted MCP server kalla-mcp-kommun (audience only)",
+      "description": "The audience of the tool hub's tokens for this server (tools design 8.1); no flow of its own.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "kalla-mcp-evenemang",
+      "name": "Hosted MCP server kalla-mcp-evenemang (audience only)",
       "description": "The audience of the tool hub's tokens for this server (tools design 8.1); no flow of its own.",
       "enabled": true,
       "protocol": "openid-connect",
@@ -81,7 +137,8 @@
         "service_account"
       ],
       "optionalClientScopes": [
-        "kalla-mcp-kommun"
+        "kalla-mcp-kommun",
+        "kalla-mcp-evenemang"
       ]
     }
   ],
@@ -93,6 +150,9 @@
       "clientRoles": {
         "kalla-mcp-kommun": [
           "Tools.Invoke"
+        ],
+        "kalla-mcp-evenemang": [
+          "Tools.Invoke"
         ]
       }
     }
@@ -101,6 +161,14 @@
     "kalla-mcp-kommun": [
       {
         "clientScope": "kalla-mcp-kommun",
+        "roles": [
+          "Tools.Invoke"
+        ]
+      }
+    ],
+    "kalla-mcp-evenemang": [
+      {
+        "clientScope": "kalla-mcp-evenemang",
         "roles": [
           "Tools.Invoke"
         ]

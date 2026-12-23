@@ -7,6 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Kalla.TestKit\Kalla.TestKit.csproj" />
     <ProjectReference Include="..\..\src\Kalla.AdminApi\Kalla.AdminApi.csproj" />
+    <!-- The hosted MCP servers' own token rule, for the realm additions' tokens (ToolRealmAdditionsTests). -->
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Hosting\Kalla.Mcp.Hosting.csproj" />
     <!-- The member-group tests run against its catalogue; its top-level Program would clash with the admin API's. -->
     <ProjectReference Include="..\..\src\Kalla.FakeGateway\Kalla.FakeGateway.csproj" Aliases="fakegateway" />
   </ItemGroup>

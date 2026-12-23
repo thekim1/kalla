@@ -23,7 +23,7 @@ current one, so name every profile you keep (`--profiles ''` runs none). In a Po
 variable of the stack. `docker compose up` leaves the container of a profile that is switched off alone: remove it by
 hand, as each section says.
 
-The hosted MCP server for tools (the profile `mcp`) is described in [tools](tools.md).
+The hosted MCP servers for tools (the profiles `mcp` and `mcp-evenemang`) are described in [tools](tools.md).
 
 ## Malware scan
 
@@ -178,7 +178,7 @@ gateway's, and the gateway follows Källa's decision for the requests Källa sen
 1. Run `./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>`.
 2. Run `docker compose --env-file /etc/kalla/.env up -d`.
 3. With `--hardened`, run `sudo systemctl start rag-firewall.service`: the firewall then allows the endpoint from the
-   `llm`, `kalla-crawl` and `mcp-kommun-egress` networks.
+   `llm`, `kalla-crawl` and `mcp-kommun-egress` networks, and `mcp-evenemang-egress` with its profile.
 
 **Portainer:** the stack's variable `KALLA_OTEL_ENDPOINT`, or only the gateway's `FORS_OTEL_ENDPOINT` to send both
 products to one collector (Källa's services use it while their own is unset); update the stack.
@@ -186,7 +186,8 @@ products to one collector (Källa's services use it while their own is unset); u
 out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#network-policies)).
 
 **Check it worked:** the collector receives logs, metrics and traces under the service names `kalla-api`,
-`kalla-admin`, `kalla-worker` and, with the profile `mcp`, `kalla-mcp-kommun` (`OTEL_SERVICE_NAME`).
+`kalla-admin`, `kalla-worker` and, with the profiles `mcp` and `mcp-evenemang`, `kalla-mcp-kommun` and
+`kalla-mcp-evenemang` (`OTEL_SERVICE_NAME`).
 
 With the backup overlay, kalla-admin also sends the backup's age, the WAL archive's age and the age of the backup
 status as metrics ([backup and restore](backup-and-restore.md#metrics-and-alerts)). An example pipeline for the

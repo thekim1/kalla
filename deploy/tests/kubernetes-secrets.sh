@@ -7,7 +7,7 @@
 #   - a first run writes what the manifests' secrets hold: the connection strings to the host `postgres` (and to
 #     --postgres-host), certificates for the host names under --domain, the credential key of a service, the declared
 #     client secret, the S3 repository settings, the worker's Render__Endpoint only with --renderer; the tool-call audit
-#     key and the tool identity's client secret and certificate for kalla-api and kalla-admin only, and kalla-mcp-kommun's
+#     key and the tool identity's client secret and certificate for kalla-api and kalla-admin only, and the hosted MCP servers'
 #     certificate (A-56)
 #   - --ca-file reaches the trust store of kalla-api, kalla-admin, kalla-worker and kalla-migrate; your own certificates
 #     (--api-cert ...) are used instead of the internal CA's
@@ -41,7 +41,7 @@ c="$t/k/certs"; s="$t/k/secrets"
 echo "== first run"
 run --domain example.se --gateway-credential-key-file api="$t/api.key" --oidc-client-secret-file "$t/oidc.secret" \
   --oidc-refuse-guests false --ca-file "$t/other-ca.pem" --datastores --backup-target s3://s3.example.se/bucket/rag \
-  --backup-s3-credentials-file "$t/s3.cred" --renderer --mcp-kommun --tools-client-secret-file "$t/tools.secret" \
+  --backup-s3-credentials-file "$t/s3.cred" --renderer --mcp-kommun --mcp-evenemang --tools-client-secret-file "$t/tools.secret" \
   --tools-certificate-file "$t/tools.pfx" > "$t/first.log" 2>&1 || { cat "$t/first.log"; fail "the first run failed"; }
 for svc in api admin worker migrations; do
   grep -q '^Host=postgres;Database=ragdb;Username=kalla_' "$s/$svc/ConnectionStrings__ragdb" || fail "$svc: the connection string is not to the host postgres"
@@ -73,8 +73,10 @@ for svc in api admin; do
 done
 cmp -s "$s/api/Security__ToolAuditKey" "$s/admin/Security__ToolAuditKey" || fail "kalla-api and kalla-admin have different tool audit keys"
 [ -z "$(find "$s/worker" "$c/worker" -name 'Tools__*' -o -name '*ToolAudit*' -o -name 'kalla-tools*')" ] || fail "the worker got a tool hub secret"
-[[ "$(san "$c/mcp-kommun/mcp-kommun.crt")" == *DNS:kalla-mcp-kommun* ]] || fail "kalla-mcp-kommun's certificate is not for kalla-mcp-kommun"
-grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/mcp-kommun/ca.pem" || fail "kalla-mcp-kommun does not trust the CA of --ca-file"
+for server in mcp-kommun mcp-evenemang; do
+  [[ "$(san "$c/$server/$server.crt")" == *DNS:kalla-$server* ]] || fail "kalla-$server's certificate is not for kalla-$server"
+  grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/$server/ca.pem" || fail "kalla-$server does not trust the CA of --ca-file"
+done
 # Without the openwebui profile (Kubernetes has no Open WebUI) nothing of Open WebUI is generated.
 [ ! -e "$s/.openwebui-jwt-secret" ] && [ ! -e "$s/.openwebui-rag-api-key" ] && [ ! -e "$s/api/OpenWebUi__JwtSecret" ] \
   && [ -z "$(ls -A "$s/openwebui")" ] || fail "an Open WebUI secret was generated without the openwebui profile"

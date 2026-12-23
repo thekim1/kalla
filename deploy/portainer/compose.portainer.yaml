@@ -71,11 +71,11 @@
 #
 # ---- Källa (added by the RAG repository's deploy/portainer/build-stack.sh) ------------------------------------------
 # The same stack also runs Källa: kalla-postgres, kalla-migrate, kalla-api (8543), kalla-admin (9543), kalla-worker,
-# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render) and
-# kalla-mcp-kommun (mcp). Its one-shot kalla-bootstrap creates RAG's certificates and secrets in the volumes
-# <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot kalla-roles renames the database roles from
-# before 0.9 (ume_rag_*) and updates the vector extension after a new database image, before kalla-migrate. Keep the
-# stack name: the gateway's volumes are found by it.
+# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render),
+# kalla-mcp-kommun (mcp) and kalla-mcp-evenemang (mcp-evenemang). Its one-shot kalla-bootstrap creates RAG's
+# certificates and secrets in the volumes <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot
+# kalla-roles renames the database roles from before 0.9 (ume_rag_*) and updates the vector extension after a new
+# database image, before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -174,6 +174,12 @@
 #     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
 #     KALLA_MCP_SUBNET         the mcp network's subnet (10.217.17.0/24), only when that range is taken on the host
 #                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
+#   COMPOSE_PROFILES=clamav,mcp-evenemang  also kalla-mcp-evenemang, the hosted MCP server over the municipality's holiday
+#                             calendar, with or without mcp and with the same sign-in and credential. It fetches one web
+#                             page when it starts and then every hour (docs/tools.md):
+#     KALLA_EVENTS_URL         that page (https), only when it moves
+#     KALLA_MCP_EVENEMANG_AUDIENCE  on Entra, the registration kalla-mcp-evenemang's application id
+#                             A platform admin then registers https://kalla-mcp-evenemang:8443/mcp
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres
 # with pg_dump or volume snapshots.
@@ -1135,6 +1141,60 @@ services:
       start_interval: 5s
       retries: 3
 
+  # The hosted MCP server kalla-mcp-evenemang (tools design §8.6): one tool over the municipality's holiday calendar. As
+  # kalla-mcp-kommun above, but with a profile of its own, mcp-evenemang, since it has a way out: every hour, and at once
+  # when it starts, it fetches the calendar's page (KALLA_EVENTS_URL) and answers from the copy in its memory. No tool call
+  # starts a request. Its network mcp-evenemang-egress reaches the page's host, the sign-in provider's keys and the OTLP
+  # endpoint; it uses no proxy. A platform admin registers it as https://kalla-mcp-evenemang:8443/mcp, with "Returns text
+  # written by others" ticked (docs/tools.md, "The holiday calendar's server").
+  kalla-mcp-evenemang:
+    <<: *hardened
+    profiles: [mcp-evenemang]
+    # Until a release pins it here (release.yml's pull request), the default is a placeholder that pulls nothing, so set
+    # KALLA_MCP_EVENEMANG_IMAGE to an image you built (docs/production-setup.md).
+    image: ${KALLA_MCP_EVENEMANG_IMAGE:-ghcr.io/thekim1/kalla/mcp-evenemang:unreleased@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    user: "1654:1654"
+    restart: unless-stopped
+    # Zone tools-hosted (repo-and-deployment §6.2).
+    cpus: 0.5
+    cpu_shares: 256
+    mem_limit: 384m
+    pids_limit: 128
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_GCHeapHardLimitPercent: "0x4B"
+      Kestrel__Endpoints__Https__Url: https://+:8443
+      Kestrel__Endpoints__Https__Certificate__Path: /run/certs/mcp-evenemang.crt
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /run/certs/mcp-evenemang.key
+      # The tokens it accepts, as kalla-mcp-kommun's: its own audience (Keycloak: the client kalla-mcp-evenemang; Entra: the
+      # application id of the registration kalla-mcp-evenemang, KALLA_MCP_EVENEMANG_AUDIENCE).
+      Mcp__Authority: ${KALLA_OIDC_AUTHORITY:-${FORS_OIDC_AUTHORITY:-}}
+      Mcp__Audience: ${KALLA_MCP_EVENEMANG_AUDIENCE:-kalla-mcp-evenemang}
+      Mcp__TenantId: ${KALLA_OIDC_TENANT_ID:-}
+      # The calendar's page: https only, one address, no redirect followed. The host firewall opens its host
+      # (deploy/host/docker-user-firewall.sh has the same default).
+      Events__SourceUrl: ${KALLA_EVENTS_URL:-https://www.skola.umea.se/skolor/ung-i-umea-kommun/sidor/hander-pa-lovet.html}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${KALLA_OTEL_ENDPOINT:-${FORS_OTEL_ENDPOINT:-}}
+      OTEL_TRACES_SAMPLER: ${KALLA_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${KALLA_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      OTEL_SERVICE_NAME: kalla-mcp-evenemang
+      # The stack's CAs, beside the image's public ones (the page's certificate), as kalla-worker's.
+      SSL_CERT_FILE: /run/certs/ca.pem
+    volumes:
+      - {<<: *kalla-certs-mount, volume: {subpath: mcp-evenemang}}
+    depends_on:
+      kalla-bootstrap: {condition: service_completed_successfully}
+    networks:
+      mcp: {}
+      mcp-evenemang-egress: {gw_priority: 1}
+    healthcheck:
+      test: [CMD, dotnet, Kalla.Mcp.Evenemang.dll, --health-check]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 5s
+      retries: 3
+
 configs:
   bootstrap-script:
     content: |
@@ -1423,7 +1483,7 @@ configs:
       #!/bin/sh
       # One-shot bootstrap of the RAG part of compose.portainer.yaml (the gateway's stack plus RAG, one Portainer stack).
       # The bootstrap of every deployment form (below), after the gateway's deploy/portainer/bootstrap.sh: creates
-      # RAG's internal CA, its service certificates (kalla-mcp-kommun's among them), the Data Protection certificate, the
+      # RAG's internal CA, its service certificates (the hosted MCP servers' among them), the Data Protection certificate, the
       # database passwords, the key pepper, the api's keys, kalla-admin's setup secret, the tool-call audit key of kalla-api and
       # kalla-admin, the worker's crawl key pepper, the renderer's WebSocket path and the blob master key in the kalla-certs and
       # kalla-secrets volumes, and copies the static configuration into kalla-config. Idempotent:
@@ -1473,6 +1533,8 @@ configs:
       #                                              Postgres (999) and to the services' uid (1654)
       set -eu
       umask 077
+      # Compose trims a space after a comma in the list and starts the service; without it every check below sees it too.
+      COMPOSE_PROFILES="$$(printf '%s' "$${COMPOSE_PROFILES:-}" | tr -d ' ')"
       C="$${KALLA_BOOTSTRAP_CERTS:-/certs}"
       S="$${KALLA_BOOTSTRAP_SECRETS:-/secrets}"
       F="$${KALLA_BOOTSTRAP_CONF-/conf}"
@@ -1574,6 +1636,10 @@ configs:
       # Issued whether or not the profile is on, as the parser's is: it costs nothing, and turning the profile on needs no
       # second run.
       issue mcp-kommun "DNS:kalla-mcp-kommun,DNS:localhost"
+      # kalla-mcp-evenemang's only with its profile, which a stack update turns on together with this script's next run. Without
+      # it an upgrade asks nothing new of a deployment: a first certificate needs ca.key, which may be kept offline.
+      events=""
+      case ",$${COMPOSE_PROFILES:-}," in *,mcp-evenemang,*) events=mcp-evenemang; mkdir -p "$$C/$$events"; issue "$$events" "DNS:kalla-mcp-evenemang,DNS:localhost" ;; esac
 
       if [ ! -f "$$C/data-protection.pfx" ]; then
         quiet openssl req -x509 -newkey rsa:3072 -nodes -keyout "$$W/dp.key" -out "$$W/dp.crt" -days 3650 -subj /CN=kalla-data-protection
@@ -1593,8 +1659,8 @@ configs:
         [ -f "$$f" ] || continue
         cat "$$f" >> "$$W/trust.pem"; cat "$$f" >> "$$C/migrations/ca.pem"
       done
-      # kalla-mcp-kommun calls out too: the sign-in provider's keys, which may be signed by the gateway's or an operator's CA.
-      for d in api admin worker mcp-kommun; do cp "$$W/trust.pem" "$$C/$$d/ca.pem"; done
+      # The hosted MCP servers call out too: the sign-in provider's keys, which may be signed by the gateway's or an operator's CA.
+      for d in api admin worker mcp-kommun $$events; do cp "$$W/trust.pem" "$$C/$$d/ca.pem"; done
       # The tool identity's Entra certificate (tools design §4.6), when the operator gives it with the PKI certificates: the
       # tool hub of kalla-api and kalla-admin signs its client-credentials assertion with it, and prefers it to a client secret.
       # Never the worker's. Copied on every run, so a renewed one is picked up; to stop using it, delete it from the PKI
@@ -1894,6 +1960,7 @@ configs:
       [ ! -d "$$S/pgbackrest" ] || chown -R 999:999 "$$S/pgbackrest"
       chown -R 10001:10001 "$$C/parser"
       chown -R 1654:1654 "$$C/mcp-kommun"
+      [ -z "$$events" ] || chown -R 1654:1654 "$$C/$$events"
       chown -R 10002:10002 "$$S/renderer"
       chown -R 1000:1000 "$$S/openwebui" /openwebui-data
       chmod 0700 "$$S/openwebui"
@@ -1940,6 +2007,8 @@ configs:
       for svc in $$reissued; do case "$$svc" in postgres|parser) restart="$$restart kalla-$$svc" ;; esac; done
       [ -z "$$restart" ] || note "restart$$restart ($$restart_how): a re-issued certificate takes effect there only after a restart"
       for crt in "$$C/ca.pem" "$$C"/*/*.crt; do
+        # Left from a time when its profile was on: nothing reads it, and it is not re-issued.
+        [ "$$crt" != "$$C/mcp-evenemang/mcp-evenemang.crt" ] || [ -n "$$events" ] || continue
         quiet openssl x509 -checkend 5184000 -noout -in "$$crt" && continue
         end="$$(openssl x509 -enddate -noout -in "$$crt" | cut -d= -f2)"
         case "$$crt" in
@@ -1964,15 +2033,15 @@ configs:
           case "$${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}" in *example.se*|*CHANGE*)
             note "KALLA_OPENWEBUI_OIDC_CLIENT_SECRET is still an example value: set the real secret, or empty it for the setup wizard" ;; esac ;;
       esac
-      # The hosted MCP servers (profile mcp, tools design §4.6, §8.1): kalla-mcp-kommun checks tokens against the declared
+      # The hosted MCP servers (profiles mcp and mcp-evenemang, tools design §4.6, §8.1): each checks tokens against the declared
       # sign-in provider and the tool hub asks it for them as kalla-tools, with a certificate or a client secret.
-      case ",$${COMPOSE_PROFILES:-}," in
-        *,mcp,*)
-          [ -n "$${KALLA_OIDC_AUTHORITY:-}" ] || note "KALLA_OIDC_AUTHORITY: the profile mcp needs the sign-in provider declared; without it kalla-mcp-kommun does not start"
-          if [ ! -s "$$S/api/Tools__ClientSecret" ] && [ ! -f "$$C/api/kalla-tools-entra.pfx" ]; then
-            note "KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but the tool identity kalla-tools has no credential (Keycloak: its client secret; Entra: kalla-tools-entra.pfx with the PKI certificates), so no tool call can be made"
-          fi ;;
-      esac
+      for p in mcp:kalla-mcp-kommun mcp-evenemang:kalla-mcp-evenemang; do
+        case ",$${COMPOSE_PROFILES:-}," in *",$${p%%:*},"*) ;; *) continue ;; esac
+        [ -n "$${KALLA_OIDC_AUTHORITY:-}" ] || note "KALLA_OIDC_AUTHORITY: the profile $${p%%:*} needs the sign-in provider declared; without it $${p#*:} does not start"
+        if [ ! -s "$$S/api/Tools__ClientSecret" ] && [ ! -f "$$C/api/kalla-tools-entra.pfx" ]; then
+          note "KALLA_TOOLS_CLIENT_SECRET: the profile $${p%%:*} runs $${p#*:}, but the tool identity kalla-tools has no credential (Keycloak: its client secret; Entra: kalla-tools-entra.pfx with the PKI certificates), so no tool call can be made"
+        fi
+      done
       if [ -n "$$todo" ]; then
         echo "kalla-bootstrap: still to do ($$guide):$$todo"
       else
@@ -2955,7 +3024,7 @@ networks:
   kalla-crawl: {driver: bridge}
   kalla-mirror: {driver: bridge}
   # The tool hub's way to the hosted MCP servers (tools design §2.2, §8.3): kalla-api, kalla-admin and the servers of the
-  # profile mcp, never the worker. Its subnet is fixed because the hub calls a server only at an address inside it
+  # profiles mcp and mcp-evenemang, never the worker. Its subnet is fixed because the hub calls a server only at an address inside it
   # (Tools:HostedNetworks above). The default lies outside Docker's default address pools (172.17-31.x, 192.168.x), so
   # a network Docker made earlier never holds it (#1355); KALLA_MCP_SUBNET moves it when the range is taken on the host.
   mcp:
@@ -2965,6 +3034,8 @@ networks:
   # kalla-mcp-kommun's egress (profile mcp): the sign-in provider's keys and the OTLP endpoint (the host firewall's
   # allow-list with compose.hardened.yaml). It wraps no system yet; one it wraps is added to the allow-list.
   mcp-kommun-egress: {driver: bridge}
+  # kalla-mcp-evenemang's egress (profile mcp-evenemang): the same two and the host of the calendar's page.
+  mcp-evenemang-egress: {driver: bridge}
 
 volumes:
   postgres-data:

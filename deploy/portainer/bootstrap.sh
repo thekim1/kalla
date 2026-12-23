@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-shot bootstrap of the RAG part of compose.portainer.yaml (the gateway's stack plus RAG, one Portainer stack).
 # The bootstrap of every deployment form (below), after the gateway's deploy/portainer/bootstrap.sh: creates
-# RAG's internal CA, its service certificates (kalla-mcp-kommun's among them), the Data Protection certificate, the
+# RAG's internal CA, its service certificates (the hosted MCP servers' among them), the Data Protection certificate, the
 # database passwords, the key pepper, the api's keys, kalla-admin's setup secret, the tool-call audit key of kalla-api and
 # kalla-admin, the worker's crawl key pepper, the renderer's WebSocket path and the blob master key in the kalla-certs and
 # kalla-secrets volumes, and copies the static configuration into kalla-config. Idempotent:
@@ -51,6 +51,8 @@
 #                                              Postgres (999) and to the services' uid (1654)
 set -eu
 umask 077
+# Compose trims a space after a comma in the list and starts the service; without it every check below sees it too.
+COMPOSE_PROFILES="$(printf '%s' "${COMPOSE_PROFILES:-}" | tr -d ' ')"
 C="${KALLA_BOOTSTRAP_CERTS:-/certs}"
 S="${KALLA_BOOTSTRAP_SECRETS:-/secrets}"
 F="${KALLA_BOOTSTRAP_CONF-/conf}"
@@ -152,6 +154,10 @@ issue parser "DNS:kalla-parser,DNS:localhost"
 # Issued whether or not the profile is on, as the parser's is: it costs nothing, and turning the profile on needs no
 # second run.
 issue mcp-kommun "DNS:kalla-mcp-kommun,DNS:localhost"
+# kalla-mcp-evenemang's only with its profile, which a stack update turns on together with this script's next run. Without
+# it an upgrade asks nothing new of a deployment: a first certificate needs ca.key, which may be kept offline.
+events=""
+case ",${COMPOSE_PROFILES:-}," in *,mcp-evenemang,*) events=mcp-evenemang; mkdir -p "$C/$events"; issue "$events" "DNS:kalla-mcp-evenemang,DNS:localhost" ;; esac
 
 if [ ! -f "$C/data-protection.pfx" ]; then
   quiet openssl req -x509 -newkey rsa:3072 -nodes -keyout "$W/dp.key" -out "$W/dp.crt" -days 3650 -subj /CN=kalla-data-protection
@@ -171,8 +177,8 @@ for f in "$T"/*.pem; do
   [ -f "$f" ] || continue
   cat "$f" >> "$W/trust.pem"; cat "$f" >> "$C/migrations/ca.pem"
 done
-# kalla-mcp-kommun calls out too: the sign-in provider's keys, which may be signed by the gateway's or an operator's CA.
-for d in api admin worker mcp-kommun; do cp "$W/trust.pem" "$C/$d/ca.pem"; done
+# The hosted MCP servers call out too: the sign-in provider's keys, which may be signed by the gateway's or an operator's CA.
+for d in api admin worker mcp-kommun $events; do cp "$W/trust.pem" "$C/$d/ca.pem"; done
 # The tool identity's Entra certificate (tools design §4.6), when the operator gives it with the PKI certificates: the
 # tool hub of kalla-api and kalla-admin signs its client-credentials assertion with it, and prefers it to a client secret.
 # Never the worker's. Copied on every run, so a renewed one is picked up; to stop using it, delete it from the PKI
@@ -472,6 +478,7 @@ chown -R 999:999 "$C/postgres" "$S/postgres"
 [ ! -d "$S/pgbackrest" ] || chown -R 999:999 "$S/pgbackrest"
 chown -R 10001:10001 "$C/parser"
 chown -R 1654:1654 "$C/mcp-kommun"
+[ -z "$events" ] || chown -R 1654:1654 "$C/$events"
 chown -R 10002:10002 "$S/renderer"
 chown -R 1000:1000 "$S/openwebui" /openwebui-data
 chmod 0700 "$S/openwebui"
@@ -518,6 +525,8 @@ restart=""
 for svc in $reissued; do case "$svc" in postgres|parser) restart="$restart kalla-$svc" ;; esac; done
 [ -z "$restart" ] || note "restart$restart ($restart_how): a re-issued certificate takes effect there only after a restart"
 for crt in "$C/ca.pem" "$C"/*/*.crt; do
+  # Left from a time when its profile was on: nothing reads it, and it is not re-issued.
+  [ "$crt" != "$C/mcp-evenemang/mcp-evenemang.crt" ] || [ -n "$events" ] || continue
   quiet openssl x509 -checkend 5184000 -noout -in "$crt" && continue
   end="$(openssl x509 -enddate -noout -in "$crt" | cut -d= -f2)"
   case "$crt" in
@@ -542,15 +551,15 @@ case ",${COMPOSE_PROFILES:-}," in
     case "${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}" in *example.se*|*CHANGE*)
       note "KALLA_OPENWEBUI_OIDC_CLIENT_SECRET is still an example value: set the real secret, or empty it for the setup wizard" ;; esac ;;
 esac
-# The hosted MCP servers (profile mcp, tools design §4.6, §8.1): kalla-mcp-kommun checks tokens against the declared
+# The hosted MCP servers (profiles mcp and mcp-evenemang, tools design §4.6, §8.1): each checks tokens against the declared
 # sign-in provider and the tool hub asks it for them as kalla-tools, with a certificate or a client secret.
-case ",${COMPOSE_PROFILES:-}," in
-  *,mcp,*)
-    [ -n "${KALLA_OIDC_AUTHORITY:-}" ] || note "KALLA_OIDC_AUTHORITY: the profile mcp needs the sign-in provider declared; without it kalla-mcp-kommun does not start"
-    if [ ! -s "$S/api/Tools__ClientSecret" ] && [ ! -f "$C/api/kalla-tools-entra.pfx" ]; then
-      note "KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but the tool identity kalla-tools has no credential (Keycloak: its client secret; Entra: kalla-tools-entra.pfx with the PKI certificates), so no tool call can be made"
-    fi ;;
-esac
+for p in mcp:kalla-mcp-kommun mcp-evenemang:kalla-mcp-evenemang; do
+  case ",${COMPOSE_PROFILES:-}," in *",${p%%:*},"*) ;; *) continue ;; esac
+  [ -n "${KALLA_OIDC_AUTHORITY:-}" ] || note "KALLA_OIDC_AUTHORITY: the profile ${p%%:*} needs the sign-in provider declared; without it ${p#*:} does not start"
+  if [ ! -s "$S/api/Tools__ClientSecret" ] && [ ! -f "$C/api/kalla-tools-entra.pfx" ]; then
+    note "KALLA_TOOLS_CLIENT_SECRET: the profile ${p%%:*} runs ${p#*:}, but the tool identity kalla-tools has no credential (Keycloak: its client secret; Entra: kalla-tools-entra.pfx with the PKI certificates), so no tool call can be made"
+  fi
+done
 if [ -n "$todo" ]; then
   echo "kalla-bootstrap: still to do ($guide):$todo"
 else

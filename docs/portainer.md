@@ -33,7 +33,7 @@ The stack file is the gateway's `deploy/compose.portainer.yaml`, unchanged but f
 `FORS_INTEGRATION_MANIFEST` (*First deploy* step 2), plus Källa's services from `deploy/compose.rag.yaml`, the same file
 a Compose host runs: `kalla-postgres`, `kalla-migrate`, `kalla-api` (8543), `kalla-admin` (9543), `kalla-worker`,
 `kalla-parser` and, with their profiles, `kalla-clamav` (`clamav`), `kalla-renderer` (`render`), `kalla-openwebui`
-(`openwebui`), `kalla-proxy` (`proxy`) and `kalla-mcp-kommun` (`mcp`).
+(`openwebui`), `kalla-proxy` (`proxy`), `kalla-mcp-kommun` (`mcp`) and `kalla-mcp-evenemang` (`mcp-evenemang`).
 
 kalla-api, kalla-admin and kalla-worker join the gateway's `llm` network and reach it at `https://gateway:8443`,
 trusting the gateway's internal CA; kalla-admin's organisation and model syncs call it there with
@@ -330,10 +330,11 @@ and kalla-api accepts no Open WebUI user without the profile.
 
 ## Tools
 
-The hosted MCP server `kalla-mcp-kommun` (the mock fee calculator) is optional, like Open WebUI: it runs with the
-profile `mcp` in `COMPOSE_PROFILES`, with the stack variables `KALLA_OIDC_AUTHORITY` (or the gateway's
-`FORS_OIDC_AUTHORITY`) and `KALLA_TOOLS_CLIENT_SECRET`, or on Entra the certificate in the `kalla-certs` volume. The
-steps, registering it and taking it out again: [tools](tools.md#portainer).
+The hosted MCP servers `kalla-mcp-kommun` (the mock fee calculator) and `kalla-mcp-evenemang` (the municipality's
+holiday calendar) are optional, like Open WebUI: they run with the profiles `mcp` and `mcp-evenemang` in
+`COMPOSE_PROFILES`, with the stack variables `KALLA_OIDC_AUTHORITY` (or the gateway's `FORS_OIDC_AUTHORITY`) and
+`KALLA_TOOLS_CLIENT_SECRET`, or on Entra the certificate in the `kalla-certs` volume. The steps, registering them and
+taking them out again: [tools](tools.md#portainer).
 
 ## Backup and restore
 

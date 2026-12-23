@@ -34,10 +34,10 @@ and the ports, the host firewall and the proxy rules per setup in [network and p
     (`cgroup_parent`), which caps the whole zone; with the `cgroupfs` driver the slice caps nothing. `docker info` must
     show `Cgroup Driver: systemd` and `Cgroup Version: 2`.
   - **`172.30.0.0/16` stays out of Docker's `default-address-pools`.** The Compose networks then use fixed subnets there
-    (`kalla-edge` 172.30.1.0/24 to `kalla-mirror` 172.30.7.0/24, `mcp-kommun-egress` 172.30.8.0/24, `backup`
-    172.30.16.0/24, `kalla-render` 172.30.18.0/24), so the host firewall can give each its own egress rule. If Docker
-    hands out a pool from that range to another network first, `up` fails. `deploy/host/docker-user-firewall.sh
-    --print-subnets` lists them.
+    (`kalla-edge` 172.30.1.0/24 to `kalla-mirror` 172.30.7.0/24, `mcp-kommun-egress` 172.30.8.0/24,
+    `mcp-evenemang-egress` 172.30.9.0/24, `backup` 172.30.16.0/24, `kalla-render` 172.30.18.0/24), so the host firewall
+    can give each its own egress rule. If Docker hands out a pool from that range to another network first, `up` fails.
+    `deploy/host/docker-user-firewall.sh --print-subnets` lists them.
   - **Docker's iptables integration** (the default), so the `DOCKER-USER` chain exists; not the nftables firewall
     backend. The firewall is IPv4 only (the networks have no IPv6).
 
@@ -87,18 +87,19 @@ is the default.
 | `kalla-openwebui` (optional, profile `openwebui`) | – | 1.0 | 512m | not on a 16 GB host | 1.5g |
 | `kalla-proxy` (optional, profile `proxy`) | – | 0.5 | – | 128m | 128m |
 | `kalla-mcp-kommun` (optional, profile `mcp`) | tools-hosted | 0.5 | – | 384m | 384m |
+| `kalla-mcp-evenemang` (optional, profile `mcp-evenemang`) | tools-hosted | 0.5 | – | 384m | 384m |
 
 Until the first production deployment the base Compose file caps every container at 2 CPUs or less:
 `kalla-postgres` at 2.0 and `kalla-parser` at 2.0 with 1 slot × 2 threads. Only `--host-memory 24`
 (`compose.host-24g.yaml`) restores the CPUs of the table; the CPU sizing is set again with a performance test before
 production.
 
-The limits add up to about 12 GB on a 16 GB host and 18.75 GB on a 24 GB host (20.25 GB with Open WebUI;
-`kalla-proxy` and `kalla-mcp-kommun` add 128 MB and 384 MB where their profiles are on). The OS and Docker keep about
-2 GB, and the limits are not all reached at once. With `--hardened`, under CPU contention the data plane (weight 1024)
-gets about four times the CPU of each ingestion container, and the slice holds the ingestion zone at five cores. On a
-24 GB host ClamAV keeps its old engine during a signature reload (`ConcurrentDatabaseReload yes`) and test-loads updates
-(`TestDatabases yes`); on a 16 GB host it has no room for that.
+The limits add up to about 12 GB on a 16 GB host and 18.75 GB on a 24 GB host (20.25 GB with Open WebUI; `kalla-proxy`
+adds 128 MB, and `kalla-mcp-kommun` and `kalla-mcp-evenemang` 384 MB each, where their profiles are on). The OS and
+Docker keep about 2 GB, and the limits are not all reached at once. With `--hardened`, under CPU contention the data
+plane (weight 1024) gets about four times the CPU of each ingestion container, and the slice holds the ingestion zone at
+five cores. On a 24 GB host ClamAV keeps its old engine during a signature reload (`ConcurrentDatabaseReload yes`) and
+test-loads updates (`TestDatabases yes`); on a 16 GB host it has no room for that.
 
 Without ClamAV (without the profile `clamav`, [optional components](optional-components.md#malware-scan)) the limits
 add up to 1.5 GB less on a 16 GB host and 3 GB less on a 24 GB host, with 1.2 GB less reserved and one CPU fewer in the
@@ -149,7 +150,7 @@ docker build -t kalla/renderer:latest images/renderer
 docker build -t kalla/parser:latest src/parser
 (cd src/admin-ui && npm ci && npm run build)
 python3 -I scripts/handbook/generate.py --bundle src/Kalla.AdminApi/obj/handbook --version "$(git describe --tags --always)"
-for p in Api Worker MigrationService Mcp.Kommun; do dotnet publish src/Kalla.$p -c Release -t:PublishContainer; done
+for p in Api Worker MigrationService Mcp.Kommun Mcp.Evenemang; do dotnet publish src/Kalla.$p -c Release -t:PublishContainer; done
 dotnet publish src/Kalla.AdminApi -c Release -t:PublishContainer -p:PublishAdminUi=true
 ```
 
@@ -157,8 +158,9 @@ The image defaults in `deploy/compose.rag.yaml` are the released pins, so images
 in `/etc/kalla/.env` with `init-deployment.sh --set`: `--set KALLA_API_IMAGE=kalla/api:latest` for a local build, or by
 digest for one pushed to a registry, `--set KALLA_API_IMAGE=ghcr.io/<owner>/kalla/api@sha256:...`. The variables are
 `KALLA_POSTGRES_IMAGE`, `KALLA_MIGRATIONS_IMAGE`, `KALLA_API_IMAGE`, `KALLA_ADMIN_IMAGE`, `KALLA_WORKER_IMAGE`,
-`KALLA_PARSER_IMAGE`, `KALLA_CLAMAV_IMAGE`, `KALLA_RENDERER_IMAGE` and, for the profiles `mcp`, `openwebui` and `proxy`,
-`KALLA_MCP_KOMMUN_IMAGE`, `OPENWEBUI_IMAGE` and `KALLA_PROXY_IMAGE`.
+`KALLA_PARSER_IMAGE`, `KALLA_CLAMAV_IMAGE`, `KALLA_RENDERER_IMAGE` and, for the profiles `mcp`, `mcp-evenemang`,
+`openwebui` and `proxy`, `KALLA_MCP_KOMMUN_IMAGE`, `KALLA_MCP_EVENEMANG_IMAGE`, `OPENWEBUI_IMAGE` and
+`KALLA_PROXY_IMAGE`.
 
 ### 2. `init-deployment.sh`
 
@@ -220,7 +222,7 @@ what its options name and keeps every other variable in `/etc/kalla/.env` (an em
 | `--gateway-ca-file FILE` | – | The gateway's CA certificate, which the services then trust (a gateway on this host: `<gateway>/deploy/certs/ca.pem`). The script copies it to `gateway-ca/ca.pem` in the state directory (`/etc/kalla/gateway-ca/ca.pem`) and sets `KALLA_GATEWAY_CA_DIR` to that directory; only the certificate is copied, since the gateway's directory also holds its private keys. Give it again when the gateway gets a new CA. Not needed for a gateway with a public certificate |
 | `--gateway-secrets-dir DIR` | – | `KALLA_GATEWAY_SECRETS_DIR`: the three keys from a gateway on this host, the directory its migration writes a manifest's keys to (`<gateway>/deploy/integration-secrets`, holding `Kalla/rag-api`, `rag-admin` and `rag-worker`; *Gateway credential keys*, below). `kalla-bootstrap` copies them at every start, and its checklist names a key that is missing |
 | `--gateway-credential-key-file SERVICE=FILE` | – | `KALLA_<SERVICE>_GATEWAY_KEY`: `SERVICE`'s credential key of the gateway integration *Kalla* (`SERVICE` is `api`, `admin` or `worker`; repeat, one per service), issued by a gateway admin (*Gateway credential keys*, below). It wins over the key from `--gateway-secrets-dir`. A service without a key has its model calls refused |
-| `--profiles LIST` | `clamav` | `COMPOSE_PROFILES`, comma-separated, replacing the current list: `clamav` (the malware scan), `render` (the renderer), `openwebui` (Open WebUI), all three in [optional components](optional-components.md), `proxy` (*Reverse proxy and PKI*) and `mcp` (the hosted MCP server, [tools](tools.md), which needs `--oidc-authority`); `--profiles ''` runs none |
+| `--profiles LIST` | `clamav` | `COMPOSE_PROFILES`, comma-separated, replacing the current list: `clamav` (the malware scan), `render` (the renderer), `openwebui` (Open WebUI), all three in [optional components](optional-components.md), `proxy` (*Reverse proxy and PKI*), `mcp` and `mcp-evenemang` (the hosted MCP servers, [tools](tools.md), which need `--oidc-authority`); `--profiles ''` runs none |
 | `--backup-target DIR\|s3://ENDPOINT/BUCKET[/PATH]\|local` | – | `KALLA_BACKUP_TARGET`, with `compose.backup.yaml`: pgBackRest `repo1` and the upload copy (*Backup target*, below) |
 | `--backup-s3-credentials-file FILE` | – | with an `s3://` target: access key and secret key on two lines |
 | `--backup-s3-region R` | `us-east-1` | with an `s3://` target |

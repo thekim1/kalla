@@ -17,12 +17,13 @@ Everything is IPv4: the Compose networks have no IPv6 (`deploy/host/docker-user-
 
 | Component | Where | What it is to Källa |
 |---|---|---|
-| **RAG host** | one Linux host, Docker Compose project `kalla` (`deploy/compose.rag.yaml` and its overlays) | `kalla-postgres`, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser`; `kalla-clamav` (profile `clamav`, on by default); with the profile `render`, `kalla-renderer`; with the profile `openwebui`, `kalla-openwebui`; with the profile `proxy`, `kalla-proxy`; with the profile `mcp`, the hosted MCP server `kalla-mcp-kommun` |
+| **RAG host** | one Linux host, Docker Compose project `kalla` (`deploy/compose.rag.yaml` and its overlays) | `kalla-postgres`, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser`; `kalla-clamav` (profile `clamav`, on by default); with the profile `render`, `kalla-renderer`; with the profile `openwebui`, `kalla-openwebui`; with the profile `proxy`, `kalla-proxy`; with the profiles `mcp` and `mcp-evenemang`, the hosted MCP servers `kalla-mcp-kommun` and `kalla-mcp-evenemang` |
 | **Gateway host** | Fors's host, run by the gateway team | the gateway (every model call, and the admin's organisation and model syncs), and, where it runs there, the **shared Keycloak** (realm `fors`). Källa reaches each by URL only |
 | **Reverse proxy** | in front of the RAG host (and the gateway host): the municipal one, or the stack's own `kalla-proxy` (profile `proxy`) | terminates public TLS and re-encrypts to the RAG listeners |
 | **Identity provider** | the shared Keycloak, a standalone Keycloak, or Entra ID / AD FS directly | OIDC for the admin UI and Open WebUI; tokens of MCP clients on kalla-api's `/mcp` |
 | **Crawled sites** | municipal hosts (private ranges) and public web sites | read by `kalla-worker` over HTTP(S) |
 | **Backup target** | a share mounted on the RAG host, or an S3-compatible store | pgBackRest repository and the upload copy |
+| **The holiday calendar's page** | `www.skola.umea.se`, or the host of `KALLA_EVENTS_URL` | read by `kalla-mcp-evenemang` once an hour; not reached without the profile `mcp-evenemang` |
 | **ClamAV signatures** | `database.clamav.net` (no internal mirror), or through an egress proxy | `freshclam` inside `kalla-clamav`; not reached without the profile `clamav` |
 | **OTLP collector** (optional) | municipal monitoring | logs, metrics and traces of the .NET services |
 
@@ -50,6 +51,7 @@ flowchart LR
     render[kalla-renderer :3000 internal]
     pg[kalla-postgres :5432 internal]
     mcp[kalla-mcp-kommun :8443 internal, profile mcp]
+    lov[kalla-mcp-evenemang :8443 internal, profile mcp-evenemang]
   end
   subgraph gwhost[Gateway host]
     gw[LLM gateway]
@@ -204,6 +206,11 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp` | |
 | | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list | – | – | – | – |
+| `mcp-evenemang-egress` (172.30.9.0/24) | kalla-mcp-evenemang (default route) | the holiday calendar's page, host of `KALLA_EVENTS_URL` (default `www.skola.umea.se`) | the URL's port (443), HTTPS | one `GET` at start and then every hour | with the profile `mcp-evenemang` | `--set KALLA_EVENTS_URL=...` → `Events__SourceUrl`; `events_default` in `docker-user-firewall.sh` |
+| | | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | discovery and JWKS, as `kalla-mcp-kommun` | with the profile `mcp-evenemang` | `--oidc-authority` → `Mcp__Authority` |
+| | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
+| | | DNS | 53, UDP and TCP | | with the profile `mcp-evenemang` | |
+| | | nothing else; without the profile nothing at all | – | – | – | – |
 | `kalla-data` (172.30.2.0/24), `kalla-ingestion` (172.30.4.0/24), `kalla-parser` (172.30.5.0/24), `kalla-render` (172.30.18.0/24), `mcp` (10.217.17.0/24, `KALLA_MCP_SUBNET`; fixed without `--hardened` too) | see §4 | nothing (Docker `internal: true`, and rejected) | – | – | – | – |
 
 Sources: `deploy/host/docker-user-firewall.sh` (allow-lists, DNS, `private=`, `INPUT`), `deploy/compose.rag.yaml`
@@ -247,7 +254,7 @@ Two kinds of traffic reach the identity provider, from different places:
 | MCP clients' tokens (back channel) | kalla-api, network `llm` | the IdP's discovery and JWKS (the signing keys it checks each `/mcp` token with) | the authority URL's port | firewall `llm` rule; when the deployment declares the provider (`KALLA_OIDC_AUTHORITY`) |
 | MCP client sign-in | the MCP client application, on the user's machine | the IdP, for a user's token with the scope `Mcp.Use`; then `https://<api host>/mcp` | 443 | through the proxy ([sign-in](keycloak.md#mcp-clients-mcp)) |
 | Tool identity's tokens (back channel) | the tool hub in kalla-api and kalla-admin, network `llm` | the IdP's discovery and token endpoints (`client_credentials` as `kalla-tools`) | the authority URL's port | firewall `llm` rule; only while a hosted MCP server is registered |
-| Hosted MCP server's key check (back channel) | kalla-mcp-kommun, network `mcp-kommun-egress` | the IdP's discovery and JWKS | the authority URL's port | firewall `mcp-kommun-egress` rule; profile `mcp` |
+| Hosted MCP servers' key check (back channel) | kalla-mcp-kommun, network `mcp-kommun-egress`; kalla-mcp-evenemang, network `mcp-evenemang-egress` | the IdP's discovery and JWKS | the authority URL's port | firewall `mcp-kommun-egress` and `mcp-evenemang-egress` rules; profiles `mcp` and `mcp-evenemang` |
 
 kalla-worker never calls the IdP; kalla-api only for the MCP clients' and the tool identity's tokens above. Open WebUI's
 user identity reaches kalla-api as a JWT signed with a shared secret (`OpenWebUi__JwtSecret`), not through the IdP.
@@ -314,6 +321,7 @@ listeners of §2) and `ss -ltnp`.
 | `kalla-renderer` (Playwright `launch-server`, Chromium) | 3000 | WebSocket, **plain** (`ws://`), a secret path instead of TLS | `kalla-render` (internal; its only network) | kalla-worker (`Render__Endpoint`, a secret file: `ws://kalla-renderer:3000/<path>`) | `images/renderer/launch-server.json`, `deploy/compose.rag.yaml`, `deploy/portainer/bootstrap.sh` |
 | `kalla-api`, `kalla-admin` | 8443 | HTTPS | `kalla-edge`, `kalla-data`, `llm`, `mcp` | the published host ports of §2; inside `kalla-edge`, kalla-proxy and (kalla-api) kalla-openwebui | `deploy/compose.rag.yaml` (`Kestrel__Endpoints__Https__Url`) |
 | `kalla-mcp-kommun` (profile `mcp`) | 8443 | HTTPS (internal CA, name `kalla-mcp-kommun`), MCP Streamable HTTP on `/mcp`; every call needs the tool identity's token for its audience with the role `Tools.Invoke` | `mcp` (internal), `mcp-kommun-egress` | the tool hub of kalla-api and kalla-admin only (registered as `https://kalla-mcp-kommun:8443/mcp`); never kalla-worker, which is not on `mcp` | `deploy/compose.rag.yaml`, `deploy/portainer/bootstrap.sh` (its certificate) |
+| `kalla-mcp-evenemang` (profile `mcp-evenemang`) | 8443 | as `kalla-mcp-kommun`, name `kalla-mcp-evenemang` | `mcp` (internal), `mcp-evenemang-egress` | as `kalla-mcp-kommun` (registered as `https://kalla-mcp-evenemang:8443/mcp`) | the same two files |
 | `kalla-worker` | 8443 | HTTPS | `kalla-data`, `llm`, `kalla-ingestion`, `kalla-parser`, `kalla-render`, `kalla-crawl` | none: not published; its health check runs inside the container | `deploy/compose.rag.yaml` |
 | `kalla-openwebui` | 8080 | HTTP | `kalla-edge` | the published host port of §2; inside `kalla-edge`, kalla-proxy, kalla-api's feedback import and kalla-openwebui-setup | `deploy/compose.rag.yaml` |
 | `kalla-proxy` | 8443 | HTTPS | `kalla-edge` | only through its published host port of §2 | `deploy/compose.rag.yaml` |
@@ -482,6 +490,7 @@ Outbound from <rag host>
   [ ] -> database.clamav.net:443/tcp, or <freshclam proxy>:<port>/tcp  with the profile clamav
   [ ] -> <s3 endpoint>:443/tcp, or the backup share's protocol to <backup host>  always
   [ ] -> <otlp collector>:<port>/tcp                      optional
+  [ ] -> www.skola.umea.se:443/tcp (or KALLA_EVENTS_URL)  with the profile mcp-evenemang
   [ ] -> ghcr.io:443/tcp, docker.io:443/tcp               image pulls, unless an internal registry is used
 
 Browsers on the municipal network
@@ -489,7 +498,7 @@ Browsers on the municipal network
   [ ] -> <oidc authority host>:443                    sign-in
 
 Never opened
-  [ ] 5432 (kalla-postgres), 8000 (kalla-parser), 3310 (clamd), 3000 (renderer), 8443 (container ports, kalla-mcp-kommun's)
+  [ ] 5432 (kalla-postgres), 8000 (kalla-parser), 3310 (clamd), 3000 (renderer), 8443 (container ports, the hosted MCP servers')
 ```
 
 ## 7. Where each port and destination is configured
@@ -514,15 +523,16 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | The `mcp` network's subnet (10.217.17.0/24) | `--set KALLA_MCP_SUBNET=CIDR` | `KALLA_MCP_SUBNET` | the network's `ipam`, `Tools__HostedNetworks__0` (api, admin), the firewall (`mcp`) |
 | Gateway URL | `--gateway-url` | `KALLA_GATEWAY_URL` | `Gateway__BaseUrl` (api, admin, worker), the firewall (`llm`, `kalla-crawl`) |
 | Gateway Admin API (cost and budget read-back) | the gateway's `FORS_INTEGRATION_API_URL` (its context's `integration_api_url`); `docker-user-firewall.sh --allow llm=HOST:PORT` | none in Källa | kalla-admin's Integration API client, the firewall (`llm`, by `--allow`) |
-| OIDC authority | `--oidc-authority`, or the setup wizard | `KALLA_OIDC_AUTHORITY` (the wizard's: the database) | `Oidc__Authority` (admin; api for `/mcp` tokens and Open WebUI's default provider URL), `Mcp__Authority` (kalla-mcp-kommun), the firewall (`llm`, `mcp-kommun-egress`, and `kalla-edge` without a provider URL; only `KALLA_OIDC_AUTHORITY`) |
+| OIDC authority | `--oidc-authority`, or the setup wizard | `KALLA_OIDC_AUTHORITY` (the wizard's: the database) | `Oidc__Authority` (admin; api for `/mcp` tokens and Open WebUI's default provider URL), `Mcp__Authority` (kalla-mcp-kommun, kalla-mcp-evenemang), the firewall (`llm`, `mcp-kommun-egress`, `mcp-evenemang-egress` with its profile, and `kalla-edge` without a provider URL; only `KALLA_OIDC_AUTHORITY`) |
 | Open WebUI's OIDC provider | `--set KALLA_OPENWEBUI_OIDC_PROVIDER_URL=URL`, or the setup wizard | `KALLA_OPENWEBUI_OIDC_PROVIDER_URL` (empty: the setup wizard's, else the default) | `OpenWebUi__Oidc__ProviderUrl` (api, admin), which kalla-api serves to Open WebUI's start wrapper as `OPENID_PROVIDER_URL`; the firewall (`kalla-edge`) |
 | Open WebUI's sign-in internal route | fixed | none | kalla-api's `/internal/openwebui/sign-in` (the managed Open WebUI client's key only); Open WebUI's `KALLA_SIGN_IN_URL`, `https://kalla-api:8443/...` inside the stack |
 | kalla-api's public URL | `--domain` or `--api-host`; `--set KALLA_API_PUBLIC_URL=URL` for a port or a path | `KALLA_API_PUBLIC_URL` (default `https://<api host>`) | `Knowledge__PublicBaseUrl`, kalla-admin's `Admin__ApiPublicUrl` (the address in *How to connect*) |
 | Open WebUI host | `--domain` (`chat.<domain>`) or `--set KALLA_OPENWEBUI_HOST=HOST` | `KALLA_OPENWEBUI_HOST` | Open WebUI's `WEBUI_URL` and `OPENID_REDIRECT_URI`, kalla-admin's `OpenWebUi__PublicUrl`, kalla-proxy's server block |
 | Open WebUI's address for the feedback import | fixed, while the profile `openwebui` is on | `kalla-secrets/api/OpenWebUi__BaseUrl` (`http://kalla-openwebui:8080`, by `kalla-bootstrap`) | kalla-api's feedback import |
 | Reverse proxy sources | `--proxy-address` | `KALLA_PROXY_SOURCES` | the firewall: the published ports accept only these |
-| OTLP endpoint | `--set KALLA_OTEL_ENDPOINT=URL` | `KALLA_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (api, admin, worker, mcp-kommun), the firewall (`llm`, `kalla-crawl`, `mcp-kommun-egress`) |
-| Trace sampling | `--set KALLA_OTEL_TRACES_SAMPLER=...`, `--set KALLA_OTEL_TRACES_SAMPLER_ARG=...` | `KALLA_OTEL_TRACES_SAMPLER` (`parentbased_traceidratio`), `KALLA_OTEL_TRACES_SAMPLER_ARG` (`0.1`) | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` (api, admin, worker, mcp-kommun) |
+| OTLP endpoint | `--set KALLA_OTEL_ENDPOINT=URL` | `KALLA_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (api, admin, worker, mcp-kommun, mcp-evenemang), the firewall (`llm`, `kalla-crawl`, `mcp-kommun-egress`, and `mcp-evenemang-egress` with its profile) |
+| The holiday calendar's page | `--set KALLA_EVENTS_URL=URL` (https), only when it moves | `KALLA_EVENTS_URL` (default: *Händer på lovet* on `www.skola.umea.se`) | `Events__SourceUrl` (kalla-mcp-evenemang), the firewall (`mcp-evenemang-egress`) |
+| Trace sampling | `--set KALLA_OTEL_TRACES_SAMPLER=...`, `--set KALLA_OTEL_TRACES_SAMPLER_ARG=...` | `KALLA_OTEL_TRACES_SAMPLER` (`parentbased_traceidratio`), `KALLA_OTEL_TRACES_SAMPLER_ARG` (`0.1`) | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` (api, admin, worker, mcp-kommun, mcp-evenemang) |
 | Municipal crawl ranges | `--set KALLA_CRAWL_ALLOW=CIDR[,CIDR]` | `KALLA_CRAWL_ALLOW` | `Crawl__AllowedPrivateRanges` (worker), the firewall (`kalla-crawl`) |
 | Extra crawl ports | admin UI | `Settings.Crawl.AllowedPorts` (database) | the worker's egress guard |
 | freshclam proxy | `--freshclam-proxy` | `KALLA_FRESHCLAM_PROXY`, `kalla-config/clamav/freshclam.conf` (with `compose.clamav-conf.yaml`) | freshclam, the firewall (`kalla-mirror`) |

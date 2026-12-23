@@ -126,7 +126,7 @@ calculator, which only the tool hub inside the api and the admin API calls. With
 as the realm's `kalla-tools` client (its secret is the `tools-client-secret` parameter) and gets tokens for the
 audience `kalla-mcp-kommun`; loopback stands for the deployment's `mcp` network (`Tools:HostedNetworks`). With
 `Oidc:Authority` set, the server takes tokens of that provider. Deployments run it as `kalla-mcp-kommun`, the `mcp`
-profile of `deploy/compose.rag.yaml`.
+profile of `deploy/compose.rag.yaml`, and the next one as `kalla-mcp-evenemang`, the profile `mcp-evenemang`.
 
 **The holiday calendar's server.** `mcp-evenemang` (`kalla-mcp-evenemang`) runs beside it in the same way, with the
 client, role and client scope `kalla-mcp-evenemang` in the realm. Its one tool, `search_events`, answers from a file here
@@ -466,7 +466,10 @@ slice installed, the line `KALLA_INGESTION_SLICE=` in `deploy/.env` (`--set KALL
 this one empty value on a re-run). The .NET images are tagged `kalla/<service>:latest` (`ContainerImageTag` in
 `Directory.Build.props`). With the `mcp` profile on (`--profiles …,mcp`; it is off by default) the hosted MCP server
 needs its image too: `dotnet publish src/Kalla.Mcp.Kommun -c Release -t:PublishContainer` and `--set
-KALLA_MCP_KOMMUN_IMAGE=kalla/mcp-kommun:latest`. See [production-setup.md](../production-setup.md) for what
+KALLA_MCP_KOMMUN_IMAGE=kalla/mcp-kommun:latest`. `mcp-evenemang` is the same with `src/Kalla.Mcp.Evenemang` and
+`KALLA_MCP_EVENEMANG_IMAGE`, but **it fetches the municipality's real page the moment it starts**: set
+`KALLA_EVENTS_URL` to a page of your own first. `deploy/tests/compose-mcp.sh IMAGE evenemang` starts it with a local
+page over https on networks without a way out. See [production-setup.md](../production-setup.md) for what
 `kalla-bootstrap` generates.
 
 ## Working notes

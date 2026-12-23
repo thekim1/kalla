@@ -95,13 +95,13 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
 
    Compose recreates every container whose image or settings changed. `kalla-bootstrap` runs first, then
    `kalla-migrate`; api, admin and the worker start only after it has finished successfully, so no service runs against
-   an older schema. The worker is stopped before its replacement starts (its leases make the pause harmless; an
-   overlap would exceed its role's connection limit). The parser and ClamAV are recreated only if their image changed.
-   On a host with two slots, `deploy/rolling-update.sh` takes this step's place
+   an older schema. The worker is stopped before its replacement starts (its leases make the pause harmless; an overlap
+   would exceed its role's connection limit). The parser and ClamAV are recreated only if their image changed. On a host
+   with two slots, `deploy/rolling-update.sh` takes this step's place
    ([Updates without downtime](zero-downtime-updates.md#update)): after the slots and the worker it recreates the
-   parser, ClamAV, the renderer, `kalla-mcp-kommun` and `kalla-openwebui` where they run and their image or settings
-   changed, and runs `kalla-openwebui-setup` after Open WebUI. It never replaces the stack's TLS proxy
-   (`kalla-proxy`): where that runs, the script's last lines give the command.
+   parser, ClamAV, the renderer, `kalla-mcp-kommun`, `kalla-mcp-evenemang` and `kalla-openwebui` where they run and
+   their image or settings changed, and runs `kalla-openwebui-setup` after Open WebUI. It never replaces the stack's TLS
+   proxy (`kalla-proxy`): where that runs, the script's last lines give the command.
 8. **Verify:** `dc ps` all healthy, `/health/ready` and `/version` of api and admin, `dc logs kalla-migrate` shows the
    expected migration, a test question in the admin's test panel, and the backup-status metrics are back to normal
    within a few minutes.
@@ -155,7 +155,8 @@ KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
 | `KALLA_RENDERER_IMAGE` | `kalla/renderer` |
 | `OPENWEBUI_IMAGE` | Open WebUI, the profile `openwebui` (pinned in `deploy/compose.rag.yaml`) |
 | `KALLA_PROXY_IMAGE` | nginx of the TLS proxy, the profile `proxy` (pinned in `deploy/compose.rag.yaml`) |
-| `KALLA_MCP_KOMMUN_IMAGE` | `kalla/mcp-kommun`, the hosted MCP server, the profile `mcp` |
+| `KALLA_MCP_KOMMUN_IMAGE` | `kalla/mcp-kommun`, a hosted MCP server, the profile `mcp` |
+| `KALLA_MCP_EVENEMANG_IMAGE` | `kalla/mcp-evenemang`, a hosted MCP server, the profile `mcp-evenemang` |
 
 ## Superuser steps
 

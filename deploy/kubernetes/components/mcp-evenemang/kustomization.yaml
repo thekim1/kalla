@@ -1,0 +1,11 @@
+# The hosted MCP server kalla-mcp-evenemang (tools design §8.6; the holiday calendar), HTTPS on 8443 with its internal
+# certificate (name kalla-mcp-evenemang; create-secrets.sh --mcp-evenemang), reached only by the in-process tool hub of
+# kalla-api and kalla-admin, as ../mcp-kommun, which it does not need. It fetches the calendar's page (Events__SourceUrl)
+# at start and then every hour. In the overlay (../../example): Mcp__Authority in kalla-mcp-evenemang-config, and the
+# cluster's Service CIDR as Tools__HostedNetworks__0 in kalla-api-config and kalla-admin-config. See docs/kubernetes.md,
+# Tools.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - mcp-evenemang.yaml
+  - networkpolicies.yaml

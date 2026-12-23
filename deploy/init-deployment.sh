@@ -31,8 +31,9 @@
 #                            kalla-admin and kalla-worker
 #   --gateway-credential-key-file SERVICE=FILE
 #                            KALLA_<SERVICE>_GATEWAY_KEY: a key issued by hand for api, admin or worker; wins
-#   --profiles LIST          COMPOSE_PROFILES [clamav]: clamav, render, openwebui, proxy and mcp (the hosted MCP server
-#                            kalla-mcp-kommun, which needs --oidc-authority), comma-separated
+#   --profiles LIST          COMPOSE_PROFILES [clamav]: clamav, render, openwebui, proxy, mcp and mcp-evenemang (the hosted
+#                            MCP servers kalla-mcp-kommun and kalla-mcp-evenemang, which need --oidc-authority),
+#                            comma-separated
 #   --backup-target TARGET   KALLA_BACKUP_TARGET, with compose.backup.yaml: a directory on the backup share
 #                            (DIR/pgbackrest and DIR/uploads), s3://ENDPOINT/BUCKET[/PATH], or local (two volumes: test
 #                            hosts only)
@@ -164,6 +165,8 @@ if [[ "$ca" == */deploy/gateway-ca ]] && [ "$ca" != "$state_dir/gateway-ca" ] &&
 fi
 # A first run's profiles: the malware scan. Set and empty (--profiles ''), none.
 [ -n "${val[COMPOSE_PROFILES]+x}" ] || put COMPOSE_PROFILES clamav
+# Compose trims a space after a comma; written without, every check of the list sees the same profiles.
+put COMPOSE_PROFILES "$(get COMPOSE_PROFILES | tr -d ' ')"
 
 ask() { # ask NAME PROMPT: NAME from the terminal unless it has a value; required with --yes
   [ -z "$(get "$1")" ] || return 0
@@ -193,8 +196,15 @@ done
 case "$(get KALLA_GATEWAY_URL)" in https://*) ;; *) die "the gateway's URL is an https:// URL";; esac
 case "$(get KALLA_OIDC_AUTHORITY)" in ""|https://*) ;; *) die "the sign-in provider's address is an https:// URL";; esac
 for p in $(get COMPOSE_PROFILES | tr ',' ' '); do
-  case "$p" in clamav|render|openwebui|proxy|mcp) ;; *) die "unknown profile $p: clamav, render, openwebui, proxy or mcp";; esac
+  case "$p" in clamav|render|openwebui|proxy|mcp|mcp-evenemang) ;; *) die "unknown profile $p: clamav, render, openwebui, proxy, mcp or mcp-evenemang";; esac
 done
+case "$(get KALLA_EVENTS_URL)" in ""|https://*) ;; *) die "KALLA_EVENTS_URL is an https:// URL";; esac
+# Before the release that first has its image, the server's default image is a placeholder: said here, since Docker's own
+# error is only that it cannot pull it.
+if [[ ",$(get COMPOSE_PROFILES)," == *,mcp-evenemang,* ]] && [ -z "$(get KALLA_MCP_EVENEMANG_IMAGE)" ] \
+    && grep -q 'KALLA_MCP_EVENEMANG_IMAGE:-[^}]*:unreleased@' "$here/compose.rag.yaml"; then
+  die "the profile mcp-evenemang: these files are from before the first release with kalla-mcp-evenemang's image. Use a release that has it, or --set KALLA_MCP_EVENEMANG_IMAGE=IMAGE with one you built (docs/tools.md)"
+fi
 for o in $overlays; do
   case "$o" in backup|hardened|host-24g|clamav-conf|rolling|host-paths) ;; *) die "unknown overlay $o";; esac
 done
@@ -292,10 +302,15 @@ echo "  $here/escrow-keys.sh /media/<escrow>    # every key a restored database 
 if [[ "$overlays" == *" hardened "* ]] && [ -z "$(get KALLA_OIDC_AUTHORITY)" ]; then
   echo "The host firewall lets kalla-admin reach no sign-in provider yet: run again with --oidc-authority URL."
 fi
-# The hosted MCP server (profile mcp, docs/tools.md): it checks tokens against the declared provider,
+# The hosted MCP servers (profiles mcp and mcp-evenemang, docs/tools.md): each checks tokens against the declared provider,
 # and the tool hub asks for them as kalla-tools.
-if [[ ",$(get COMPOSE_PROFILES)," == *,mcp,* ]]; then
+tool_servers=0
+for p in mcp:kalla-mcp-kommun mcp-evenemang:kalla-mcp-evenemang; do
+  [[ ",$(get COMPOSE_PROFILES)," == *",${p%%:*},"* ]] || continue
+  tool_servers=1
   [ -n "$(get KALLA_OIDC_AUTHORITY)" ] \
-    || echo "The profile mcp needs the sign-in provider: run again with --oidc-authority URL (kalla-mcp-kommun checks tokens against it)."
+    || echo "The profile ${p%%:*} needs the sign-in provider: run again with --oidc-authority URL (${p#*:} checks tokens against it)."
+done
+if [ "$tool_servers" = 1 ]; then
   [ -n "$(get KALLA_TOOLS_CLIENT_SECRET)" ] || echo "The tool identity kalla-tools has no client secret (Keycloak): --set-file KALLA_TOOLS_CLIENT_SECRET=FILE, the value in the realm's rag-additions.tools.json (on Entra its certificate instead: docs/tools.md)."
 fi

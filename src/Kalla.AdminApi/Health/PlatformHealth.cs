@@ -50,7 +50,7 @@ public static class HealthPartKinds
     /// <summary>The AI gateway: its version and kalla-admin's last read of its context.</summary>
     public const string Gateway = "gateway";
 
-    /// <summary><c>kalla-mcp-kommun</c> when it is registered: the tool hub's last drift poll or connection test.</summary>
+    /// <summary>Each of <see cref="PlatformHealth.OwnToolServers"/> that is registered: the tool hub's last drift poll or connection test.</summary>
     public const string ToolServer = "tool_server";
 }
 
@@ -67,7 +67,7 @@ public sealed record HealthInstanceDto(Guid InstanceId, string Slot, string Buil
 
 /// <summary>
 /// One row of Platform → Health. <see cref="Id"/> is stable across reads; <see cref="Service"/> the deployed service
-/// (<c>kalla-api</c>, <c>kalla-worker</c>, <c>parser</c>, <c>postgres</c>, <c>gateway</c>, <c>kalla-mcp-kommun</c>) and
+/// (<c>kalla-api</c>, <c>kalla-worker</c>, <c>parser</c>, <c>postgres</c>, <c>gateway</c>, <c>kalla-mcp-kommun</c>, …) and
 /// <see cref="Name"/> the row's own name (a slot, a worker's host). <see cref="Version"/> is the version the live instances report
 /// when they agree (else the last one seen); <see cref="Versions"/> every version the live instances of the service report, more
 /// than one being <see cref="VersionMismatch"/>. <see cref="Attention"/>: unhealthy, or silent and not replaced (Home's item).
@@ -88,13 +88,16 @@ public sealed record DatabaseFacts(string? LastMigration, string ServerVersion, 
 /// <summary>The gateway part's inputs: kalla-admin's context reads (the organisation sync) and the version it last read.</summary>
 public sealed record GatewayFacts(bool Configured, string? Version, DateTimeOffset? LastRunAt, DateTimeOffset? LastSuccessAt, int ConsecutiveFailures);
 
-/// <summary>A registered <c>kalla-mcp-kommun</c> and its last check in this kalla-admin instance (null before the first).</summary>
-public sealed record ToolServerFacts(Guid Id, string State, DateTimeOffset? LastDiscoveredAt, ToolServerLastCheck? LastCheck);
+/// <summary>
+/// A registered server of <see cref="PlatformHealth.OwnToolServers"/> (<see cref="Service"/> its name there) and its last check
+/// in this kalla-admin instance (null before the first).
+/// </summary>
+public sealed record ToolServerFacts(string Service, Guid Id, string State, DateTimeOffset? LastDiscoveredAt, ToolServerLastCheck? LastCheck);
 
 /// <summary>
 /// Platform → Health (proposal health-page, <i>The design</i> 2): every deployed part with its state and version, from the rows
-/// each service writes (<c>config."ServiceInstances"</c>), the database, kalla-admin's view of the gateway and of the tool hub's
-/// own server. Nobody is polled across networks: the parser, the renderer and ClamAV are what the workers report.
+/// each service writes (<c>config."ServiceInstances"</c>), the database, kalla-admin's view of the gateway and of the platform's
+/// own tool servers. Nobody is polled across networks: the parser, the renderer and ClamAV are what the workers report.
 /// <para>The rules (<see cref="Build"/>):</para>
 /// <list type="bullet">
 /// <item>An instance is <i>silent</i> when its last heartbeat is <see cref="SilentAfter"/> old or older, judged by the database's
@@ -125,8 +128,11 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
     /// <summary>How long before a silent instance's last heartbeat its replacement may have started (a drain is 330 s at most).</summary>
     public static readonly TimeSpan ReplacementWindow = TimeSpan.FromMinutes(10);
 
-    /// <summary>The host a registered <c>kalla-mcp-kommun</c>'s address names (docs/tools.md: <c>https://kalla-mcp-kommun:8443/mcp</c>).</summary>
-    public const string McpKommun = "kalla-mcp-kommun";
+    /// <summary>
+    /// The hosted MCP servers of the deployment files, in the page's order, each by the host its registered address names
+    /// (docs/tools.md: <c>https://kalla-mcp-kommun:8443/mcp</c>). One that is not registered has no row.
+    /// </summary>
+    public static IReadOnlyList<string> OwnToolServers { get; } = ["kalla-mcp-kommun", "kalla-mcp-evenemang"];
 
     /// <summary>The worker's checks of services it alone reaches, each a part of its own.</summary>
     public static IReadOnlyList<string> DependencyChecks { get; } = ["parser", "renderer", "clamav"];
@@ -153,8 +159,8 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
         var status = organisation.Status;
         var gateway = new GatewayFacts(status.Enabled, features.Version ?? status.Gateway?.Version, status.LastRunAt, status.LastSuccessAt, status.ConsecutiveFailures);
         var servers = (await db.ToolServers.AsNoTracking().Select(s => new { s.Id, s.Url, s.State, s.LastDiscoveredAt }).ToListAsync(ct))
-            .Where(s => IsMcpKommun(s.Url))
-            .Select(s => new ToolServerFacts(s.Id, s.State, s.LastDiscoveredAt, monitor.LastCheck(s.Id))).ToList();
+            .Select(s => (Service: OwnToolServer(s.Url), Server: s)).Where(s => s.Service is not null)
+            .Select(s => new ToolServerFacts(s.Service!, s.Server.Id, s.Server.State, s.Server.LastDiscoveredAt, monitor.LastCheck(s.Server.Id))).ToList();
         return Build(clock.Now, rows, database, gateway, servers);
     }
 
@@ -178,10 +184,11 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
     [LoggerMessage(Level = LogLevel.Warning, Message = "Platform health could not be read for Home ({Error}); Home shows no health item")]
     private static partial void LogReadFailed(ILogger logger, string error);
 
-    /// <summary>Whether a tool server's address is the platform's own <c>kalla-mcp-kommun</c> (its host, or a host under it).</summary>
-    public static bool IsMcpKommun(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-        (uri.Host.Equals(McpKommun, StringComparison.OrdinalIgnoreCase) || uri.Host.StartsWith(McpKommun + ".", StringComparison.OrdinalIgnoreCase));
+    /// <summary>Which of <see cref="OwnToolServers"/> a tool server's address is (its host, or a host under it); null for any other.</summary>
+    public static string? OwnToolServer(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? OwnToolServers.FirstOrDefault(s => uri.Host.Equals(s, StringComparison.OrdinalIgnoreCase) || uri.Host.StartsWith(s + ".", StringComparison.OrdinalIgnoreCase))
+            : null;
 
     /// <summary>The page from its inputs at <paramref name="now"/> (the database's clock); see the class for the rules.</summary>
     public static PlatformHealthDto Build(DateTimeOffset now, IReadOnlyList<ServiceInstance> rows, DatabaseFacts database, GatewayFacts gateway,
@@ -211,7 +218,7 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
         }
 
         parts.AddRange(DependencyParts(instances));
-        parts.AddRange(toolServers.Select(ToolServerPart));
+        parts.AddRange(OwnToolServers.SelectMany(name => toolServers.Where(s => s.Service == name)).Select(ToolServerPart));
         parts.Add(DatabasePart(now, database));
         parts.Add(GatewayPart(gateway));
         return new PlatformHealthDto(now, (int)SilentAfter.TotalSeconds, parts);
@@ -334,7 +341,7 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
             state = HealthStates.Degraded;
         }
 
-        return new HealthPartDto($"tool_server:{server.Id}", HealthPartKinds.ToolServer, McpKommun, McpKommun, state, state == HealthStates.Unhealthy, false, null, [],
+        return new HealthPartDto($"tool_server:{server.Id}", HealthPartKinds.ToolServer, server.Service, server.Service, state, state == HealthStates.Unhealthy, false, null, [],
             false, lastSeen, 0, [], [], details);
     }
 
