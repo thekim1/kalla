@@ -1,7 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.15.0`** (2026-12-23, on Fors `v0.16.0`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
+release `v0.15.1`** (2026-12-23, on Fors `v0.16.0`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
 knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
 [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -37,6 +37,16 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   up with `main` by merging it, not rebasing.
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
+
+## State (2026-12-23, 09:00: thekim1's session)
+
+- **`v0.15.1`, a security release** (K-57 #1691, #1692): two reviewers broke the output filter, so it was rewritten with one
+  default-deny rule for every answer (chat design §9.4), and Open WebUI is locked down as a second barrier. **When its
+  image is bumped**, check both again: the filter relies on what that version does to the text afterwards.
+- **K-55** (#1690): the events server reads the real page; while it was tested, runs on one machine fetched that page by
+  mistake (at most about 39 requests), and the tests now refuse such a start. K-56 is ready.
+- **#1688:** pinned Debian security packages can leave the mirror and break a release build, as pgBackRest's did in
+  `v0.15.0`'s first dry run (#1687).
 
 ## State (2026-12-22, 22:30: thekim1's session)
 
@@ -98,7 +108,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
    when a stopped update runs again), #1667 (a second *reject* while one is queued), #1668 (a restored sync job swallows
    the forced one), #1678, #1682, #1675, #1652 (Fors's UI kit) and #1559 (the backend suite's memory). Put them to the
    user in a design session.
-2. **After the tag:** the VM's update to `v0.15.0` first, a crawl of umea.se there, then the other stacks (user,
+2. **After the tag:** the VM's update to `v0.15.1` first, a crawl of umea.se there, then the other stacks (user,
    2026-12-22).
 3. **Fors:** its `Directory.Build.targets` still pins the aspnet build `ec3eec86…`; tell its side (thekim1) that
    `sha256:d423e62c…` carries libc6 8.13 (#1629).
@@ -106,7 +116,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 ## Next
 
 1. **The queue** is thekim1's unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
-   K-49, K-50, K-51 (live), K-55, K-57, K-60, K-65. K-61 to K-64 follow in order; K-56 waits on K-55. A-55 stays held.
+   K-49, K-50, K-51 (live), K-56, K-60, K-65. K-61 to K-64 follow in order; K-58 waits on K-56 and the user. A-55 stays held.
 2. **Review thekim1's pull requests and issues as they come:** a fresh-context review of each against the code, and a
    second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
    PR number. Before merging, re-read the PR's review state.

@@ -32,6 +32,7 @@ truth.
 | `v0.14.0` (2026-12-11) | **Ingestion breadth and the security updates**: one crawl frontier and one request per page for every source (A-50), a rendered page as one visit (A-54), embedding concurrency that adapts to the gateway (A-53), legacy and macro-enabled Office files (A-47, A-49), site profiles learned again after a redesign with proposals to approve or reject (A-46, B-101); the handbook search on by default, recall@5 83.3% (K-12); the docs by reader (K-7 to K-11); the flaky-test fixes (K-13 to K-19); .NET 10.0.16 and the images' Debian, ClamAV and glibc fixes; on Fors `v0.15.0` |
 | `v0.14.1` (2026-12-13) | **One crawl releaser, the database image kept, and the image-scan fixes**: one releaser paces every host for all the sources that crawl it, one fetch per page (A-51, with #1423's `Crawl-delay` from the first request); a release reuses the previous `kalla/postgres` image when nothing it is built from changed, so this update leaves the database running (K-20, #1469); the parser on Debian's snapshot of 2026-12-09 with LibreOffice 26.8.3 (#1454), the renderer's Ubuntu fixes and Node 26.15.0 (#1463); rolling from 0.14.0; on Fors `v0.15.0` |
 | `v0.15.0` (2026-12-23) | **Personal-data decisions, the self-learning crawl and Fors 0.16.0**: approve, false positive and reject in the personal-data review (K-33 to K-35, K-53), a website learned again with its changes shown, one-click restore and rejected proposals that stay rejected (K-45 to K-48, K-67), content kept when a website starts to need a sign-in (K-59), *Platform → Health* (K-1), backup and restore of the Portainer stack (K-32), telemetry variables and alerts of its own (K-31), audit and quarantine retention (K-43), pgvector 1.0.0 updated by the deployment (K-52); on Fors `v0.16.0` |
+| `v0.15.1` (2026-12-23) | **A security release**: one strict rule for what an answer may link to (K-57), the bundled Open WebUI loads nothing from other sites and runs no code from an answer (#1692), and the events server reads the page every hour, not deployed yet (K-55); on Fors `v0.16.0` |
 
 What is left before go-live is live work, and every step of it waits on an input from people. **P2 code is built
 beside it since `v0.9.0`** (user, 2026-11-20; Decisions "P2 starts before go-live"): *P2 Broaden* below.
@@ -85,13 +86,13 @@ table says "user".
 
 The code work is the item queue ([`work/items/`](work/items/README.md)): each item file holds its own status, and
 `python3 -I scripts/plan-entries.py queue --all` lists them. What each release shipped is in *Done* above; what `main`
-has built since `v0.15.0` is in [`changes/`](../changes/README.md) (`python3 -I scripts/unreleased.py show`). Open, by
+has built since `v0.15.1` is in [`changes/`](../changes/README.md) (`python3 -I scripts/unreleased.py show`). Open, by
 theme:
 
 | Theme | Open items |
 |---|---|
 | **Sources that need a sign-in** (user, 2026-12-22, #1658; [`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)) | Today's faults at a sign-in wall are fixed (K-59); next are closed sources with rules that follow the content (K-60 to K-62), the first credentials (K-63, K-64) and a spike of single sign-on (K-65) |
-| **Events tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)) | The server and its tool are built on a fixture; left are the hourly fetch (K-55), the deployment, off by default (K-56), the event's link in the answer (K-57) and a live run that waits for the user (K-58) |
+| **Events tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)) | The server, its hourly fetch and the event's link in the answer are built; left are the deployment, off by default (K-56), and a live run that waits for the user (K-58) |
 | **Self-learning crawl** (user, 2026-12-20; [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)) | A parse-rule page with a preview of an unsaved rule (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51) |
 | **Faults** | A flaky accessibility case (K-21); a personal-data decision that is audited but dropped (K-66, #1617) |
 | **Held** (user, 2026-11-29) | The renderer's asset cache (A-55) |

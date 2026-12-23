@@ -1,6 +1,6 @@
 # Architecture diagrams
 
-Mermaid views of Källa **as built at v0.15.0**. They summarise; [`decisions.md`](decisions.md) and the design
+Mermaid views of Källa **as built at v0.15.1**. They summarise; [`decisions.md`](decisions.md) and the design
 documents bind, and where a diagram differs from them, they win and the diagram is a bug to report. Sources: services,
 networks and profiles [`platform/repo-and-deployment.md`](platform/repo-and-deployment.md) §3, §6 and
 [`../deploy/compose.rag.yaml`](../deploy/compose.rag.yaml); data ownership
