@@ -178,6 +178,10 @@ with an implied-roles map as the gateway does (`ui/stores/auth.ts:10-15`, `:60-6
   claim values. Department rows wait for a data-plane token that carries departments (#1190). Sharing and access over
   MCP are independent: neither grants the other. The Sharing tab (§5.5.2) shows it below the sharing, to `Manage` only,
   and saves it with the same save bar after the sharing.
+  **Closed sources** (Decisions "Sources that need a sign-in"): marking a source as not open to everyone is `Manage`, also
+  while it is created, and it isn't taken back; so is another host in a closed source. Letting token callers search a
+  closed knowledge base is `Admin`, audited, and off again when a closed source or a host is added. A department the
+  knowledge base is shared with also sees that it has such a website, and its host.
 - **Changing the owner department** (Decisions "Moving to another department"; `Admin` only, #811): *Change
   department* on a knowledge base or an assistant moves it, its sources, documents, runs, versions and test questions
   with it. First `…/move/impact` says what the move does, then `…/move` does it with the impact's token (a hash of the
@@ -414,6 +418,8 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 
 | Method and path | Policy | Notes |
 |---|---|---|
+| `PUT /api/collections/{id}/mcp` `{ allowed, version }` | Admin | lets token callers search a closed collection, or stops them; an open one is `collection_not_closed` |
+| `POST /api/sources/{id}/close` `{ closed: { readers, everyoneGetsAnswers, ownerAgreed, ownerAgreedBy, ownerAgreedOn }, version }` | Manage | marks a crawl or URL-list source closed (V40, V41); the same `closed` on `POST /api/collections/{id}/sources` marks it from the start; refused on `PUT` |
 | `GET /api/collections/{id}/sources` | Read | the collection's sources, each with its live document count (`documents`, §5.5.2) and `lastRun` (id, state, start, end) |
 | `POST /api/collections/{id}/sources`, `GET/PUT/DELETE /api/sources/{id}` | Edit / Manage (delete) | settings per `contracts/sources/v1/{type}.schema.json`; template + parameters (§6.1); schedule default per type; `ContainsThirdPartyText` (default true) writable by `Admin` only (tools §5.4, V13); delete: a soft delete at any time, a running run is cancelled, and the worker soft-deletes the source's documents at once (data-model §8), so nothing of it is found from then on |
 | `POST /api/sources/preflight` | Edit | unsaved settings → `preview` `preflight` job (§4.7) |
@@ -827,6 +833,20 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 - **Code:** `gateway_key_invalid` (unknown, not active, another department), `gateway_key_residency`, `gateway_key_model` (`affected[]` = the models the key's list and the residency cases don't explain), `gateway_key_model_residency` and `gateway_key_embedding_residency` (#720: the key allows the model, but within the ceiling it runs only at residencies the key doesn't allow; params `key`, `model`, `modelResidencies`, `keyResidencies`; the embedding variant names the knowledge base's embedding model, recognised by the mirror's `ModelKind`), `gateway_key_required` (409), `gateway_key_system_prompt` (warning only); `gateway_unavailable` (503)
 - **Re-checked when:** object save (key, level, audience); draft save (warnings on the version's models and links: the draft's problem list runs publish's check as the key, so *Fix these before you publish* shows every refusal publish would give, and `gateway_unavailable` when the gateway does not answer, user 2026-12-13, #1260); publish; restore; key sync (a key turned unusable or narrowed: an attention item, §5.5.1)
 - **Source:** cost-attribution §4.2, data-model §2.1
+
+#### V40 The level of a closed source
+
+- **Rule:** a closed source and its collection are never `public`, and neither level is lowered, until the source is deleted and its documents are purged. A source that was fetched at a lower level, or is about to be, isn't marked
+- **Code:** `closed_never_public`, `closed_level_lowered`, `closed_fetched_lower`
+- **Re-checked when:** the mark; source save; collection save; by the database on every write
+- **Source:** Decisions "Sources that need a sign-in", data-model §2.1
+
+#### V41 The answers that mark a source closed
+
+- **Rule:** a source is marked closed only with the readers `everyone` and both confirmations, with who agreed for the site's owner and when; a new host in it needs `Manage`
+- **Code:** `closed_readers_some`, `closed_readers_mixed`, `closed_not_confirmed`, `closed_manage_only`, `closed_host_manage_only`
+- **Re-checked when:** the mark; source create; source save (a new host)
+- **Source:** Decisions "Sources that need a sign-in", `proposals/signed-in-sources.md` (*Choice 2*)
 
 
 ### 4.7 Jobs for the worker
@@ -1393,6 +1413,12 @@ Overview has the *Cost* card of §8.6 (indexing and evaluation, last 30 days) an
 is shown in the drawer after **Save** with the affected objects by name.
 
 #### 5.5.3 Source (website) and the deletion decision
+
+**A website that isn't open to everyone.** *Add source* asks *Is the website open to everyone?*; *No* asks who can read the
+pages today (three answers, one accepted) and the two confirmations, once. A source that exists is marked with *Not open to
+everyone…* in its ⋯ menu. The badge *Not open to everyone* stands on the source, its knowledge base and in the lists. The
+Sharing tab has a box under *Access over MCP* with *Allow MCP clients* (`Admin`), and a line that names the host stands
+beside a wider sharing and beside an app without users of its own.
 
 ```
 Knowledge bases / Bygglov /

@@ -1228,7 +1228,7 @@ description and contact per assistant; diff, test questions, templates, copy and
 
 Departments own all content; the platform team owns none. A knowledge base, with a contact person, is shared with its
 own department (default), selected departments or the whole municipality, used read-only through the linking department's assistants,
-and that department sees only its name, owner, level, contact and topics; "whole municipality" means every active
+and that department sees only its name, owner, level, contact and topics, and that it has a website that isn't open to everyone, with its host; "whole municipality" means every active
 department in the gateway's catalogue (municipal companies only when it lists them); narrowing is refused while another department's published assistant links
 it. Topics are path-rule tags, optional on links and uploads. Teams are hidden in create forms: the owner team is the creator's first team in the department,
 changeable under ⋯. The Map is a table in P1b. Detail: `admin/design.md`
