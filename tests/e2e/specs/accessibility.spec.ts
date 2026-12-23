@@ -974,7 +974,12 @@ test('the tool server pages pass axe in the three themes and at three widths, an
       const name = tools[0].name
       await scanDialog(`access drawer ${theme}`, () => page.getByRole('button', { name: `Access to ${name}` }).click())
       const review = page.getByRole('button', { name: `Review the definition of ${name}` })
-      if (await review.count()) await scanDialog(`definition drawer ${theme}`, () => review.first().click())
+      if (await review.count()) {
+        await scanDialog(`definition drawer ${theme}`, async () => {
+          await review.first().click()
+          await expect(page.getByTestId('schema')).not.toBeEmpty() // the definition has loaded: the boxes that scroll are there
+        })
+      }
     }
     if (assistant) {
       await ready(page, `/assistants/${assistant.id}`)

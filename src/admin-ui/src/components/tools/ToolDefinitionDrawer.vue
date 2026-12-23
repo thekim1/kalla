@@ -137,11 +137,15 @@ const rows = computed(() => {
         </div>
         <div>
           <p class="text-small text-fg-2">{{ L.inputSchema }}</p>
-          <pre class="max-h-80 overflow-auto rounded-control bg-surface-2 p-3 font-mono text-small" data-test="schema">{{ canonicalJson(definition.inputSchema) }}</pre>
+          <!-- A box that scrolls takes the focus, so the keyboard can scroll it (WCAG 2.1.1; #1676). -->
+          <pre class="max-h-80 overflow-auto rounded-control bg-surface-2 p-3 font-mono text-small" tabindex="0" role="group" :aria-label="L.inputSchema" data-test="schema">{{ canonicalJson(definition.inputSchema) }}</pre>
         </div>
         <div>
           <p class="text-small text-fg-2">{{ L.annotations }}</p>
-          <pre v-if="definition.annotations" class="overflow-auto rounded-control bg-surface-2 p-3 font-mono text-small">{{ canonicalJson(definition.annotations) }}</pre>
+          <pre
+            v-if="definition.annotations" class="overflow-auto rounded-control bg-surface-2 p-3 font-mono text-small"
+            tabindex="0" role="group" :aria-label="L.annotations" data-test="annotations"
+          >{{ canonicalJson(definition.annotations) }}</pre>
           <p v-else class="text-fg-3">{{ L.noAnnotations }}</p>
         </div>
         <p class="break-all font-mono text-small text-fg-3">{{ L.hash }}: {{ definition.hash }}</p>
@@ -161,7 +165,10 @@ const rows = computed(() => {
         <p v-if="diff.length === 0" class="text-fg-3">{{ L.diffNone }}</p>
         <div v-for="field in diff" :key="field.field" class="grid gap-1" :data-test="`diff-${field.field}`">
           <p class="text-small text-fg-2">{{ L.diffField[field.field] }}</p>
-          <pre class="max-h-80 overflow-auto rounded-control border border-border p-2 font-mono text-small"><template v-for="(line, i) in field.lines" :key="i"><span
+          <pre
+            class="max-h-80 overflow-auto rounded-control border border-border p-2 font-mono text-small"
+            tabindex="0" role="group" :aria-label="L.diffField[field.field]"
+          ><template v-for="(line, i) in field.lines" :key="i"><span
             :class="line.kind === 'removed' ? 'block bg-danger-soft text-danger' : line.kind === 'added' ? 'block bg-ok-soft text-ok' : 'block'"
             :data-kind="line.kind"
           ><span class="sr-only">{{ line.kind === 'removed' ? L.removedLine : line.kind === 'added' ? L.addedLine : '' }} </span>{{ line.kind === 'removed' ? '− ' : line.kind === 'added' ? '+ ' : '  ' }}{{ line.text }}</span></template></pre>

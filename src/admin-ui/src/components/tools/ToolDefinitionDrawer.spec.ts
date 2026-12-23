@@ -56,6 +56,17 @@ describe('the definition drawer (tools design §4.4, §4.5; B-98)', () => {
     expect(q('[data-test=definition-status]')!.textContent).toContain(TOOL_DEFINITION.pending)
   })
 
+  it('lets the keyboard reach every box that scrolls, by name (#1676)', async () => {
+    signedInAs('rag-platform-admin')
+    await open({ platformAdmin: true, systemOwner: false })
+    const boxes = [...body().querySelectorAll<HTMLElement>('[data-test=definition] pre')]
+    expect(boxes.map((b) => [b.tabIndex, b.getAttribute('role'), b.getAttribute('aria-label')])).toEqual([
+      [0, 'group', TOOL_DEFINITION.inputSchema],
+      [0, 'group', TOOL_DEFINITION.annotations],
+      [0, 'group', TOOL_DEFINITION.diffField.description],
+    ])
+  })
+
   it('asks a platform admin to confirm the tool only reads, then records the approval', async () => {
     signedInAs('rag-platform-admin')
     const approve = vi.spyOn(api.toolDefinitions, 'approve').mockResolvedValue({ ...base, approvals: [{ approverKind: 'platform-admin', approver: 'anna', comment: 'Läst', approvedAt: '2026-12-02T10:00:00Z' }] })
