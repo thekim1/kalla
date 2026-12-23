@@ -97,7 +97,7 @@ feature that is not built yet, so a SIEM rule can be written for it now.
   - the access check's deny codes, each explained in Help's *Deny codes* reference: `config_unconfirmed`,
     `client_unknown`, `client_disabled`, `client_not_allowed`, `credential_not_allowed`, `subject_not_allowed`,
     `permission_missing`, `not_found`, `key_scope`, `ceiling_exceeded`, `anonymous_not_allowed`,
-    `client_stores_history`, `audience_mismatch`, `membership_unavailable`;
+    `client_stores_history`, `closed_collection`, `audience_mismatch`, `membership_unavailable`;
   - `conversation_not_owned`;
   - the tool hub's reasons for a refused call (`Action` `tool.call`, `ResourceType` `tool`, `ResourceId` the tool's
     id): `tool_not_allowed` (not in the run's tools: not linked, its skill not active, or not usable),
