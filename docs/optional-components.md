@@ -236,6 +236,11 @@ own OIDC client (`open-webui` on Keycloak; on Entra ID `kalla-open-webui`, with 
 start; an admin's edit in Open WebUI lasts until the next restart. Its fixed input warning (`WEBUI_BANNERS`) still shows
 a close button, and a closed banner returns on the next reload.
 
+**Code in an answer is shown, not run.** Open WebUI can show HTML and SVG code from an answer as a page. In this
+deployment that preview does not open by itself, runs no script and loads nothing from any address (`IFRAME_CSP` and
+`DEFAULT_INTERFACE_SETTINGS` in the Compose file). A person can switch the preview on under *Settings → Interface*;
+`IFRAME_CSP` still applies then.
+
 ### Open WebUI's key for kalla-api
 
 `kalla-bootstrap` generates Open WebUI's key for kalla-api once (`kalla-secrets/.openwebui-rag-api-key`, given to Open

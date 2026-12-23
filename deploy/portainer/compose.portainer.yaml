@@ -979,6 +979,10 @@ services:
       DEFAULT_MODEL_METADATA: '{"capabilities":{"builtin_tools":false}}'
       ENABLE_WEB_SEARCH: "false"
       ENABLE_CODE_EXECUTION: "false"
+      # An answer's code is shown, never run: the preview of HTML and SVG blocks does not open by itself, runs no script and
+      # loads nothing (Open WebUI 0.12.5 opens it at once and lets it do all three). The first holds whatever a user sets.
+      IFRAME_CSP: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+      DEFAULT_INTERFACE_SETTINGS: '{"detectArtifacts":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}'
       ENABLE_CODE_INTERPRETER: "false"
       ENABLE_IMAGE_GENERATION: "false"
       USER_PERMISSIONS_FEATURES_WEB_SEARCH: "false"

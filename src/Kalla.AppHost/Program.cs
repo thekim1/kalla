@@ -594,6 +594,9 @@ if (builder.ExecutionContext.IsRunMode && builder.Configuration.GetValue("OpenWe
         .WithEnvironment("ENABLE_CONTEXT_COMPACTION", "false")
         .WithEnvironment("ENABLE_WEB_SEARCH", "false")
         .WithEnvironment("ENABLE_CODE_EXECUTION", "false")
+        // As kalla-openwebui in deploy/compose.rag.yaml: an answer's code is shown, never run, and its preview loads nothing.
+        .WithEnvironment("IFRAME_CSP", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'")
+        .WithEnvironment("DEFAULT_INTERFACE_SETTINGS", """{"detectArtifacts":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}""")
         .WithEnvironment("ENABLE_CODE_INTERPRETER", "false")
         .WithEnvironment("ENABLE_IMAGE_GENERATION", "false")
         .WithEnvironment("USER_PERMISSIONS_CHAT_FILE_UPLOAD", "false")

@@ -90,6 +90,13 @@ is kalla-bootstrap KALLA_ADMIN_HOST rag-admin.example.se "kalla-admin's host nam
 is kalla-bootstrap KALLA_OPENWEBUI_HOST chat.example.se "Open WebUI's host name is unchanged"
 is kalla-api Knowledge__PublicBaseUrl https://rag.example.se "kalla-api's public URL is unchanged"
 is kalla-openwebui WEBUI_URL https://chat.example.se "Open WebUI's address is unchanged"
+is kalla-openwebui IFRAME_CSP "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'" \
+  "Open WebUI's preview of an answer's code loads nothing"
+if [ "$(jq -r '.services["kalla-openwebui"].environment.DEFAULT_INTERFACE_SETTINGS | fromjson | [.detectArtifacts, .iframeSandboxAllowScripts, .iframeSandboxAllowForms, .iframeSandboxAllowDownloads, .iframeSandboxAllowSameOrigin] | any' "$work/out.json")" = false ]; then
+  ok "Open WebUI's preview does not open by itself and runs nothing"
+else
+  fail "Open WebUI's preview opens by itself or may run something (DEFAULT_INTERFACE_SETTINGS)"
+fi
 is bootstrap FORS_GATEWAY_HOST llm.example.se "the gateway's host name is unchanged"
 is bootstrap FORS_ADMIN_HOST llm-admin.example.se "the gateway admin's host name is unchanged"
 is adminapi Oidc__Authority "$authority" "the gateway's admin keeps its authority"
