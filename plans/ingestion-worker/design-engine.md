@@ -1028,12 +1028,29 @@ round trips use `NpgsqlBatch` (to-verify #19, #20); `Multiplexing` is not used.
 | Rollback | same as publish |
 | New site-profile version for a host | `reprocess` of the host's HTML documents in each source crawling it (6b) |
 | Source paused or deleted | queued jobs of its runs end `cancelled` at start (`source.paused`); running jobs finish their current stage and do not swap; run → `cancelled` |
-| Source level changed (identity change) | full re-sync into the new level (6b); jobs at the old level fail the swap check (`source.reclassified`) and end `cancelled` |
+| Source level changed (identity change) | full re-sync into the new level (6b); jobs at the old level fail the swap check (`source.reclassified`) and end `cancelled`; below |
 | Collection made `public` | its live sets are re-run from `personal-data` (the name check may now be required, 6c §9.6); a flagged set not covered by its document's clearance becomes `held` at once (per document: state and `DeletedAt` on its chunks, batched per collection) |
 | Collection made non-`public` | its `held` sets become `live` (per document: state, `DeletedAt` cleared on its chunks), except a rejected document's, which stay `held` |
 | Source settings: `cosmetic` / `behaviour` / `scope` / `identity` | nothing / next sync / sync with the smallest plan / full re-sync (6b) |
 | Template updated | nothing until a pipeline adopts the new version (§13.3) |
 | Stage version removed from a release | publish refuses it; running published versions keep working while a supporting instance lives (§5.2) |
+
+**A source's level changes** (#1708, K-69). The level decides how text is stored (its blob area and encryption), so a new
+level is a new copy, never a new label on the old one:
+
+1. The change queues a sync of the source at once. It sends no validators and skips nothing by `lastmod`, since a 304 would
+   point at raw content the new level doesn't have. An upload source's files are written again at the new level instead, and
+   reprocessed from `detect`.
+2. A document fetched or uploaded at a level other than its own takes the source's level in the fetch commit and counts as new
+   content, also with an unchanged hash: a new execution, whose outputs, chunk set and jobs are at the new level.
+3. The old chunk set answers until the new one is swapped in; access follows the knowledge base's level all the while. It is not
+   kept for a rollback: it is deleted at the swap, not after 14 days. A set of another level than its document is never swapped
+   back.
+4. What the old level held is tombstoned when nothing else at that level uses it: the raw content and its link list, the upload
+   blobs, the parse and stage outputs. The blob purge delay applies as to any tombstone (data-model §9).
+5. A job that carries the old level writes nothing after the change: it fails the fence with `source.reclassified`.
+6. A page the site no longer has keeps its old level until it is deleted as any page not seen, and the source's page says how many
+   documents are still stored at the old level until none is.
 
 ## 16. Failure modes and recovery
 

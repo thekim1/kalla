@@ -717,6 +717,18 @@ const DATA = {
    ]
   },
   {
+   "id": "K-69",
+   "status": "waiting",
+   "order": 811,
+   "area": "worker",
+   "wave": "Sources that need a sign-in (user, 2026-12-22)",
+   "title": "A source's new level reaches the documents it has (#1708)",
+   "file": "k-69-source-level-change.md",
+   "waits": [
+    "K-60"
+   ]
+  },
+  {
    "id": "K-61",
    "status": "waiting",
    "order": 814,
@@ -737,7 +749,8 @@ const DATA = {
    "title": "A closed source has its own frontier and raw content (#1658)",
    "file": "k-62-closed-source-partition.md",
    "waits": [
-    "K-60"
+    "K-60",
+    "K-69"
    ]
   },
   {
@@ -837,7 +850,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
-     self-learning crawl (K-49 to K-51), the events tool (K-56, K-58), sources that need a sign-in (K-60 to K-65, K-68), the held A-55 and the live checks.</p></div>`,
+     self-learning crawl (K-49 to K-51), the events tool (K-56, K-58), sources that need a sign-in (K-60 to K-65, K-68, K-69), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 
