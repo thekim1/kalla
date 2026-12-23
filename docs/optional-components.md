@@ -237,11 +237,12 @@ start; an admin's edit in Open WebUI lasts until the next restart. Its fixed inp
 a close button, and a closed banner returns on the next reload.
 
 **What a chat may load and run.** The page loads nothing from other sites (`CONTENT_SECURITY_POLICY` in the Compose file),
-so an image or a frame in an answer or a cited document stays empty. Code in an answer is shown, not run: Open WebUI's
-preview of HTML and SVG code does not open by itself, runs no script and loads nothing (`IFRAME_CSP`,
-`DEFAULT_INTERFACE_SETTINGS`), and the text behind a citation is shown as plain text. A person can change the last two for
-themselves under *Settings → Interface*; the two policies still apply then. If you add a logo or a font from another site
-to Open WebUI, it needs its own place in `CONTENT_SECURITY_POLICY`.
+so an image or a frame in an answer or a cited document stays empty. Open WebUI's preview of HTML code from an answer
+does not open by itself, runs no script and loads nothing (`IFRAME_CSP`, `DEFAULT_INTERFACE_SETTINGS`), and the text
+behind a citation is shown as plain text. People can change how the preview and the citation text behave for themselves
+under *Settings → Interface*, and one who already had keeps that choice; the two policies apply all the same. Diagrams
+(Mermaid, Vega) are still drawn, without loading anything. A logo or a font from another site, or an assistant's picture
+given as an address, needs its site added to `CONTENT_SECURITY_POLICY` in the Compose file, again after each upgrade.
 
 ### Open WebUI's key for kalla-api
 
