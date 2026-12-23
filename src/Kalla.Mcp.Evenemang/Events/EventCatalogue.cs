@@ -11,12 +11,6 @@ public interface IEventSource
     EventCatalogue? Current { get; }
 }
 
-/// <summary>A server with no source configured: every search says that the calendar cannot be read.</summary>
-public sealed class NoEventSource : IEventSource
-{
-    public EventCatalogue? Current => null;
-}
-
 /// <summary>One accepted copy of the calendar, immutable.</summary>
 /// <param name="Rows">Its rows, in the page's order; none is a calendar without events, not a fault.</param>
 /// <param name="FetchedAt">When the page was read.</param>

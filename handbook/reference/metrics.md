@@ -245,6 +245,14 @@ The metric `rag.jobs.reclaimed` is a counter. Jobs the reaper took back from an 
 
 The metric `rag.jobs.requeued` is a counter. Jobs put back without using an attempt, by class and reason.
 
+## rag.mcp.events.age
+
+The metric `rag.mcp.events.age` is an observed gauge, in seconds. Age of the holiday calendar's copy; from 6 hours on answers say that it is old, from 72 on there are none. Not emitted before the first good fetch.
+
+## rag.mcp.events.fetch
+
+The metric `rag.mcp.events.fetch` is a counter. Fetches of the holiday calendar's page by outcome (ok, http, timeout, too_large, format, emptied).
+
 ## rag.mcp.requests
 
 The metric `rag.mcp.requests` is a counter. MCP requests sent to tool servers by method and outcome.

@@ -137,6 +137,23 @@ the tool answers with an error: restart `mcp-evenemang` in the dashboard. Both s
 To try the tool, register the server under *Tool servers* with `https://localhost:7406/mcp`, the scope
 `kalla-mcp-evenemang` and *returns text written by others*, then approve the tool and give a department access.
 
+A deployment has neither setting: the server then fetches the page at `Events:SourceUrl` (default: the municipality's
+calendar) when it starts and every `Events:RefreshMinutes` (60, from 15 to 300), and keeps the last good copy in memory.
+**Nothing on a development machine or in a test does that by itself**: the AppHost and both launch profiles use the file,
+and the tests have a web site of their own in the test process. To see the server read the real page, once and by hand,
+start it alone and empty the two settings:
+
+```bash
+dotnet run --project src/Kalla.Mcp.Evenemang --launch-profile http -- \
+  --Events:SourceFile= --Events:Now= --Mcp:Authority=http://localhost/none
+```
+
+That is one request at the start and one an hour for as long as it runs, so stop it when you have seen the log:
+*Read the calendar from its page*, with the number of rows, or *The calendar's page was not taken* with what was missing.
+`http://localhost:5406/health/ready` says *Healthy* or *Degraded* accordingly. The address given as the sign-in provider
+answers nothing, so the tool itself cannot be called this way. `--Events:SourceUrl=http://localhost:<port>/<page>` reads a
+page you serve yourself; plain `http` is accepted in Development only.
+
 ## Keycloak test realm
 
 Without `Oidc:Authority` the AppHost starts Keycloak and imports the realm `fors` from `dev/keycloak/` (identity

@@ -37,6 +37,33 @@ public sealed class NoRequestTests
         network.Seen.ShouldBeEmpty();
     }
 
+    /// <summary>The page itself being the source and down: calls neither fetch it nor wait for it.</summary>
+    [Fact]
+    public async Task A_hundred_calls_during_an_outage_send_no_request()
+    {
+        await using var site = await CalendarSite.StartAsync();
+        using var time = new SteppedTime();
+        using var factory = EvenemangFactory.OnPage(site.Url, time);
+        _ = factory.Server;
+        await time.NextWaitAsync();
+        site.Answer = CalendarSite.Status(500);
+        time.Advance(TimeSpan.FromHours(1));
+        await time.NextWaitAsync();
+        site.Requests.Count.ShouldBe(2);
+
+        using (var network = new NetworkEvents())
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                (await PostAsync(factory, """{"period":"alla","query":"skridskor"}""")).ShouldContain("Exempelhallen");
+            }
+
+            network.Seen.ShouldBeEmpty();
+        }
+
+        site.Requests.Count.ShouldBe(2);
+    }
+
     /// <summary>The watch sees a first request, and one that finds its connection open.</summary>
     [Fact]
     public async Task The_watch_sees_a_request_on_an_open_connection()
