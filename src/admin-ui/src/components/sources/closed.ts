@@ -1,3 +1,4 @@
+import { type Ref, watch } from 'vue'
 import type { ClosedAnswers, SourceReaders } from '@/api/types'
 import { CLOSED } from '@/utils/labels'
 
@@ -35,6 +36,13 @@ export function closedErrors(form: ClosedForm, today: string): Partial<Record<`c
     'closed.ownerAgreedBy': !form.ownerAgreedBy.trim() && CLOSED.agreedByRequired,
     'closed.ownerAgreedOn': (!/^\d{4}-\d{2}-\d{2}$/.test(form.ownerAgreedOn) || form.ownerAgreedOn > today) && CLOSED.agreedOnRequired,
   }
+}
+
+/** Takes an answer's error away as soon as the answer is valid, instead of at the next save: a ticked box must not still say that it isn't. */
+export function useClosedErrors(answers: Ref<ClosedForm>, errors: Partial<Record<string, string>>): void {
+  watch(answers, (form) => {
+    for (const [field, problem] of Object.entries(closedErrors(form, todayInSweden()))) if (!problem) delete errors[field]
+  }, { deep: true })
 }
 
 export const closedAnswers = (form: ClosedForm): ClosedAnswers => ({

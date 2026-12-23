@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
@@ -96,10 +97,19 @@ describe('Add source: a website that is not open to everyone', () => {
     await click('#source-everyone-gets')
     await click('#source-owner-agreed')
     input('#source-agreed-by', ' Web team ')
+    // Each message goes as its answer becomes valid, before the next save.
+    await nextTick()
+    expect(text()).not.toContain('Tick the box to confirm.')
+    expect(text()).not.toContain('Enter who agreed.')
+    expect(find('#source-agreed-by')!.getAttribute('aria-invalid')).toBeNull()
     input('#source-agreed-on', '2999-01-01')
+    await nextTick()
+    expect(text()).toContain('Enter the date, today or earlier.')
     await click('[data-test=save]')
     expect(text()).toContain('Enter the date, today or earlier.')
     input('#source-agreed-on', today)
+    await nextTick()
+    expect(text()).not.toContain('Enter the date, today or earlier.')
     await click('[data-test=save]')
     expect(create).toHaveBeenCalledOnce()
     expect(create.mock.calls[0]![1].closed).toEqual({
@@ -145,9 +155,9 @@ describe('Add source: a website that is not open to everyone', () => {
 })
 
 describe('Marking a source that exists', () => {
-  async function open(s: Source = source, c: Collection | null = internal) {
+  async function open(s: Source = source) {
     signedInAs('rag-department-admin')
-    const wrapper = mount(SourceCloseDrawer, { props: { open: false, source: s, collection: c }, attachTo: document.body })
+    const wrapper = mount(SourceCloseDrawer, { props: { open: false, source: s }, attachTo: document.body })
     await wrapper.setProps({ open: true })
     await flushPromises()
     return wrapper
@@ -174,13 +184,26 @@ describe('Marking a source that exists', () => {
     wrapper.unmount()
   })
 
-  it.each([[{ ...source, classification: 'public' as const }, internal], [source, collectionFixture({ classification: 'public' })]])(
-    'says that the level comes first when the source or its knowledge base is Public', async (s, c) => {
-      const wrapper = await open(s, c)
-      expect(find('[data-test=closed-public]')!.textContent!.trim()).toBe(ERROR_MESSAGES.closed_never_public)
-      expect(find('[data-test=save-closed]')).toBeNull()
-      wrapper.unmount()
-    })
+  it('says to add a Public source again instead: its pages stay Public whatever its level is raised to', async () => {
+    const wrapper = await open({ ...source, classification: 'public' })
+    expect(find('[data-test=closed-public]')!.textContent).toContain('Delete the source, and add the website again as not open to everyone')
+    expect(find('[data-test=save-closed]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows the refusal of a source that was fetched as Public before its level was raised', async () => {
+    vi.spyOn(api.sources, 'close').mockRejectedValue(new ApiError(409, 'POST', { status: 409, title: 'x', code: 'closed_fetched_lower' }))
+    const wrapper = await open()
+    await click('#close-readers-everyone')
+    await click('#close-everyone-gets')
+    await click('#close-owner-agreed')
+    input('#close-agreed-by', 'Web team')
+    input('#close-agreed-on', today)
+    await click('[data-test=save-closed]')
+    expect(text()).toContain(ERROR_MESSAGES.closed_fetched_lower!)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    wrapper.unmount()
+  })
 })
 
 describe('A marked source in Edit', () => {
@@ -201,6 +224,24 @@ describe('A marked source in Edit', () => {
     ])
     await click('[data-test=save-source]')
     expect(text()).toContain(ERROR_MESSAGES.closed_never_public!)
+    wrapper.unmount()
+  })
+})
+
+describe('Another website in a marked source', () => {
+  it('says what it means before it is saved', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: ['closed-hosts', 'scope'], liveDocuments: 3, usedBy: [], impactToken: 't' })
+    const update = vi.spyOn(api.sources, 'update').mockResolvedValue(source)
+    const wrapper = mount(SourceEditDrawer, { props: { open: false, source, collection: internal }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    input('#edit-urls', 'https://staff.example/\nhttps://hr.example/')
+    await click('[data-test=save-source]')
+    expect(update).not.toHaveBeenCalled()
+    expect(find('[data-test=impact-closed-hosts]')!.textContent).toContain('MCP clients can’t search the knowledge base until a platform administrator allows it again.')
+    await click('[data-test=save-source]')
+    expect(update).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 })

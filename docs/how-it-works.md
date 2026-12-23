@@ -42,7 +42,8 @@ first: when a fetch would remove more than the deletion guard allows, an admin c
 **A website that isn't open to everyone**, for example an intranet that lets Källa's server in by its address, can be taken
 in when everyone who works in the organisation can read it. Källa doesn't know who may read each page, so everyone who can
 use the knowledge base gets answers from every page the server can open. A department admin says so when adding the
-website, and confirms once that the website's owner has agreed. From then on the source and its knowledge base are never
+website, and confirms once that the website's owner has agreed. A website that was already fetched as `public` is deleted
+and added again, since its pages keep the class they were fetched with. From then on the source and its knowledge base are never
 `public`, their class can only be raised, and MCP clients are shut out until a platform admin lets them in. The rules
 hold until the source is deleted and its pages have been purged, 14 days after the delete. Until hosts can be reserved,
 nothing stops an editor from adding the same address as an open website, or previewing it: ask the website's owner to open

@@ -65,11 +65,9 @@ const menu = computed(() => [
   ...(canClose.value ? [{ key: 'close', label: CLOSED.menu, icon: 'lock' }] : []),
   ...(canDelete.value ? [{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }] : []),
 ])
-async function select(key: string): Promise<void> {
-  if (key === 'delete') return openDelete()
-  // The drawer says at once when the knowledge base is Public.
-  await loadCollection()
-  closing.value = true
+function select(key: string): void {
+  if (key === 'delete') void openDelete()
+  else closing.value = true
 }
 function marked(updated: Source): void {
   source.data.value = updated
@@ -178,13 +176,9 @@ const demoted = computed(() =>
   ((source.data.value?.settings.demote ?? []) as { pattern: string; factor?: number }[]).map((d) => `${d.pattern} ×${String(d.factor ?? 0.5).replace('.', ',')}`),
 )
 
-async function loadCollection(): Promise<void> {
+async function edit(): Promise<void> {
   // A source's knowledge base is the caller's own, so this is the owner's detail.
   collection.value ??= await api.collections.get(source.data.value!.collectionId).then((c) => (c.shared ? null : c)).catch(() => null)
-}
-
-async function edit(): Promise<void> {
-  await loadCollection()
   editing.value = true
 }
 
@@ -344,7 +338,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
         </div>
       </UiCard>
       <SourceEditDrawer v-model:open="editing" :source="source.data.value" :collection="collection" @saved="saved" />
-      <SourceCloseDrawer v-if="canClose" v-model:open="closing" :source="source.data.value" :collection="collection" @saved="marked" />
+      <SourceCloseDrawer v-if="canClose" v-model:open="closing" :source="source.data.value" @saved="marked" />
       <PipelineCard :source="source.data.value" class="mb-6" />
 
       <!-- Section titles inside their cards (admin design §5.12, Every page). -->

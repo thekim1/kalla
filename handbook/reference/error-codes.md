@@ -75,6 +75,14 @@ The error code `client_stores_history` comes with HTTP status 409. The admin UI 
 
 The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sensitive-assistants-only-for-clients-without-history).
 
+## closed_fetched_lower
+
+The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “This source has been fetched with a lower information class, such as Public, or is about to be, and its pages keep that class. Delete the source, and add the website again as not open to everyone.” The admin API's own text is “This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. Delete it and add the website again as not open to everyone.”
+
+## closed_host_manage_only
+
+The error code `closed_host_manage_only` comes with HTTP status 403. The admin UI shows “Only a department administrator can add another website ({host}) to a source that isn’t open to everyone.” The admin API's own text is “Only an administrator of the department can add another website ({host}) to a source that isn't open to everyone.”
+
 ## closed_level_lowered
 
 The error code `closed_level_lowered` comes with HTTP status 400. The admin UI shows “Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.” The admin API's own text is “The content comes from a website that isn't open to everyone, so the level can't be lowered.”
@@ -91,9 +99,13 @@ The error code `closed_never_public` comes with HTTP status 400. The admin UI sh
 
 The error code `closed_not_confirmed` comes with HTTP status 400. The admin UI shows “Tick the box to confirm.” The admin API's own text is “Confirm this first.”
 
+## closed_not_in_update
+
+The error code `closed_not_in_update` comes with HTTP status 400. The admin UI shows “A source isn’t marked by changing its settings, and the mark can’t be taken back. Use Not open to everyone… in the source’s ⋯ menu.” The admin API's own text is “A source is not marked by changing its settings, and the mark can't be taken back. Use the source's own action for it.”
+
 ## closed_readers_mixed
 
-The error code `closed_readers_mixed` comes with HTTP status 400. The admin UI shows “Källa can’t follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages.” The admin API's own text is “Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages.”
+The error code `closed_readers_mixed` comes with HTTP status 400. The admin UI shows “Källa can’t follow different access rights for different pages. Narrow the source to pages that the same people can read.” The admin API's own text is “Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read.”
 
 ## closed_readers_some
 

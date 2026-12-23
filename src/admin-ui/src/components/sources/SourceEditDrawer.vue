@@ -196,6 +196,7 @@ async function save(): Promise<void> {
         <p v-if="impact.effects.includes('scope')" class="mt-1">{{ SOURCE_EDIT.scope(impact.liveDocuments) }}</p>
         <p v-if="impact.effects.includes('identity')" class="mt-1">{{ SOURCE_EDIT.identity }}</p>
         <p v-if="impact.effects.includes('refetch')" class="mt-1" data-test="impact-refetch">{{ SOURCE_EDIT.refetch }}</p>
+        <p v-if="impact.effects.includes('closed-hosts')" class="mt-1" data-test="impact-closed-hosts">{{ SOURCE_EDIT.closedHosts }}</p>
         <p v-if="impact.usedBy.length" class="mt-1">
           {{ SOURCE_EDIT.usedBy(usedByNames) }}
         </p>

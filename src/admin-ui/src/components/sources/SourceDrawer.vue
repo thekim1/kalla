@@ -6,7 +6,7 @@ import ClosedFields from '@/components/sources/ClosedFields.vue'
 import FetchModeFields from '@/components/sources/FetchModeFields.vue'
 import PreviewResult from '@/components/sources/PreviewResult.vue'
 import ScheduleField from '@/components/sources/ScheduleField.vue'
-import { type ClosedForm, closedAnswers, closedErrors, closedFieldIds, newClosedForm, refusedReaders, todayInSweden } from '@/components/sources/closed'
+import { type ClosedForm, closedAnswers, closedErrors, closedFieldIds, newClosedForm, refusedReaders, todayInSweden, useClosedErrors } from '@/components/sources/closed'
 import { type FetchMode, READY_SELECTOR_MAX, withFetchSettings } from '@/components/sources/fetchMode'
 import { type SchedulePreset, scheduleShapeValid, scheduleValue } from '@/components/sources/schedule'
 import { sitemapsValid } from '@/components/sources/sitemaps'
@@ -75,6 +75,7 @@ const form = useFormErrors({
   name: 'source-name', urls: 'source-urls', sitemaps: 'source-sitemaps', maxPages: 'source-max-pages', maxDepth: 'source-max-depth', readySelector: 'source-ready-selector', schedule: 'source-schedule-custom',
   classification: 'source-level', ...closedFieldIds('source'),
 })
+useClosedErrors(answers, form.errors)
 
 /** More options opens itself when one of its fields has an error, so the error is seen. */
 const moreOpen = computed(() => !!(form.errors.sitemaps || form.errors.maxPages || form.errors.maxDepth))

@@ -777,6 +777,8 @@ export const CLOSED = {
   noHint: 'It needs a sign-in, or lets in only some networks or servers.',
   owner: 'The website’s owner agreed',
   ownerAgreed: 'The website’s owner has agreed that Källa reads these pages.',
+  /** The drawer that marks a source, for one that is Public: raising it would not reach the pages already fetched. */
+  publicSource: 'This source is Public, and the pages fetched from it stay Public. Delete the source, and add the website again as not open to everyone, in a knowledge base that is Internal or higher.',
   question: 'Is the website open to everyone?',
   readers: {
     everyone: 'Everyone who works here',
@@ -1342,6 +1344,7 @@ export const PII_DECISION = {
 /** Edit source (admin design §5.5.3, V25). */
 export const SOURCE_EDIT = {
   archived: 'archived',
+  closedHosts: 'The source gets another website, and it isn’t open to everyone. Make sure that everyone who works here can read it and that its owner has agreed. MCP clients can’t search the knowledge base until a platform administrator allows it again.',
   demote: 'Demote',
   demoteHint: 'One pattern per line, for example www.example.org/building/**/archive/**, and after a space a factor between 0 and 1 (without a factor: 0,5). Results from those pages rank lower.',
   demoteInvalid: 'Enter one pattern per line, optionally followed by a factor between 0 and 1, for example 0,5.',
@@ -3029,6 +3032,7 @@ export const AUDIT_EVENTS = {
   'client.update': 'App changed',
   'collection.audience': 'Access over MCP changed',
   'collection.close': 'Knowledge base got a website that isn’t open to everyone',
+  'collection.close-hosts': 'Another website in a source that isn’t open to everyone',
   'collection.create': 'Knowledge base created',
   'collection.delete': 'Knowledge base deleted',
   'collection.evaluation-generate': 'Test question generation started',
