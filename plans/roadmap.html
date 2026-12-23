@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-23",
-  "commit": "145f25d5",
+  "commit": "4d3e0e8f",
   "release": "v0.15.1 (2026-12-23, on Fors v0.16.0)"
  },
  "releases": [
@@ -666,7 +666,7 @@ const DATA = {
   },
   {
    "id": "K-66",
-   "status": "ready",
+   "status": "done",
    "order": 786,
    "area": "admin",
    "wave": "User decisions (user, 2026-12-21)",
@@ -823,7 +823,7 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), K-66 (a personal-data decision dropped), the rest of the
+     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the rest of the
      self-learning crawl (K-49 to K-51), the events tool (K-56, K-58), sources that need a sign-in (K-60 to K-65), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");

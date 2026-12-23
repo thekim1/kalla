@@ -79,9 +79,11 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   Logs and states: `aspire logs worker`, `aspire describe --apphost …`. The CLI is at
   `~/.nuget/packages/aspire.cli.linux-x64/13.6.1/tools/net10.0/linux-x64/aspire` (not on PATH; it starts the 13.6.5
   AppHost fine).
-- **Browser tests locally without pwsh:** stop the stack; `docker volume rm kalla-e2e-postgres`; export
-  `DevelopmentVolumes__Postgres=kalla-e2e-postgres Seed__Enabled=true FakeGateway__Enabled=true E2E__Enabled=true`;
-  start; `aspire wait admin-ui --apphost …`; in `tests/e2e`: `npm ci`, `npx playwright install chromium`,
+- **Browser tests locally without pwsh:** stop the stack; `docker volume rm kalla-e2e-postgres`; start with the
+  settings as arguments, not as environment variables, since user secrets can win over those and point at the real
+  gateway (#1695): `aspire start --apphost … --non-interactive -- --FakeGateway:Enabled=true
+  --DevelopmentVolumes:Postgres=kalla-e2e-postgres --Seed:Enabled=true --E2E:Enabled=true`; check at once that `aspire
+  describe` lists `fake-gateway`, else stop; `aspire wait admin-ui --apphost …`; in `tests/e2e`: `npm ci`, `npx playwright install chromium`,
   `npx playwright test` (about 10 minutes).
 - **Ports:** dashboard `https://localhost:17470`; admin UI `https://localhost:5174` (user `rag-platform-admin`); api
   7401, admin API 7402, worker 7403; Open WebUI `http://localhost:7410`, Keycloak 7411, Postgres 7412, parser 7413,
