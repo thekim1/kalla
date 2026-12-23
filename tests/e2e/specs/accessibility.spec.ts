@@ -1036,6 +1036,7 @@ test('a website that isn’t open to everyone: added with its answers, refused a
   await drawer.getByRole('checkbox', { name: /owner has agreed/ }).press('Space')
   await drawer.getByRole('textbox', { name: 'Agreed by' }).fill('Webbredaktionen')
   await drawer.getByLabel('Date').fill('2026-12-01')
+  await expect(drawer.getByText(/Tick the box|Enter who agreed|Enter the date/), 'an answer given has no error left').toHaveCount(0)
   await drawer.getByRole('button', { name: 'Save and fetch' }).press('Enter')
   await expect(drawer).toBeHidden()
   await expect(page.locator('#page-title')).toHaveText('Personalsidor')
