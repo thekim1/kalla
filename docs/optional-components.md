@@ -236,6 +236,14 @@ own OIDC client (`open-webui` on Keycloak; on Entra ID `kalla-open-webui`, with 
 start; an admin's edit in Open WebUI lasts until the next restart. Its fixed input warning (`WEBUI_BANNERS`) still shows
 a close button, and a closed banner returns on the next reload.
 
+**What a chat may load and run.** The page loads nothing from other sites (`CONTENT_SECURITY_POLICY` in the Compose file),
+so an image or a frame in an answer or a cited document stays empty. Open WebUI's preview of HTML code from an answer
+does not open by itself, runs no script and loads nothing (`IFRAME_CSP`, `DEFAULT_INTERFACE_SETTINGS`), and the text
+behind a citation is shown as plain text. People can change how the preview and the citation text behave for themselves
+under *Settings → Interface*, and one who already had keeps that choice; the two policies apply all the same. Diagrams
+(Mermaid, Vega) are still drawn, without loading anything. A logo or a font from another site, or an assistant's picture
+given as an address, needs its site added to `CONTENT_SECURITY_POLICY` in the Compose file, again after each upgrade.
+
 ### Open WebUI's key for kalla-api
 
 `kalla-bootstrap` generates Open WebUI's key for kalla-api once (`kalla-secrets/.openwebui-rag-api-key`, given to Open

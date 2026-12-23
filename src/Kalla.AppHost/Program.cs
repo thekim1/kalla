@@ -594,6 +594,12 @@ if (builder.ExecutionContext.IsRunMode && builder.Configuration.GetValue("OpenWe
         .WithEnvironment("ENABLE_CONTEXT_COMPACTION", "false")
         .WithEnvironment("ENABLE_WEB_SEARCH", "false")
         .WithEnvironment("ENABLE_CODE_EXECUTION", "false")
+        // As kalla-openwebui in deploy/compose.rag.yaml: the page loads nothing from other sites, an answer's code is shown and
+        // never run, a cited document's text is text, and nothing in an answer is taken for a model's thinking.
+        .WithEnvironment("DEFAULT_MODEL_PARAMS", """{"reasoning_tags":false}""")
+        .WithEnvironment("CONTENT_SECURITY_POLICY", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
+        .WithEnvironment("IFRAME_CSP", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'")
+        .WithEnvironment("DEFAULT_INTERFACE_SETTINGS", """{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}""")
         .WithEnvironment("ENABLE_CODE_INTERPRETER", "false")
         .WithEnvironment("ENABLE_IMAGE_GENERATION", "false")
         .WithEnvironment("USER_PERMISSIONS_CHAT_FILE_UPLOAD", "false")
