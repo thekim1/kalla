@@ -66,6 +66,11 @@ public sealed class ServerTests
         }
     }
 
+    /// <summary>Read from the options alone: no server starts on it here.</summary>
+    [Fact]
+    public void The_page_a_deployment_reads_is_the_municipalitys() =>
+        new EventOptions().SourceUrl.ShouldBe("https://www.skola.umea.se/skolor/ung-i-umea-kommun/sidor/hander-pa-lovet.html");
+
     [Fact]
     public async Task No_log_line_has_an_events_text_or_the_querys_words()
     {

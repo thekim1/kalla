@@ -139,8 +139,9 @@ To try the tool, register the server under *Tool servers* with `https://localhos
 
 A deployment has neither setting: the server then fetches the page at `Events:SourceUrl` (default: the municipality's
 calendar) when it starts and every `Events:RefreshMinutes` (60, from 15 to 300), and keeps the last good copy in memory.
-**Nothing on a development machine or in a test does that by itself**: the AppHost and both launch profiles use the file,
-and the tests have a web site of their own in the test process. To see the server read the real page, once and by hand,
+**The AppHost, both launch profiles and the tests never do**: the first two use the file, and the tests have a web site of
+their own in the test process. `dotnet run --no-launch-profile`, the built program started by itself and an image run by
+hand do fetch the real page, at once: give them an `Events:SourceUrl` of your own. To see the server read the real page, once and by hand,
 start it alone and empty the two settings:
 
 ```bash
@@ -148,7 +149,8 @@ dotnet run --project src/Kalla.Mcp.Evenemang --launch-profile http -- \
   --Events:SourceFile= --Events:Now= --Mcp:Authority=http://localhost/none
 ```
 
-That is one request at the start and one an hour for as long as it runs, so stop it when you have seen the log:
+That is one request at the start and one an hour for as long as it runs, and after a failure sooner (5, 15 and 30
+minutes), so stop it when you have seen the log:
 *Read the calendar from its page*, with the number of rows, or *The calendar's page was not taken* with what was missing.
 `http://localhost:5406/health/ready` says *Healthy* or *Degraded* accordingly. The address given as the sign-in provider
 answers nothing, so the tool itself cannot be called this way. `--Events:SourceUrl=http://localhost:<port>/<page>` reads a

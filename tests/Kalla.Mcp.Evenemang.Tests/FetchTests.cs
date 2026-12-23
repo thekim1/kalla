@@ -383,6 +383,16 @@ public sealed class FetchTests : IAsyncLifetime
         Outcomes.ShouldBe(["too_large"]);
     }
 
+    /// <summary>Half of a page in UTF-16 is within the limit once converted, so the cut has to be told before that.</summary>
+    [Fact]
+    public async Task A_page_over_the_limit_is_too_large_also_where_its_conversion_is_not()
+    {
+        var page = CalendarSite.Fixture() + new string(' ', EventPageParser.MaxPageBytes / 2);
+        _site.Answer = CalendarSite.Bytes(Encoding.Unicode.GetBytes(page), "text/html; charset=utf-16");
+        await StartAsync();
+        Outcomes.ShouldBe(["too_large"]);
+    }
+
     /// <summary>The page is redesigned: the tool goes on with the old copy, and the metric, the log and the health say what is wrong.</summary>
     [Fact]
     public async Task A_changed_format_leaves_the_old_copy_and_is_told_everywhere()
@@ -452,6 +462,21 @@ public sealed class FetchTests : IAsyncLifetime
         await NextAsync(TimeSpan.FromMinutes(60));
 
         Outcomes.ShouldBe(["ok", "ok", "ok"]);
+    }
+
+    /// <summary>The copy can no longer be answered from, so the first good page after the outage is, though it is empty.</summary>
+    [Fact]
+    public async Task An_empty_calendar_after_an_outage_that_outlasted_the_copy_is_taken_at_once()
+    {
+        _site.Answer = CalendarSite.Page(CalendarSite.Calendar(CalendarSite.Row("Senare", "2027-01-05 09:00:00", "2027-01-05 12:00:00")));
+        await StartAsync();
+        _site.Answer = CalendarSite.Status(500);
+        await NextAsync(TimeSpan.FromHours(73));
+        _site.Answer = CalendarSite.Page(CalendarSite.Calendar());
+        await NextAsync(Hour);
+
+        Outcomes.ShouldBe(["ok", "http", "ok"]);
+        Sample.At(await Factory.SearchAsync("{}"), "status").ShouldBe("empty");
     }
 
     [Fact]

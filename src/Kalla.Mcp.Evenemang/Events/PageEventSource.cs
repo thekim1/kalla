@@ -70,12 +70,13 @@ public sealed partial class PageEventSource : IEventSource
 
     /// <summary>
     /// A list without coming events, where the copy has some, is more often a fault of the page's than the truth: it is taken
-    /// only when the fetch before said the same. A failure in between says neither, so the count starts again.
+    /// only when the fetch before said the same. A failure in between says neither, so the count starts again. A copy too old to
+    /// answer from holds nothing back.
     /// </summary>
     private EventFetch Confirmed(EventFetch fetch)
     {
         var now = _clock.Now;
-        return fetch.Catalogue is { } calendar && !HasComing(calendar, now) && Current is { } copy && HasComing(copy, now)
+        return fetch.Catalogue is { } calendar && !HasComing(calendar, now) && Current is { } copy && copy.IsUsable(now) && HasComing(copy, now)
                && _state.Last != FetchOutcome.Emptied
             ? new(FetchOutcome.Emptied, Reason: "it has no coming events any more, and the next fetch must say the same", ErrorTypes: fetch.ErrorTypes)
             : fetch;
@@ -122,6 +123,7 @@ public sealed partial class PageEventSource : IEventSource
     {
         var state = _state;
         return state.Last is null ? "The calendar has not been read yet"
+            : state.Last == FetchOutcome.Emptied ? "The calendar has no coming events any more, and the next fetch must say the same"
             : state.Last != FetchOutcome.Ok ? "The last fetch of the calendar failed"
             : state.Copy!.IsStale(_clock.Now) ? "The calendar's copy is old"
             : null;
