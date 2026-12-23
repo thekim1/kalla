@@ -482,9 +482,19 @@
       "message": "Sign-in is not set up yet."
     },
     {
+      "code": "site_profile_change_pending",
+      "status": 409,
+      "message": "An earlier change to this site profile has not finished yet. Try again in a moment."
+    },
+    {
       "code": "site_profile_invalid",
       "status": 400,
       "message": "The site profile field {field} is invalid: {problem}"
+    },
+    {
+      "code": "site_profile_no_previous_version",
+      "status": 409,
+      "message": "The site profile has no recorded previous version to go back to. Name the version to restore."
     },
     {
       "code": "site_profile_not_proposed",

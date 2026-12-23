@@ -101,7 +101,7 @@ public sealed record SiteProfileCommandResult
 }
 
 /// <summary>Result of a <c>preview</c> <c>site-profile</c> (connectors design §5.6).</summary>
-[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, or unchanged.")]
+[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, unchanged, or rejected before.")]
 public sealed record SiteProfileLearnResult
 {
     [Description("The profile key: the canonical host without a port.")]
@@ -112,7 +112,7 @@ public sealed record SiteProfileLearnResult
 
     public required Guid SiteProfileId { get; init; }
 
-    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), or of the host's applied version when nothing was stored.")]
+    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), of the rejected version it equals (rejected-before), or of the host's applied version otherwise.")]
     public Guid? VersionId { get; init; }
 
     [Range(1, int.MaxValue)]
@@ -364,7 +364,7 @@ public sealed record PreviewStageResult
     [Description("Served from the stage cache or from the base preview's outputs.")]
     public bool CacheHit { get; init; }
 
-    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\".")]
+    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\"; of a fetch that failed with http.sign_in_page, signInHost: the host whose page asks for the sign-in.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 
@@ -463,7 +463,7 @@ public sealed record PreflightCheckResult
     [MaxLength(2048)]
     public string? Target { get; init; }
 
-    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered); never page content.")]
+    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered; an http.sign_in_page entry's signInHost: the host whose page asks for the sign-in); never page content.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 }

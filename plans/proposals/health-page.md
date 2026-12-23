@@ -2,7 +2,7 @@
 
 > **Status:** **decided, done** (K-1, #1586; design lines in data-model and admin §5.10) (user, 2026-12-04, four answers
 > under *Decided*). Filed by the main session from #1366 (`thekim1`, 2026-12-03, at the user's request after the
-> versions under *Your access*). The work is item [`K-1`](../work/items/k-1-health-page.md). The facts under *What
+> versions under *Your access*). The work is item `K-1`. The facts under *What
 > exists* were checked against `main` 1b2e3362.
 > **Scope:** a platform-admin page in the admin UI that shows each deployed part of Källa, whether it is healthy and
 > which version it runs, as Fors's *Operations* page does (`OpsHealth`: components and `versions: { adminApi, gateway,

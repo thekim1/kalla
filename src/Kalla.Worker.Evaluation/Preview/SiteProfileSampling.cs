@@ -140,7 +140,7 @@ internal sealed partial class SiteProfileSampling(
     }
 
     /// <summary>
-    /// One GET after the host's slot; the final URL, its canonical form and the body when the answer is HTML, else null. A
+    /// One GET after the host's slot; the final URL, its canonical form and the body when the answer is HTML and no sign-in page, else null. A
     /// redirect is followed only while it stays on <paramref name="host"/>, on any scheme and port (<see cref="SiteProfileHost"/>):
     /// another host's page, <c>www.</c> and the bare domain among them, has a profile of its own and is not requested.
     /// </summary>
@@ -181,7 +181,8 @@ internal sealed partial class SiteProfileSampling(
             await using var stream = ok.Body.OpenRead();
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, cancellationToken);
-            return (ok.FinalUrl, ok.FinalIdentity, buffer.ToArray());
+            // A sign-in page says nothing of how the site's pages are built.
+            return await SignInPage.KindAsync(ok, null, cancellationToken) == PageKind.SignIn ? null : (ok.FinalUrl, ok.FinalIdentity, buffer.ToArray());
         }
     }
 

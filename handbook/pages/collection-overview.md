@@ -453,6 +453,10 @@ line is marked *OK*, *Note*, *Blocks* or *Info*, with the address it is about. "
 before you save." means a line blocks, and *Save and fetch* is greyed out until it is fixed. A change to the addresses or
 the scope clears the result. The lines' codes are explained in [Failure reasons](../reference/failure-reasons.md).
 
+"Sign-in page found" means that the website asked for a sign-in instead of showing the page; the line names the host the
+sign-in page is on. Källa does not sign in, so for a website the line blocks. For an address list it is a note, unless
+no address can be read. Ask the website's owner to let the crawler in, or choose addresses that open without a sign-in.
+
 ### Fetch pages with a browser
 
 *Fetch pages with a browser* appears in the result of *Check* in the *Add source* drawer when a page holds under half its
@@ -468,7 +472,8 @@ menus and other repeated parts: *Before / After* has each page's text without an
 line above says where the profile comes from. For a website Källa has no profile for, the preview reads up to about 60
 more of its pages, at the source's level, and learns one, which can take up to two minutes: "Learned from 40 sampled pages; saved when the source first
 fetches". The preview itself saves nothing. When it could not learn a profile it shows a built-in preset and says why,
-for example that fewer than ten of the pages could be read. "There is no processing for this source type yet. Contact the
+for example that fewer than ten of the pages could be read. An address that shows a sign-in page stops at the first step
+with "Sign-in page found" and the host that asks. "There is no processing for this source type yet. Contact the
 platform team." means the platform lacks the processing the source would get.
 
 ### Save and fetch

@@ -225,7 +225,7 @@ public sealed class FetchPathTests : IAsyncLifetime
         }
         else
         {
-            outcome.ShouldBe(new FetchOutcome.Skipped("robots.disallow"));
+            outcome.ShouldBe(new FetchOutcome.Skipped("robots.unreachable"), "robots.disallow would propose a listed page for deletion");
         }
 
         (await path.Robots.GetAsync(site.Url("/page"), TestContext.Current.CancellationToken)).UnreachableCause
@@ -417,7 +417,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     private static async Task<FetchOutcome> FetchAsync(FetchPath path, Uri url, FetchContext? context = null, Validators? stored = null)
     {
         var outcome = await path.Connector.FetchAsync(context ?? Context(), Item(url, stored), TestContext.Current.CancellationToken);
-        if (outcome is FetchOutcome.Skipped { Reason: "robots.disallow" } or FetchOutcome.Refused { Reason: "robots.disallow" }
+        if (outcome is FetchOutcome.Skipped { Reason: "robots.unreachable" } or FetchOutcome.Refused { Reason: "robots.unreachable" }
             && await path.Robots.GetAsync(url, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
         {
             throw new InvalidOperationException($"robots.txt of {url.Authority} was read as unreachable ({robots.UnreachableCause}), not as a rule (#1200)");

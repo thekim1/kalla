@@ -1,1 +1,0 @@
-- **Handover:** the state after the design session of 2026-12-13 and 14.

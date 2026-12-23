@@ -235,7 +235,7 @@ internal sealed partial class StagePreview(
         {
             var copied = await ReuseAsync(store, previous, level, url, index, cancellationToken);
             reused = copied is not null;
-            content = (copied ?? await FetchUrlAsync(run, store, source, level, url, index, cancellationToken)) with { SourceId = source?.SourceId };
+            content = (copied ?? await FetchUrlAsync(run, store, source, level, url, index, log, cancellationToken)) with { SourceId = source?.SourceId };
         }
         else
         {
@@ -301,7 +301,7 @@ internal sealed partial class StagePreview(
     }
 
     private async Task<PreviewContent> FetchUrlAsync(PreviewRun run, PreviewStore store, SourceContext? source, string level, string url, int index,
-        CancellationToken cancellationToken)
+        PreviewStageLog log, CancellationToken cancellationToken)
     {
         var settings = source?.Settings ?? EmptySettings;
         var listSettings = UrlListConnector.Settings(settings);
@@ -326,6 +326,11 @@ internal sealed partial class StagePreview(
             var started = time.GetTimestamp();
             var outcome = await connector.FetchAsync(context, item, cancellationToken);
             await lease.CompleteAsync(PreviewHosts.Response(outcome, PageLatency.Of(outcome, time.GetElapsedTime(started))), cancellationToken);
+            if (outcome is FetchOutcome.Failed { SignInHost: { } signInHost })
+            {
+                log.FailsWith(new { signInHost });
+            }
+
             return Content(outcome, level, index, canonical.Value!, null);
         }
     }

@@ -20,8 +20,8 @@ internal sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
 /// content hash is taken over noise-normalised HTML or the raw bytes, and the raw blob is written once under
 /// <c>raw/{level}/{contentHash}</c>. A crawl also gets the page's links, extracted before normalisation (with the links a
 /// rendered page discovered besides its <c>&lt;a href&gt;</c>, §8.3) and stored next to the raw blob (§5.4), and an HTML
-/// page whose main text matches the host's soft-404 fingerprint (§5.3) is <c>failed</c> <c>http.soft_404</c> before
-/// anything is stored.
+/// page whose main text matches the host's soft-404 fingerprint (§5.3) is <c>failed</c> <c>http.soft_404</c>, and any page
+/// that is a sign-in page (<see cref="SignInPage"/>) <c>failed</c> <c>http.sign_in_page</c>, before anything is stored.
 /// </summary>
 internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider time)
 {
@@ -86,6 +86,13 @@ internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider tim
         {
             await using var stream = body.OpenRead();
             using var document = await new HtmlParser().ParseDocumentAsync(stream, cancellationToken);
+            if (SignInPage.Is(document, ok.FinalUrl, ok.Redirects))
+            {
+                // Never stored, so it never replaces a document's good content; before the soft-404 check, whose fingerprint a site
+                // that shows its sign-in page at every address would have.
+                return new(new FetchOutcome.Failed(SignInPage.Reason) { SignInHost = ok.FinalUrl.Authority }, null);
+            }
+
             // Read before normalisation, which strips query strings from link hrefs.
             if (document.QuerySelector("link[rel~=canonical][href]")?.GetAttribute("href") is { } declared)
             {
@@ -184,7 +191,7 @@ public static class FetchOutcomes
         HttpFetchResult.Refused refused => new FetchOutcome.Refused(refused.Outcome, refused.Reason),
         HttpFetchResult.Skipped skipped => new FetchOutcome.Skipped(skipped.Reason),
         HttpFetchResult.OutOfScope { Permanent: true } => new FetchOutcome.Gone("http.moved_out_of_scope"),
-        HttpFetchResult.OutOfScope => new FetchOutcome.Skipped("redirect.out_of_scope"),
+        HttpFetchResult.OutOfScope => new FetchOutcome.Skipped(SignInWall.OutOfScope),
         HttpFetchResult.Error { Transient: true } transient => new FetchOutcome.Transient(transient.Reason, null, CountsAttempt: true),
         HttpFetchResult.Error error => new FetchOutcome.Failed(error.Reason),
         // Counts an attempt, unlike a 429: a challenge that never lifts ends the item failed instead of requeuing it for ever.

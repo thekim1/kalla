@@ -54,13 +54,18 @@ public sealed class SiteProfileRelearnTriggerTests(RagDatabaseFixture database) 
                 .ShouldBe((0.0, 1.0));
             section.GetProperty("drop").EnumerateArray().Select(r => r.GetString()).ShouldBe(["emptyRoot"]);
             section.GetProperty("relearn").GetString().ShouldBe("enqueued");
+            section.TryGetProperty("relearnAfter", out _).ShouldBeFalse("nothing to wait for");
 
             // Not due yet (re-learned inside the week): the re-learning waits in the queue until the host is due, so later runs
             // whose parses join the baseline cannot talk the drop away.
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "NextLearnAfter" = now() + interval '3 days' WHERE "Id" = $1""", profileId);
             var delayed = (await AfterRunAsync(seed, runId)).ShouldHaveSingleItem();
             delayed.Delay.ShouldBeInRange(TimeSpan.FromDays(3) - TimeSpan.FromMinutes(5), TimeSpan.FromDays(3));
-            (await SectionAsync(runId)).GetProperty("relearn").GetString().ShouldBe("scheduled");
+            var scheduled = await SectionAsync(runId);
+            scheduled.GetProperty("relearn").GetString().ShouldBe("scheduled");
+            scheduled.GetProperty("relearnAfter").GetDateTimeOffset().ShouldBe(
+                await Sql.ScalarAsync<DateTime>(database.Connection(null), """SELECT "NextLearnAfter" FROM content."SiteProfiles" WHERE "Id" = $1""", profileId),
+                TimeSpan.FromMilliseconds(1), "the date the run page shows");
 
             // The run is finished again (its waiting deletions confirmed) after the re-learning: its outcome stays, and the
             // same run sets off no second one.

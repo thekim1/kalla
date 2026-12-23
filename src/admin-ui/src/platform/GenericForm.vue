@@ -45,11 +45,11 @@ const props = withDefaults(
   { models: () => [], readOnly: () => [], kept: () => [] },
 )
 const emit = defineEmits<{
-  (e: 'saved', response: unknown): void
+  (e: 'saved', response: unknown, body: Record<string, unknown>): void
   (e: 'cancel'): void
   /** The save was refused; the form shows the error itself, and a parent may say more (an embedding profile's test outcome). */
   (e: 'failed', error: unknown, body: Record<string, unknown>): void
-  /** With `saveBar`: whether the form has unsaved changes. */
+  /** Whether the form has unsaved changes. */
   (e: 'dirty', dirty: boolean): void
 }>()
 
@@ -158,7 +158,7 @@ async function save(): Promise<void> {
   if (!body) return
   saving.value = true
   try {
-    emit('saved', await request(props.method.toUpperCase() as 'POST' | 'PUT', props.url, { body }))
+    emit('saved', await request(props.method.toUpperCase() as 'POST' | 'PUT', props.url, { body }), body)
   } catch (e) {
     form.applyServerError(e)
     const rule = platformRuleMessage(e)

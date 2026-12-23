@@ -136,6 +136,9 @@ public sealed class HttpFetcher
     /// <summary>A redirect loop, or a sixth hop (§3.2).</summary>
     public const string RedirectLimit = "redirect.limit";
 
+    /// <summary>A redirect from https to http (§3.2), never followed.</summary>
+    public const string RedirectDowngrade = "redirect.downgrade";
+
     /// <summary>A redirect loop or hop limit whose hops set cookies (§3.2): the site wants a session, which we never keep.</summary>
     public const string RedirectCookieRequired = "redirect.cookie_required";
 
@@ -186,7 +189,7 @@ public sealed class HttpFetcher
             redirects.Add(url);
             if (url.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
             {
-                return WithRedirects(new HttpFetchResult.Refused(RunItemOutcome.Blocked, "redirect.downgrade"), redirects);
+                return WithRedirects(new HttpFetchResult.Refused(RunItemOutcome.Blocked, RedirectDowngrade), redirects);
             }
 
             if (request.InScope is { } inScope && !inScope(UrlCanonicalizer.ResolvePathForm(url, location!, request.Canonicalizer).ToUri()))

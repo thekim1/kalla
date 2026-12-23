@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
-import type { Run } from '@/api/types'
+import type { Run, SiteProfileReportEntry } from '@/api/types'
 import { signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
 import { RUN_PAGE } from '@/utils/labels'
@@ -220,6 +220,89 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
     expect(card).toContain('Rendered with no main text4')
     expect(card).toContain('Render failures3')
     expect(card).toContain('Kept from their last good content2')
+  })
+
+  describe('the Site profile card (admin design §5.5.3)', () => {
+    const entry: SiteProfileReportEntry = {
+      host: 'www.umea.se', pages: 1234, baselinePages: 900, emptyRootRate: { baseline: 0.012, run: 0.4 }, boilerplateShare: { baseline: 0.2, run: 0.38 },
+      textYield: { baseline: 2410.5, run: 830 }, drop: ['emptyRoot', 'boilerplateShare', 'textYield'], relearn: 'enqueued',
+    }
+    const steady: Partial<SiteProfileReportEntry> = { drop: [], relearn: 'none' }
+
+    async function rows(siteProfiles: SiteProfileReportEntry[] | undefined, siteProfileIds: Record<string, string> = {}) {
+      signedInAs('rag-viewer')
+      vi.spyOn(api.runs, 'get').mockResolvedValue({ ...run, siteProfileIds, report: { ...run.report, siteProfiles } })
+      vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
+      const wrapper = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+      await flushPromises()
+      return { wrapper, card: wrapper.find('[data-test=site-profiles]'), text: wrapper.findAll('[data-test=site-profile-host]').map((r) => r.text().replace(/\s+/g, ' ')) }
+    }
+
+    it('shows each website’s three measures before and in the run and what changed, in words', async () => {
+      const { text } = await rows([entry, { ...entry, host: 'visit.umea.se', textYield: { baseline: 800, run: 2400 }, drop: ['textYield'] }])
+      expect(text[0]).toContain('www.umea.se')
+      expect(text[0]).toContain('1,2% → 40%')
+      expect(text[0]).toContain('20% → 38%')
+      expect(text[0]).toContain('2 411 → 830 characters')
+      expect(text[0]).toContain('The main content was not found on more of the pages.')
+      expect(text[0]).toContain('More of the text is boilerplate')
+      expect(text[0]).toContain('The pages give much less text.')
+      expect(text[1]).toContain('The pages give much more text.')
+    })
+
+    it('is not there without the section, or with an empty one', async () => {
+      expect((await rows(undefined)).card.exists()).toBe(false)
+      expect((await rows([])).card.exists()).toBe(false)
+    })
+
+    it('says what is recorded of the learning in every state, and promises nothing where no result is', async () => {
+      const { text } = await rows([
+        { ...entry, host: 'a', outcome: 'applied', version: 4 },
+        { ...entry, host: 'b', outcome: 'proposed', version: 5 },
+        { ...entry, host: 'c', outcome: 'unchanged', version: 3 },
+        { ...entry, host: 'd', outcome: 'failed', version: 3 },
+        { ...entry, host: 'e', outcome: 'failed', version: null },
+        { ...entry, host: 'f' },
+        { ...entry, host: 'g', relearn: 'scheduled', relearnAfter: '2026-12-29T13:32:00Z' },
+        { ...entry, host: 'h', relearn: 'scheduled' },
+        { ...entry, ...steady, host: 'i' },
+        { ...entry, host: 'j', outcome: 'rejectedBefore', version: 2 },
+        { ...entry, host: 'k', outcome: 'rejectedBefore', version: null },
+      ])
+      const learned = text.map((t) => t.slice(t.indexOf('Learned again') + 'Learned again'.length).trim())
+      expect(learned).toEqual([
+        'Yes. Version 4 was put to use.',
+        'Yes. Version 5 was saved as a proposal, for a platform administrator to decide on.',
+        'Yes, with the same result as before. Version 3 stayed in use.',
+        'It was tried and did not succeed. Version 3 is in use.',
+        'It was tried and did not succeed.',
+        'Asked for when the run ended. No result is recorded for this run. When another run has already asked for the same website, the result is shown on that run.',
+        'Put off until 29 Dec 2026, 14:32 at the earliest: a website is learned at most once a week. No result is recorded for this run. When another run has already asked for the same website, the result is shown on that run.',
+        'Put off: a website is learned at most once a week. No result is recorded for this run. When another run has already asked for the same website, the result is shown on that run.',
+        'No',
+        'Yes, with a result that was already rejected as version 2. Nothing was proposed.',
+        'Yes, with a result that was already rejected. Nothing was proposed.',
+      ])
+      expect(text[8]).toContain('No change large enough to learn the profile again.')
+    })
+
+    it('says that too few pages were compared, and shows no measure from before a run that had none', async () => {
+      const { text } = await rows([
+        { ...entry, ...steady, pages: 40, baselinePages: 0, emptyRootRate: { baseline: 0, run: 0.1 }, boilerplateShare: { baseline: 0, run: 0.3 }, textYield: { baseline: 0, run: 900 } },
+      ])
+      expect(text[0]).toContain('Too few pages to compare: at least 5 are needed both before the run and in it.')
+      expect(text[0]).toContain('— → 10%')
+      expect(text[0]).toContain('— → 900 characters')
+    })
+
+    it('links to the profile only where the API gave its id, as it does to a platform admin', async () => {
+      const links = (w: ReturnType<typeof mount>) => w.findAllComponents(RouterLinkStub).filter((l) => l.attributes('data-test') === 'open-site-profile')
+      expect(links((await rows([entry])).wrapper)).toHaveLength(0)
+      const link = links((await rows([entry, { ...entry, host: 'gone.example.se' }], { 'www.umea.se': 'sp1' })).wrapper)
+      expect(link.map((l) => [l.text(), l.props('to')])).toEqual([
+        ['Open the site profile of www.umea.se', { name: 'platform-settings', params: { section: 'site-profiles' }, query: { open: 'sp1' } }],
+      ])
+    })
   })
 
   it('has no renderer card for an HTTP crawl', async () => {

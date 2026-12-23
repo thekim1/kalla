@@ -77,6 +77,13 @@ public sealed class SiteProfile
     /// </summary>
     public Guid? AppliedVersionId { get; set; }
 
+    /// <summary>
+    /// The version applied before the current one, for the one-click rollback: written in the statement that moves
+    /// <see cref="AppliedVersionId"/>, whichever way a version is applied. Null for a host with one applied version, and until the
+    /// next version is applied on a row older than the column. No foreign key, like <see cref="AppliedVersionId"/>.
+    /// </summary>
+    public Guid? PreviousVersionId { get; set; }
+
     /// <summary>When the worker last learned a version of this host (P2; connectors design §5.6 <i>Learning</i>).</summary>
     public DateTimeOffset? LastLearnedAt { get; set; }
 

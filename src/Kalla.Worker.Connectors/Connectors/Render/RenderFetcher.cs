@@ -73,7 +73,8 @@ public sealed class RenderFetchers
 /// <see cref="CrawlHttpClient"/> under <see cref="EgressPurpose.Render"/>: the egress guard (event 5101 with
 /// <c>Purpose = Render</c>), robots.txt and the host budget on every hop, the host's politeness User-Agent, the
 /// request's method, headers (the browser's <c>Cookie</c> header included) and body, redirects followed here (a fulfilled
-/// 30x would be continued by the browser unrouted, and fail) and https → http refused. The final response is handed back
+/// 30x would be continued by the browser unrouted, and fail; at a change of host the headers that belong to the first host and
+/// the body are dropped, and a <c>POST</c> that would leave the page's host is refused) and https → http refused. The final response is handed back
 /// with its headers (<c>Set-Cookie</c> included, so the page's own context keeps its cookies) but without
 /// <c>content-encoding</c> and <c>content-length</c>. A refused request is aborted (<c>blockedbyclient</c>), a network
 /// failure aborted as <c>failed</c>. A rendered page is one visit (§8.3): its subrequests take no slot of the host budget
@@ -90,6 +91,12 @@ public sealed class RenderFetcher : IRenderFetcher
         "host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "transfer-encoding", "upgrade", "te", "trailer",
         "user-agent", "content-length", "accept-encoding",
     };
+
+    /// <summary>
+    /// What still goes along after a redirect to another host: how the page wants its answer, and the page's own origin, which a
+    /// CORS answer names. Cookies, <c>Authorization</c>, the page's own <c>X-…</c> keys, validators and the referring address belong to the first host.
+    /// </summary>
+    private static readonly HashSet<string> HeadersForAnyHost = new(StringComparer.OrdinalIgnoreCase) { "accept", "accept-language", "origin" };
 
     private static readonly HashSet<string> DroppedResponseHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -165,7 +172,7 @@ public sealed class RenderFetcher : IRenderFetcher
             return RenderResponse.NoContent(RenderResponseKind.Truncated);
         }
 
-        if (!Allowed(request))
+        if (!Allowed(request.Method, request.Url))
         {
             return RenderResponse.NoContent(RenderResponseKind.Refused);
         }
@@ -253,16 +260,21 @@ public sealed class RenderFetcher : IRenderFetcher
     }
 
     /// <summary>The method policy: <c>GET</c> and <c>HEAD</c> anywhere, <c>POST</c> to the page's own host (CORS preflights never reach the worker).</summary>
-    private bool Allowed(RenderSubrequest request) =>
-        request.Url.Scheme is "http" or "https"
-        && (request.Method is "GET" or "HEAD"
-            || (request.Method == "POST" && string.Equals(request.Url.IdnHost, _page.Url.IdnHost, StringComparison.OrdinalIgnoreCase)));
+    private bool Allowed(string method, Uri url) =>
+        url.Scheme is "http" or "https"
+        && (method is "GET" or "HEAD" || (method == "POST" && string.Equals(url.IdnHost, _page.Url.IdnHost, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The same host and port, or the same host's step from http to https on the default ports.</summary>
+    private static bool SameHost(Uri from, Uri to) =>
+        string.Equals(from.IdnHost, to.IdnHost, StringComparison.OrdinalIgnoreCase)
+        && (from.Port == to.Port || (from is { Scheme: "http", IsDefaultPort: true } && to is { Scheme: "https", IsDefaultPort: true }));
 
     private async Task<RenderResponse> SendAsync(RenderSubrequest request, CancellationToken cancellationToken)
     {
         var url = request.Url;
         var method = request.Method;
         var body = request.Body;
+        var headers = request.Headers;
         for (var hop = 0; ; hop++)
         {
             if (!_guard.CheckUrl(url, EgressPurpose.Render).IsAllowed)
@@ -286,14 +298,14 @@ public sealed class RenderFetcher : IRenderFetcher
                 return RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient");
             }
 
-            using var message = Message(method, url, request.Headers, body);
+            using var message = Message(method, url, headers, body);
             var started = _time.GetTimestamp();
             HttpResponseMessage response;
             try
             {
-                using var headers = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                headers.CancelAfter(HttpFetcher.HeaderTimeout);
-                response = await _client.Http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, headers.Token);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(HttpFetcher.HeaderTimeout);
+                response = await _client.Http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             }
             catch (HttpRequestException e) when (Blocked(e))
             {
@@ -323,11 +335,23 @@ public sealed class RenderFetcher : IRenderFetcher
                         (method, body) = ("GET", null);
                     }
 
+                    if (!SameHost(url, next))
+                    {
+                        // What the browser sent was meant for the first host (RFC 9110 §15.4), and stays dropped for the later hops.
+                        if (!Allowed(method, next))
+                        {
+                            return RenderResponse.NoContent(RenderResponseKind.Refused);
+                        }
+
+                        headers = [.. headers.Where(h => HeadersForAnyHost.Contains(h.Key))];
+                        body = null;
+                    }
+
                     url = next;
                     continue;
                 }
 
-                return await ReadAsync(response, method, cancellationToken);
+                return await ReadAsync(response, method, keepCookies: SameHost(request.Url, url), cancellationToken);
             }
         }
     }
@@ -362,13 +386,17 @@ public sealed class RenderFetcher : IRenderFetcher
         return message;
     }
 
-    /// <summary>The body within what is left of <c>Render:MaxBytes</c>; past it the request is truncated.</summary>
-    private async Task<RenderResponse> ReadAsync(HttpResponseMessage response, string method, CancellationToken cancellationToken)
+    /// <summary>
+    /// The body within what is left of <c>Render:MaxBytes</c>; past it the request is truncated. Without
+    /// <paramref name="keepCookies"/> the response's cookies stay out: they are another host's than the browser asked, and it
+    /// would keep them for the one it asked.
+    /// </summary>
+    private async Task<RenderResponse> ReadAsync(HttpResponseMessage response, string method, bool keepCookies, CancellationToken cancellationToken)
     {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, values) in response.Headers.Concat(response.Content.Headers))
         {
-            if (!DroppedResponseHeaders.Contains(name))
+            if (!DroppedResponseHeaders.Contains(name) && (keepCookies || !name.Equals("set-cookie", StringComparison.OrdinalIgnoreCase)))
             {
                 // Several Set-Cookie values go to Playwright one per line.
                 headers[name.ToLowerInvariant()] = string.Join(name.Equals("set-cookie", StringComparison.OrdinalIgnoreCase) ? "\n" : ", ", values);

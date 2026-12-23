@@ -68,7 +68,7 @@
                   "default": false
                 },
                 "facts": {
-                  "description": "The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\".",
+                  "description": "The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\"; of a fetch that failed with http.sign_in_page, signInHost: the host whose page asks for the sign-in.",
                   "type": [
                     "object",
                     "null"

@@ -459,6 +459,24 @@ A run marked *Failed* under *Runs* has its reasons on its run page: select the r
 does not answer, addresses outside the source's scope, and pages that robots.txt does not allow. Each reason is explained
 in [Failure reasons](../reference/failure-reasons.md). Three failed runs in a row also raise an item on *Home*.
 
+### What happens when a website starts to ask for a sign-in?
+
+Källa does not sign in, and it does not take the sign-in page for content. A page that shows a sign-in form, or sends
+the visitor to one, is listed in the run as *Failed* with the reason "Sign-in page found", or as *Skipped* because "The
+address redirects for now to a page outside the source". The document keeps the text from the last good fetch, so the
+answers still use it, and the pages reached from that page are kept too. When the website opens again, the next run goes
+on as before.
+
+The text does get old while the page is closed. A page that could not be read in four runs in a row, over at least 14
+days, is removed like any other page that keeps failing; when many are, the run waits for a decision. Before that, ask
+the website's owner to let the crawler in, or take the closed part out under *Skip*. A sign-in page is recognised by its
+password field on a page with little other text. A page with a sign-in box beside its content is read as usual, but a
+sign-in that asks only for a user name at first, or shows only buttons such as BankID, can be missed: check a document
+that suddenly holds a sign-in text.
+
+If the website shows its sign-in page also where its robots.txt should be, nothing is fetched from it until it answers
+with its rules or says that there are none, and nothing is removed.
+
 ### Why does a run wait for a deletion decision?
 
 A run in the state *Waiting for a deletion decision* found that many of the source's documents are gone, more than the

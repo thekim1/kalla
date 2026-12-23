@@ -34,7 +34,7 @@ With the gateway as deployed (T0, step 1).
 
 | # | Item | Where | Phase | How | Status |
 |---|---|---|---|---|---|
-| 149 | Interactive gateway headers timeout 15 s: TTFT p99 of the slowest pilot answer model for a full 16k-token prompt stays below it | `chat-api/design.md` §8.3, §22 | P0 (checklist #22, weakness review §5) | measure | open |
+| 149 | Interactive gateway headers timeout 60 s: TTFT p99 of the slowest pilot answer model for a full 16k-token prompt stays below it | `chat-api/design.md` §8.3, §22 | P0 (checklist #22, weakness review §5) | measure | open |
 
 ### Step 2: U1 and the umea.se crawl
 

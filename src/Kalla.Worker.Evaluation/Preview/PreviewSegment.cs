@@ -81,6 +81,7 @@ internal sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider
 {
     private readonly List<PreviewStageResult> _results = [];
     private string? _current;
+    private object? _failure;
     private long _started;
 
     public IReadOnlyList<PreviewStageResult> Results => _results;
@@ -92,9 +93,13 @@ internal sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider
 
     public bool Wants(string stage) => stages.Contains(stage, StringComparer.Ordinal);
 
+    /// <summary>What to say of the begun stage's failure besides its code, when it fails.</summary>
+    public void FailsWith(object facts) => _failure = facts;
+
     public void Begin(string stage)
     {
         _current = stage;
+        _failure = null;
         _started = time.GetTimestamp();
     }
 
@@ -119,7 +124,14 @@ internal sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider
         var stage = _current ?? stages.FirstOrDefault(s => _results.All(r => r.Stage != s));
         if (stage is not null)
         {
-            _results.Add(new PreviewStageResult { Stage = stage, State = PreviewStageState.Failed, DurationMs = _current is null ? 0 : Elapsed(), Error = error });
+            _results.Add(new PreviewStageResult
+            {
+                Stage = stage,
+                State = PreviewStageState.Failed,
+                DurationMs = _current is null ? 0 : Elapsed(),
+                Error = error,
+                Facts = _current is null || _failure is null ? null : JsonSerializer.SerializeToElement(_failure, ContractJson.Options),
+            });
         }
 
         _current = null;

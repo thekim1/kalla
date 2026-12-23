@@ -411,7 +411,7 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
 - **The Kubernetes upgrade to 0.9.0** (the upgrade guide's six steps) is read through, not run: no cluster, and
   Kubernetes is rendered only. The Compose upgrade script `upgrade-to-0.9.sh` has no test of its own either: its
   variable step was run by hand (#905), its volume copy only read.
-- **Not tested anywhere:** Portainer itself (an upgraded stack boots in CI since #817, with Compose; from 0.6.0 since
+- **Not tested anywhere:** Portainer itself (an upgraded stack boots in CI since #817, with Compose; from 0.9.2 since 0.15.0, from 0.6.0 before, since
   0.8.0); both wizards completed against a real provider in one deployed stack (the boot test has no provider and
   stops at each wizard's state); Entra ID and AD FS; a real untrusted TLS certificate; Kubernetes beyond
   rendering.
@@ -463,7 +463,7 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
   ran on `3b8f85f6`, its tag is `a3076ed4`; #1114's review). With the user's go-ahead; pushed by `thekim1` or the user:
   release tags are protected, *Start here*. Then the pin pull request that `release.yml` opens: it starts no checks, so
   close and reopen it before merging (handbook, *CI and releases*). The upgrade boot test starts from `release.yml`'s
-  `UPGRADE_FROM` (0.6.0); its images must still be on ghcr.io.
+  `UPGRADE_FROM` (0.9.2); its images must still be on ghcr.io.
 - **Show a deploy change before a release:** a dry run from the branch (`gh workflow run release.yml --ref <branch>
   -f version=X.Y.Z-dryrun`, about 30 minutes, with the runners idle). The boot-only run
   (`-f portainer_boot=X.Y.Z`) takes minutes but uses that version's images already on ghcr.io, so it only fits a change
