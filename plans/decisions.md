@@ -817,8 +817,9 @@ rendered text as a hint only. The renderer is no go-live gate for the server-ren
 A site that is not open to everyone is taken in as a **closed source**, also when it lets Källa in by server address.
 Källa has no permissions per document, so the rules follow the content. A closed source and its knowledge base are never
 `public`, without exception, and their level can't be lowered. The admin states who can read the pages today, and sharing
-and assistant audiences follow that; mixed or unknown access is refused. MCP is off for it until a platform admin allows
-it. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
+and assistant audiences follow that; mixed or unknown access is refused. **Pages that only some departments or groups can
+read are refused too, until an assistant can be offered to departments or groups** (today only to apps); so the first
+closed sources are sites that everyone who works here can read. MCP is off for it until a platform admin allows it. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
 site owner's consent) for 12 months. When it is not renewed the crawl stops at once, and the content leaves the index
 after 90 days. An approved closed host is reserved for its sources, previews included, and each closed source has its own
 partition of the frontier and raw content.
@@ -832,7 +833,7 @@ hosts over https. A crawl that finds itself signed out stops, stores nothing and
 at a sign-in wall first (for every source), then the access rules, then the first credentials, with the spike beside them.
 Detail: `proposals/signed-in-sources.md`.
 
-*From:* decided by user, 2026-12-22 (#1658, #1660).
+*From:* decided by user, 2026-12-22 (#1658, #1660); some departments refused at first, user, 2026-12-23.
 
 ### Crawlee review: ideas adopted
 

@@ -1,7 +1,8 @@
 # Sources that need a sign-in
 
 > **Status:** **decided** (user, 2026-12-22, #1658): every question below was answered with the recommended option (a), and
-> every *Choice* with its option A. Decisions "Sources that need a sign-in"; items K-59 to K-65. Until an item moves its
+> every *Choice* with its option A; the order of *Choice 2*'s answers was settled on 2026-12-23 (*As built first*).
+> Decisions "Sources that need a sign-in"; items K-59 to K-65 and K-68. Until an item moves its
 > part into the design documents, this page is that item's design, and its rules bind.
 > **Scope:** how Källa can take in websites that need a sign-in, for any organisation that runs it; what must hold for
 > access; what the admin decides, and what Källa warns about or refuses. Replaces the sketch SA-8 in
@@ -187,6 +188,13 @@ neither can be lowered. This also keeps out anonymous users and unencrypted file
 **MCP is off** for a closed knowledge base until a platform admin turns it on, since the text then goes to another
 product's model.
 
+**As built first** (user, 2026-12-23): K-60 accepts *everyone who works here* only. The rule for *some departments or
+groups* needs an assistant offered to departments or groups, and today an assistant can be offered to apps only: a
+user's departments don't reach Källa through Open WebUI before E1 (identity design §9.4). Such a source could be crawled
+but never answer in chat, so it is refused until then (K-68). All three answers are shown, and a refused one says why.
+Not chosen: the rule as first written; department audiences before anything else; an admin's word on who can open each
+app, which Källa can't check.
+
 **Per-user content.** The robot sees the pages as its own account: "My pages", notices for its unit, names in the
 header. Exclude such pages; the account should belong to no unit. **Permissions per document (D)** would need each
 page's readers (a website does not tell; Graph does in part), every user's groups, a filter in every search, and a
@@ -281,11 +289,12 @@ cannot be passed.
 |---|---|---|
 | Everyone who can use the knowledge base gets what the account can read | **confirm** | "Everyone who can use this knowledge base will get answers from every page this account can open. Källa does not check who may read each page." |
 | Level `public`, or lowering the level later | **block** | "This source needs a sign-in, so its content can't be public. Choose Internal or higher." |
+| Only some departments or groups can read the pages (until K-68) | **block** | "Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read." |
 | The readers differ from page to page, or are unknown | **block** | "Källa can't follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages." |
 | A personal account | **confirm** | "This is a service account made for Källa, with read access only. It is not a person's own account." |
 | The account name looks like a person's (an e-mail address, a name in the staff list) | inform | "This looks like a person's account. If that person leaves, the source stops, and their rights become everyone's." |
 | No consent from the site's owner | **confirm** | "The site's owner has agreed that Källa reads these pages. Agreed by: … Date: …" |
-| Sharing outside the site's own readers | **block** | "Only some departments can read these pages today, so this knowledge base can't be shared outside {department}." |
+| Sharing outside the site's own readers (K-68) | **block** | "Only some departments can read these pages today, so this knowledge base can't be shared outside {department}." |
 | Sharing when everyone may read | inform | "Shared with the whole organisation. Its pages come from {host}, which needs a sign-in." |
 | An app without users of its own links it | **block** or inform, by the stated readers | "{app} doesn't tell Källa who is asking. Everyone who can open {app} can get answers from {host}." |
 | MCP | **block** until a platform admin allows it | "Answers from this knowledge base would go to another product. Ask a platform admin." |
