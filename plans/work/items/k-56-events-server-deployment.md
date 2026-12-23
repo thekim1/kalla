@@ -1,6 +1,6 @@
 ---
 id: K-56
-status: waiting
+status: ready
 order: 806
 waits-on: [K-55]
 area: deploy
@@ -9,6 +9,9 @@ wave: "Events tool (user, 2026-12-22)"
 
 # K-56 `kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default
 
+- **From K-55 (#1690):** a container started without `Events__SourceUrl` fetches the real page at once, so every image, network and
+  Compose check sets a page of its own; the runbook's *Alerting* gets the age above 6 hours **and** no `outcome=ok` for some
+  hours (the age is not sent while there is no copy); the server uses no proxy and needs a direct way to the page's host.
 - **Do:** `plans/proposals/events-tool.md` §8 (tools design §8.3, §8.6), everything as `kalla-mcp-kommun` has it:
   `git grep -l mcp-kommun` lists the places.
   - **Compose and Portainer:** the service under the profile `mcp-evenemang`, zone `tools-hosted`, on `mcp` and

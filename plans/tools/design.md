@@ -849,9 +849,11 @@ annotations as chat §9.3; `MessageSources` rows for every document seen (`Used`
 
 **Links from tools** (#1655; K-57): a tool's result can hold a link the reader needs, such as an event's page. The run
 keeps a set of the addresses that stand as a string in a field named `url`, at any depth, in the **structured** results of
-its own calls: absolute `https`, no user info, at most 2,048 characters each and 200 a run. An address in a text, in a
-text-only result or from an earlier turn is not in it. Only these exact addresses pass the output filter (chat §9.4). So
-the model can neither invent a link nor put data into one, and there is no host list to keep. Built-in tools and hosted
+its own calls: absolute `https`, no user info, address characters only with balanced parentheses, at most 2,048 characters each and 200
+a run, and standing whole in the text the model read. An address in a text, in a text-only result or from an earlier turn
+is not in it. A link's text that names another address than its target loses the link. Only these exact addresses pass the output filter (chat §9.4). So
+the model can neither invent a link nor put data into one, and there is no host list to keep. The exception is a tool that
+returns its own argument in `url`: whoever approves a tool looks for that (`docs/tools.md`). Built-in tools and hosted
 and external servers follow the same rule; `search_knowledge` keeps its numbered sources.
 
 ### 6.9 Token budget

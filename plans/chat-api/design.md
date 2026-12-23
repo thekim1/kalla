@@ -817,26 +817,48 @@ both would duplicate sources: the client kind decides, never both.
 | `metadata[i].name` | label: title, heading-path tail, "s. 12–13", modified date (knowledge §10.4) | shown as the citation name |
 | `metadata[i].external` | `true` | without it an `http(s)` source is renamed to its URL (`Citations.svelte:127`) |
 | `metadata[i].page` | 0-based page of that chunk (Open WebUI shows `page + 1`) | – |
-| `document[i]` | the cited chunk text, ≤ 1,000 characters (the text of the document's first chunk in the sources block, §7.2; several cited chunks of one document share one entry, since Open WebUI dedups by `metadata.source`) | the snippet panel; it is stored in Open WebUI's database, governed by the client's data-handling profile |
+| `document[i]` | the cited chunk text, ≤ 1,000 characters, through the output filter with the document's own address allowed (§9.4; the label too) (the text of the document's first chunk in the sources block, §7.2; several cited chunks of one document share one entry, since Open WebUI dedups by `metadata.source`) | the snippet panel; it is stored in Open WebUI's database, governed by the client's data-handling profile |
 | `distances` | omitted | our scores are rank-based; no relevance bar |
 
 Annotation `title` for OpenAI clients = the same label; `url` = the same link. The label's dates follow knowledge §10.4
 (Decisions "Source dates on citations"): `modified`, then `checked` for a crawled page, the word in the turn's language
 (§10.3): "VPN – Fel 809 (2026-03-02, kontrollerad 2026-11-18)", "(checked 2026-11-18)" for an English turn.
 
-### 9.4 Output filter (`AnswerFilter`, exfiltration channels)
+### 9.4 Output filter (`AnswerTransducer`, `AnswerAddresses`; exfiltration channels)
 
-A streaming transducer over `TextDelta`s with **bounded look-ahead** (≤ 2,048 characters held; a construct still
-open at the limit is flushed as plain text with its opener escaped):
+An answer is text, whatever a document, a tool or the model puts in it. One filter serves **every** answer (RAG and
+agent, streamed or not, the test panel), and the passages and titles of documents that a client shows (§9.3). It takes
+the text one character at a time in four steps, and each decides from the characters before it, never from where a delta
+ends, so an answer comes out the same however it is cut. Only what may still change is held, at most 2,048 characters.
+
+**The rule** (design session, 2026-12-23, K-57): default deny. An *address candidate* is a word (no white space)
+that holds `://`, `www.` or `@host.tld`. The word is judged whole, after everything the filter removes is gone, and stays
+only when it is
+
+- `http`, `https` or `www.` with an authority that is exactly a host of *Hosts answers may link to*
+  (`Settings.Chat.allowedLinkHosts`, default `umea.se`, `*.umea.se`) and at most a port, or an e-mail address at such a
+  host;
+- exactly the address of a document found for the question (its address, not its whole host); or
+- exactly an address a tool of this run returned (tools design §6.8).
+
+Every other candidate is **broken** with a backslash before the character that makes it an address (`https\://`, `www\.`,
+`a\@b`), in code as well: no code span is tracked for it, since a difference between our idea of one and the client's
+would be the hole.
 
 | Construct | Action |
 |---|---|
-| Markdown image `![alt](url)`, reference images, HTML `<img`, `<picture`, `<svg`, `<iframe`, `<object`, `<embed`, `<script`, `<style`, `<link`, `<meta`, `<video`, `<audio`, `<source`, `<form`, `<a` | removed (alt text of an image kept in brackets) |
-| Markdown link `[text](url)` / autolink `<https://…>` | kept if the host is a cited source host or on `Settings.Chat.AllowedLinkHosts` (default `umea.se`, `*.umea.se`), or if the address is one of the run's links from tools, character for character (tools design §6.8); else `text` (link removed); `javascript:`, `data:` and `vbscript:` always removed |
-| Bare URL `https://…` | kept for allowed hosts and for the run's links from tools; others wrapped in inline code so renderers do not auto-link them |
-| `[n]` markers | §9.2 |
+| Markdown link | kept only with such a target and a plain text (letters, digits, ordinary punctuation) that names no other address; a title is dropped; else its text stays |
+| Image, active HTML | the image's text in brackets; the tag removed. Every other `<` is an entity, but before a digit, `=` or a space; `<br>` within a line stays |
+| Reference definition, `](` that is no kept link | broken with a backslash |
+| Code block in a language a client may draw or run (html, svg, xml, css, js, mermaid, vega, python …) | its language becomes `text` |
+| What Open WebUI replaces or deletes after us (`◁think▷`, `{{…}}`) | written so that it no longer does; what a client that deletes citations would join is set apart |
+| `[n]` markers | §9.2; a number is ASCII digits |
 
 Counted in `rag.chat.filtered{kind}`. The admin test panel shows the unfiltered model text next to the delivered one.
+The bundled Open WebUI is the second barrier (§4.3): its page loads nothing from other sites (`CONTENT_SECURITY_POLICY`),
+its preview of code does not open by itself, runs nothing and loads nothing (`IFRAME_CSP`, `DEFAULT_INTERFACE_SETTINGS`), a
+citation's text is plain text, and nothing is taken for a model's thinking (`DEFAULT_MODEL_PARAMS`). Check both again when
+Open WebUI's image is bumped: the filter relies on what that version does to the text after it.
 
 ### 9.5 After the answer
 
