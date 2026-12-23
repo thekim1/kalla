@@ -4,13 +4,14 @@ import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { DocumentAttachment, DocumentDetail, Source, UploadFile, UploadSummary } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
-import { FILES } from '@/utils/labels'
+import { COLLECTION, FILES } from '@/utils/labels'
 import FilesPanel from './FilesPanel.vue'
 import { openMenu, signedInAs } from '@/test/helpers'
 
 const source = { id: 's1', collectionId: 'c1', type: 'upload', name: 'Blanketter', settings: { maxFileSizeMb: 20 } } as unknown as Source
 const slot = (id: string, fileName: string, state: string, reason: string | null = null): UploadFile => ({
   id, fileName, bytes: 2_500_000, state, reason, documentId: null, uploadedBy: 'anna', uploadedAt: '2026-11-01T10:00:00Z', replacedAt: null, deletedAt: null,
+  live: state === 'indexed',
 })
 const summary = (overrides: Partial<UploadSummary> = {}): UploadSummary => ({
   total: 0, processing: 0, indexed: 0, failed: 0, bytes: 0, lastUploadAt: null, notScanned: 0, ...overrides,
@@ -20,7 +21,7 @@ const clean = { flagged: false, typesFired: [] }
 const detail = (overrides: Partial<DocumentDetail>): DocumentDetail => ({
   id: 'd1', sourceId: 's1', identityKind: 'upload', title: null, url: null, displayName: null, mediaType: null, parseOutcome: 'ok', fetchedAt: null,
   liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null, depth: 0, attachments: [],
-  piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, ...overrides,
+  piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, parseObservations: [], ...overrides,
 })
 
 function pick(wrapper: ReturnType<typeof mount>, test: string, files: File[]): Promise<void> {
@@ -39,6 +40,17 @@ afterEach(() => {
 })
 
 describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
+  it('says an indexed file is searchable only while its document is, not while it is held or rejected', async () => {
+    signedInAs('rag-editor')
+    vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 2 }))
+    vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed'), { ...slot('u2', 'lista.pdf', 'indexed'), live: false }]))
+    const wrapper = mount(FilesPanel, { props: { source, canEdit: true } })
+    await flushPromises()
+    expect(wrapper.get('[data-test=file-u1]').text()).toContain(FILES.states.indexed)
+    expect(wrapper.get('[data-test=file-u2]').text()).toContain(COLLECTION.notLive)
+    wrapper.unmount()
+  })
+
   it('uploads chosen files to one batch, retries a failed one, and commits them as one sync', async () => {
     signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
@@ -358,7 +370,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     await wrapper.get('[data-test=file-u250]').get('input[type=checkbox]').setValue(true)
     expect(wrapper.get('[data-test=delete-files]').text()).toBe('Remove 2 files')
 
-    all = all.map((f) => (f.id === 'u250' ? { ...f, state: 'indexed' } : f))
+    all = all.map((f) => (f.id === 'u250' ? { ...f, state: 'indexed', live: true } : f))
     files.mockClear()
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()

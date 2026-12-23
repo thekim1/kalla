@@ -101,7 +101,7 @@ public sealed record SiteProfileCommandResult
 }
 
 /// <summary>Result of a <c>preview</c> <c>site-profile</c> (connectors design §5.6).</summary>
-[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, or unchanged.")]
+[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, unchanged, or rejected before.")]
 public sealed record SiteProfileLearnResult
 {
     [Description("The profile key: the canonical host without a port.")]
@@ -112,7 +112,7 @@ public sealed record SiteProfileLearnResult
 
     public required Guid SiteProfileId { get; init; }
 
-    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), or of the host's applied version when nothing was stored.")]
+    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), of the rejected version it equals (rejected-before), or of the host's applied version otherwise.")]
     public Guid? VersionId { get; init; }
 
     [Range(1, int.MaxValue)]
@@ -364,7 +364,7 @@ public sealed record PreviewStageResult
     [Description("Served from the stage cache or from the base preview's outputs.")]
     public bool CacheHit { get; init; }
 
-    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\".")]
+    [Description("The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\"; of a fetch that failed with http.sign_in_page, signInHost: the host whose page asks for the sign-in.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 
@@ -388,7 +388,10 @@ public sealed record PreviewStageResult
     public bool Truncated { get; init; }
 }
 
-/// <summary>The site profile's before/after of a crawl preview (admin design §5.4 step 5; P1: a manual profile or the preset).</summary>
+/// <summary>
+/// The site profile's before/after of a crawl preview (admin design §5.4 step 5, §6.4): the host's applied profile, one the
+/// preview learned for a crawl host without one and did not store, or the preset.
+/// </summary>
 public sealed record PreviewSiteProfile
 {
     [MaxLength(253)]
@@ -396,12 +399,22 @@ public sealed record PreviewSiteProfile
 
     public required SiteProfileOrigin Origin { get; init; }
 
-    [Description("The host's applied version (SiteProfileVersions.Id), when origin is manual or learned.")]
+    [Description("The host's applied version (SiteProfileVersions.Id), when origin is manual or learned; absent for a profile that is notStored.")]
     public Guid? SiteProfileVersionId { get; init; }
 
     [Description("The built-in preset (e.g. sitevision), when origin is preset.")]
     [RegularExpression("^[a-z][a-z0-9-]{0,49}$")]
     public string? PresetId { get; init; }
+
+    [Description("The preview learned the profile (origin learned) and did not store it; the source's first sync learns the host again and stores the profile.")]
+    public bool NotStored { get; init; }
+
+    [Description("The host's pages the profile was learned from, when notStored.")]
+    [Range(0, int.MaxValue)]
+    public int? SampledPages { get; init; }
+
+    [Description("Why no profile was learned for a crawl host without one, when origin is preset; absent when the preview is not a crawl's.")]
+    public SiteProfileFallback? Fallback { get; init; }
 
     [Description("Blob path of the extraction with the built-in defaults only.")]
     [MaxLength(500)]
@@ -450,7 +463,7 @@ public sealed record PreflightCheckResult
     [MaxLength(2048)]
     public string? Target { get; init; }
 
-    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered); never page content.")]
+    [Description("Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered; an http.sign_in_page entry's signInHost: the host whose page asks for the sign-in); never page content.")]
     [SchemaKeyword("type", "[\"object\", \"null\"]")]
     public JsonElement? Facts { get; init; }
 }

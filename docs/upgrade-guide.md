@@ -27,7 +27,7 @@ and do the update once.
 
 Contents: *Upgrade procedure (Compose host)* (with *Your host differs from the bundle*) · *Image pins* · *Superuser
 steps* · *Change types* · *Rolling back* · then a section per release, newest first: *Unreleased* (what the next
-release brings so far), *0.14.1* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
+release brings so far), *0.15.1* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
 where an older one says the procedure is "below", it means the procedure at the top of this page.
 
 ## Upgrade procedure (Compose host)
@@ -82,9 +82,9 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
    Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
    `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
 6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
-   run against the running database. With a new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
-   *unchanged from* means the release names the image you run), first replace kalla-postgres alone with
-   `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
+   run against the running database. A new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
+   *unchanged from* means the release names the image you run) is not one of them: step 7 replaces kalla-postgres (a
+   short outage of every service) and updates its extension.
 7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
    migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of
    the database, and they are replaced right after.
@@ -159,9 +159,9 @@ KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
 
 ## Superuser steps
 
-The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles, so two kinds of
-change need the bootstrap superuser. They run inside the kalla-postgres container over its socket, as the
-`postgres` user (peer authentication):
+The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles or update an
+extension, so two kinds of change need the bootstrap superuser. The deployment updates the extension itself; a change
+to a role you run inside the kalla-postgres container over its socket, as the `postgres` user (peer authentication):
 
 ```bash
 dc exec -T kalla-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c '<statement>'
@@ -180,21 +180,39 @@ ALTER ROLE kalla_api IN DATABASE ragdb SET statement_timeout = '5s';
 New sessions pick up a per-role setting; restart the service to make all its connections use it. Check the current
 values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
 
-**Extensions.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE;` once the new
-image runs (`dc up -d --wait kalla-postgres`) and before the migrations. Recreating kalla-postgres restarts the
-database: a short outage of every service.
+**Extensions: nothing to run.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE`
+once the new image runs and before the migrations. The deployment does it: on a Compose host and in the Portainer stack
+the one-shot `kalla-roles`, each time the stack starts (it changes nothing when the version is current); on a two-slot
+host `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh`. The last line of `kalla-roles`' log says
+which version ragdb has, for example *updated the vector extension from 0.8.7 to 1.0.0* or *vector extension 1.0.0 is
+current*. If it fails, `kalla-migrate` and the services behind it don't start, and its log says why. Recreating
+kalla-postgres restarts the database: a short outage of every service.
+
+Two cases need the statement by hand, once the new Postgres runs:
+
+- **Argo CD or Flux applies your overlay**, so `deploy.sh` doesn't run
+  ([Kubernetes](kubernetes.md#updates-without-downtime)).
+- **`rolling-update.sh` or `deploy.sh` stopped at the database step.** Run the statement before you run the script
+  again: the image is no longer new to it, so it would go on to the migrations without the update.
+
+On a Compose host the statement is `ALTER EXTENSION vector UPDATE` in the command above; on Kubernetes (`kalla`
+is the example overlay's namespace):
+
+```bash
+kubectl -n kalla exec statefulset/postgres -- psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c 'ALTER EXTENSION vector UPDATE;'
+```
 
 ## Change types
 
 | Change | Procedure |
 |---|---|
-| pgvector minor | new `KALLA_POSTGRES_IMAGE`; extension step above |
+| pgvector (a newer version) | new `KALLA_POSTGRES_IMAGE`; the extension's update is above. The release says whether the search index must be rebuilt |
 | Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
 | Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
 | Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |
 | Embedding profile | never a migration: a background re-embed with the evaluation report |
 
-None of these has happened yet; the first release that brings one adds its commands to its section below.
+A release that brings one of these says so in its section below, with any commands it needs.
 
 ## Rolling back
 
@@ -202,7 +220,135 @@ An image rollback is safe only when the previous version supports the new schema
 yes*). Never run a destructive down-migration: restore the backup of step 4 of the *Upgrade procedure* in place
 (`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
 
+An earlier database image can find a newer vector extension in ragdb. `kalla-roles` then leaves the extension as it is
+and warns in its log (*ragdb has … and this database server offers the earlier …*); the stack starts. The release's
+section says whether the earlier image serves the updated database.
+
 ## Unreleased
+
+## 0.15.1
+
+- **Rolling update: yes** from 0.15.0, **and the database keeps running**: no migration, no variable changes, the same
+  gateway (Fors 0.16.0) and the same database image. Update the stack once with the release's `compose.portainer.yaml`
+  asset. On a two-slot host run `deploy/rolling-update.sh` (no `--with-postgres`). From 0.14.1 or earlier, straight to
+  0.15.1 by the 0.15.0 section below, its old gateway keys first.
+- **Open WebUI restarts with new settings**: it loads nothing from other sites, does not open a preview of code by itself,
+  and shows the text behind a citation as plain text. If you added `CONTENT_SECURITY_POLICY`, `IFRAME_CSP`,
+  `DEFAULT_INTERFACE_SETTINGS` or `DEFAULT_MODEL_PARAMS` to the stack file yourself, this release's file has them. A logo
+  or an assistant's picture given as an address on another site no longer shows
+  ([optional components](optional-components.md)). People who have a chat open reload the page.
+- **Links to other sites in answers may turn into plain text.** Only the hosts under *Settings → Chat*, *Hosts answers
+  may link to*, and the exact addresses of the documents found are clickable. If your assistants refer to other sites,
+  such as an authority's, add them there, one a line; `*.example.se` covers every subdomain.
+
+## 0.15.0
+
+- **Rolling update: no**: `kalla-postgres` gets a new image (pgvector 1.0.0), so the database restarts once, a short
+  outage of every service (announce it). Seven migrations (`JobLeaseNumber`, `FailedFetchIndex`, `ServiceInstances`,
+  `PiiDecisions`, `AuditRetentionStep`, `ParseObservationsComplete`, `SiteProfilePreviousVersion`); no variable is
+  required. Update the stack once with the release's `compose.portainer.yaml` asset. A Compose host follows *Upgrade
+  procedure (Compose host)*; on a two-slot host run `deploy/rolling-update.sh --with-postgres`. On Kubernetes nothing
+  has to be scaled down first: the *no* is only the database's restart. **Before the update:** replace old gateway keys,
+  and look at what is removed afterwards (the next four points).
+- **Installed before 0.9.0, also when upgraded since: replace the old gateway keys before this update.** A key that
+  begins with `ume-sk-` (or `ume-dk-`, the Data API's) is refused with `401` as soon as the gateway runs 0.16.0, also
+  during a grace period. In the gateway's admin, search for `ume-` under *Access → Keys*:
+  - **Role *Assigned*** (the keys assistants and knowledge bases run on): do nothing. They are never sent, so they keep
+    working, and they can't be rotated.
+  - **An application's key:** *Rotate*, and give the application the new key before the update.
+  - **Källa's three keys** (`rag-api`, `rag-admin`, `rag-worker`), in a Portainer stack: *Rotate* each with a grace
+    period, and give Källa the new secret in one of two ways. *Only Portainer:* paste the secret that *Rotate* shows
+    into the stack variable `KALLA_API_GATEWAY_KEY`, `KALLA_ADMIN_GATEWAY_KEY` or `KALLA_WORKER_GATEWAY_KEY`; a set
+    variable wins over the file. *With a shell on the host:* remove the old files, and the gateway writes the new
+    secrets:
+
+    ```bash
+    docker run --rm -v <stack>_integration-secrets:/s alpine sh -c \
+      'rm -f /s/*/rag-api /s/*/rag-admin /s/*/rag-worker'
+    ```
+
+    Then update the stack with its **present** file, check that Källa answers, and only then do this update. On a
+    Compose host, rotate as in [the production setup](production-setup.md#gateway-credential-keys).
+  - **A Data API key (`ume-dk-`)** is under *Access → Data API access* and can't be rotated: create a new one, give it to
+    the reporting tool, then revoke the old one.
+- **Old audit entries are removed**: from the first night after the upgrade, audit log entries older than
+  *Audit log kept (days)* under *Settings* → *Retention* are deleted, with the records of tool calls and of changed tool
+  definitions of the same age. The default is 730 days, so nothing goes until an entry is two years old; look if you
+  lowered it. To keep every entry, empty the setting before the upgrade (0.14.1 calls it *Audit retention days*).
+  The database grant the nightly job needs comes with the migration service's role script, which runs at every start:
+  nothing to run by hand.
+- **Old quarantined files are removed**: in the first night after the upgrade every file the malware scan held
+  back whose *Deleted on* date has passed (30 days after it was found, unless changed) leaves the source's quarantine
+  list, and its stored copy is purged after *Deleted files kept (days)* (in 0.14.1 *Blob purge
+  delay days*). Note what you need from the list (*Held and
+  quarantined* on the source's page) before the upgrade.
+- **A website page that keeps failing is now removed**: one that answers with a server error or times out in four
+  runs in a row over at least 14 days, as a page answering 403 already was. When many pages are, the run waits for a
+  decision. *Failures by reason* on a run's page lists them.
+- **The database image is new, so the database restarts** (pgvector 1.0.0): a short outage of every service while
+  `kalla-postgres` is replaced. **No SQL by hand** in the Portainer stack or on a Compose host: the one-shot
+  `kalla-roles` updates the vector extension before the migrations, and its log ends with *updated the vector extension
+  from 0.8.7 to 1.0.0* (*vector extension 1.0.0 is current* on later starts); if it fails, `kalla-migrate` and the
+  services after it don't start, and its log says why. On a two-slot host run
+  `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh` does it. **No index rebuild:** the search
+  index's format is unchanged.
+- **If you set `KALLA_POSTGRES_IMAGE`** to keep the 0.14.0 database image, remove the variable, or the stack stays on
+  pgvector 0.8.7.
+- **Run `ALTER EXTENSION vector UPDATE` yourself in two cases** (the commands are above, under *Superuser steps*): Argo
+  CD or Flux applies your Kubernetes overlay; or `rolling-update.sh` or `deploy.sh` stopped at the database step, and
+  then before you run the script again. With Argo CD's or Flux's migration hook the migrations run first, which is fine
+  for this release. If you run your own Postgres on Kubernetes, there is nothing to do: pgvector 0.8
+  is still enough.
+- **The gateway moves to Fors 0.16.0** (from 0.15.0: a rolling update of the gateway, no variable to change; Fors's
+  upgrade guide, *0.15.1* and *0.16.0*). The stack file pins its images. If `Chat__GatewayHeadersTimeoutSeconds` is
+  set to less than 60, remove it: it now also covers the time until the model begins to answer. A proxy of your own in
+  front of kalla-api needs a read timeout well above 60 seconds (the examples have 300 to 600): nothing is sent while
+  the model thinks.
+- **An application of your own that sends `x-ume-…` headers to the gateway** must send `x-fors-…` before the update. The
+  old names are ignored without an error, `x-ume-max-residency` among them: the request is then limited only by what
+  its key allows. `/v1/ume/context` is gone (`/v1/fors/context`).
+- **A gateway that runs elsewhere**: update Källa first, then the gateway. From Fors 0.12.1 or older, it goes to 0.15.1
+  before 0.16.0.
+- **Portainer: one update from 0.9.1 or later.** From 0.9.0 or earlier, update to 0.14.1 first
+  ([Portainer](portainer.md#upgrade)): the gateway no longer converts a stack from before the rename to Fors.
+- The volumes `<stack>_ume-certs` and `<stack>_ume-secrets` are no longer used. Remove them when the stack runs.
+- **Alerts to Teams or Slack** (new, optional): set `FORS_ALERT_WEBHOOK_URL` and `FORS_ALERT_WEBHOOK_FORMAT` (`Teams`,
+  `Slack` or `Json`). The gateway then needs outbound HTTPS to that service.
+- **GDM prices at Riksbanken's daily rate** (Fors 0.15.1): turn it on for a GDM provider in the gateway only after every
+  admin API instance runs the new version; the admin API then needs outbound HTTPS to `api.riksbank.se`.
+- **Escrow the keys again** after this update, on every installation (`deploy/escrow-keys.sh`, then `--verify`): the
+  set now also holds the cache and crawl key peppers, the tool-call audit key and Open WebUI's key for kalla-api, and
+  on a Portainer stack the gateway's pepper and Data Protection certificate. Until then `--verify` names them as
+  `FAIL … not in the escrow set`. A Portainer stack can now be backed up with `deploy/backup-stack.sh` on a schedule
+  of your own ([backup and restore](backup-and-restore.md#the-portainer-stack)).
+- **Telemetry has Källa's own variables**. On a Compose host, rename `FORS_OTEL_ENDPOINT` to
+  `KALLA_OTEL_ENDPOINT` in `/etc/kalla/.env` (`sudo ./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>`,
+  then delete the `FORS_OTEL_ENDPOINT` line), and the same for `FORS_OTEL_TRACES_SAMPLER` and
+  `FORS_OTEL_TRACES_SAMPLER_ARG` if you set them (`KALLA_OTEL_TRACES_SAMPLER`, `KALLA_OTEL_TRACES_SAMPLER_ARG`); then
+  `docker compose --env-file /etc/kalla/.env up -d --wait`, and with `--hardened`
+  `sudo systemctl start rag-firewall.service`. Until then the services send no telemetry, the host firewall no longer
+  opens the collector's port, and kalla-bootstrap's checklist and Home name the old variables as no longer read. In a
+  Portainer stack nothing has to change for the endpoint: Källa's services still use `FORS_OTEL_ENDPOINT` while
+  `KALLA_OTEL_ENDPOINT` is unset. A stack that raised Källa's trace rate through `FORS_OTEL_TRACES_SAMPLER` or
+  `FORS_OTEL_TRACES_SAMPLER_ARG` sets `KALLA_OTEL_TRACES_SAMPLER` or `KALLA_OTEL_TRACES_SAMPLER_ARG` instead: the
+  gateway's variables now set the gateway's rate alone. Then set up the alerts the runbook lists under *Alerting*.
+- **Two-slot hosts: no `docker compose up -d` after `rolling-update.sh` for the profile services.** The script now
+  replaces `kalla-mcp-kommun` and `kalla-openwebui` itself, one at a time (each is down for a moment while it restarts).
+  Only the stack's TLS proxy (`kalla-proxy`, profile `proxy`) is left for you: where it runs, the script's last lines
+  give the command (`docker compose --env-file /etc/kalla/.env up -d --no-deps --wait kalla-proxy`).
+- **A sign-in page stored as a document before this release** is not found by itself. It goes when its address next
+  answers in full: the page is read again if it is open, or fails as a sign-in page and is removed after four such
+  runs over 14 days. A website that answers "not modified" keeps it until a run that asks for every page in full:
+  every fourth full run of a website source, but no scheduled run of an address list. Search the documents for the
+  sign-in page's text, and for an address list take the address out and add it again.
+- **A website that shows its sign-in page also as its robots.txt** is not fetched until robots.txt answers with
+  rules or with 404. A run then says that robots.txt could not be read, and nothing is removed. robots.txt can be
+  ignored for the host under *Settings → Website fetching → Host politeness*, with a reason.
+- **Rolling back past this release** works: 0.14.1's services run on the new schema. They know nothing of documents
+  rejected in the personal-data review since, so such a document can return to the search. The database image can stay
+  or go back too: pgvector 0.8.7 serves the updated database, with the earlier release's files or with only
+  `KALLA_POSTGRES_IMAGE` set back. In the second case `kalla-roles` warns in its log that the extension is newer than
+  the server's, and the stack starts.
 
 ## 0.14.1
 

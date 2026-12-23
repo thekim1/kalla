@@ -456,9 +456,9 @@ export const ATTENTION = {
         ? 'Backups: there is no full backup of the database'
         : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
     /** The tool items (§5.5.1, B-98), for platform admins and the server's system owners. */
-    /** A re-learned site profile that failed its check (connectors design §5.6; B-101), platform admins only. */
+    /** A re-learned site profile that did not apply itself (connectors design §5.6), platform admins only. */
     site_profile_proposal: (d: Record<string, string>, name: string) =>
-      `A newly learned site profile for ${name} failed its check and waits for your decision (version ${d.version ?? '?'})`,
+      `A newly learned site profile for ${name} waits for your decision (version ${d.version ?? '?'})`,
     tool_drift: (d: Record<string, string>, name: string) =>
       d.state === 'removed'
         ? `The tool ${d.tool ?? ''} is no longer listed by ${name}, so it is turned off`
@@ -833,6 +833,44 @@ export const DOCUMENT = {
   openAttachment: (name: string) => `Show the attachment ${name}`,
   openEmail: (subject: string) => `Show the e-mail ${subject}`,
   outcome: 'Outcome',
+  /** How the document was read (processing §3.5): the latest parse, and the older ones behind a disclosure. */
+  parseQuality: {
+    title: 'Parse quality',
+    lead: 'How well the document could be read, the last time its text was read.',
+    none: 'Nothing is recorded about how this document was read.',
+    observed: 'Read',
+    method: 'Method',
+    /** One method's share of a document's pages: "Text recognition (OCR): 25%". */
+    share: (method: string, share: string) => `${method}: ${share} of the pages`,
+    rule: 'Rule',
+    score: 'Score',
+    /** Under the latest score: it reads right for a high one too. */
+    scoreHint: 'Counts the amount of text per page and how clean it is, so a short document scores low even when all of it was read.',
+    ocrConfidence: 'OCR confidence',
+    tables: 'Tables',
+    emptyPages: 'Empty pages',
+    older: (count: number) => (count === 1 ? '1 earlier reading' : `${count} earlier readings`),
+    olderScore: (score: string) => `Score ${score}`,
+    /** A page's method (the parser's strategy names). */
+    pageMethods: {
+      blank: 'Blank',
+      'docling-ocr': 'Layout, with text recognition (OCR) of images',
+      'docling-ocr-force': 'Text recognition (OCR) of the whole page',
+      'docling-ocr-force@3': 'Text recognition (OCR) of the enlarged page',
+      'docling-tables': 'Layout and tables',
+      'docling-text': 'Layout',
+      'text-layer': 'Text stored in the file',
+    } as Record<string, string>,
+    csv: 'Table file (CSV)',
+    text: 'Text file',
+    unknownMethod: 'Unknown',
+    webPage: 'Web page, with the standard rules',
+    webPageProfile: (version: string | undefined) => (version ? `Web page, with the site's profile, version ${version}` : 'Web page, with the site\'s profile'),
+    wholeFile: 'The whole file at once',
+    /** The built-in rules by name; any other is one an administrator made. */
+    rules: { default: 'Standard', protokoll: 'Minutes', regulations: 'Regulations' } as Record<string, string>,
+    adminRule: 'Made by an administrator',
+  },
   passages: 'Passages',
   processing: 'Processing',
   state: 'State',
@@ -1074,6 +1112,7 @@ export const SOURCE = {
     report: 'Make it searchable and show it in the report (personal identity numbers are always kept out)',
   } as Record<'hold' | 'report', string>,
   preview: 'Preview',
+  previewCrawlHint: 'For a new website it also reads up to about 60 more of its pages to learn which parts are the content, which can take up to two minutes.',
   previewFirst: 'Only the first 5 addresses are previewed.',
   previewHint: 'Fetches up to 5 of the addresses and shows what is left of the pages. Nothing is saved.',
   previewResult: 'Result of the preview',
@@ -1103,6 +1142,7 @@ export const SOURCE = {
   } as Record<'default' | 'nightly' | 'weekly' | 'custom', string>,
   scrollToLoad: 'Scroll to load more content',
   scrollToLoadHint: 'For pages that load more content as you scroll. Slower.',
+  signInHost: (host: string) => `The sign-in page is on ${host}`,
   sitemaps: 'Sitemaps',
   sitemapsHint: 'Optional, one address per line, for example https://www.example.org/sitemap.xml or a compressed …/sitemap.xml.gz. Use it when the check finds no sitemap: the website’s robots.txt and /sitemap.xml are always tried.',
   sitemapsInvalid: 'Each sitemap address must start with http:// or https://. At most 20.',
@@ -1146,7 +1186,19 @@ export const PREVIEW = {
     personnummer: 'Personal identity numbers', samordningsnummer: 'Coordination numbers', email: 'Email addresses', emailExternal: 'External email addresses',
     phone: 'Phone numbers', name: 'Names',
   } as Record<string, string>,
+  /** Why a crawl's website without a profile shows the preset (`siteProfile.fallback`). */
+  profileFallbacks: {
+    off: 'No profile was learned for the website: learning is switched off here.',
+    time: 'No profile was learned for the website: there was too little time to read enough of its pages.',
+    pages: 'No profile was learned for the website: fewer than ten of its pages could be read.',
+    listing: 'No profile was learned for the website: its robots.txt or a sitemap could not be read, so too few pages were found.',
+    'other-host': 'No profile was learned for the website: the page is on a different website from the start addresses.',
+    error: 'No profile was learned for the website: something went wrong while learning. Run the preview again.',
+  } as Record<string, string>,
   profileGeneric: (host: string) => `Site profile for ${host}: none, general rules`,
+  profileLearned: (host: string) => `Site profile for ${host}: learned by Källa`,
+  profileLearnedNow: (host: string, pages: number) =>
+    `Site profile for ${host}: Learned from ${formatNumber(pages)} sampled ${pages === 1 ? 'page' : 'pages'}; saved when the source first fetches`,
   profileManual: (host: string) => `Site profile for ${host}: own profile`,
   profilePreset: (host: string, preset: string) => `Site profile for ${host}: the preset ${preset}`,
   reused: 'reused',
@@ -1240,7 +1292,7 @@ export const SOURCE_EDIT = {
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
-  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} searchable documents, those that end up outside are removed at the next fetch.`,
+  scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',
   usedBy: (names: string) => `Affects the assistants: ${names}.`,
 } as const
@@ -1403,7 +1455,7 @@ export const FILES = {
   purge: 'Deleted on',
   quarantine: 'Quarantine',
   quarantineEmpty: 'No files in quarantine.',
-  quarantineLead: 'Files in which the virus scan found malware. They are kept for 30 days and cannot be downloaded.',
+  quarantineLead: 'Files in which the virus scan found malware. They cannot be downloaded, and each is removed on its date or the night after.',
   reading: 'Reading the folder…',
   ready: (n: number) => `${n} ${n === 1 ? 'file' : 'files'} ready`,
   remove: 'Remove from the list',
@@ -1568,7 +1620,7 @@ export const PLATFORM = {
     blobPurgeDelayDays:
       'How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files.',
     quarantineRetentionDays:
-      'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it. Files are not yet removed automatically when that time has passed.',
+      'How long a file held back by the malware scan is kept, 1 to 3,650 days. The next nightly clean-up then takes it off the list, and its stored copy is purged as a deleted file’s is. A change applies to files held back after it.',
     percent: 'A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100.',
     minCount: 'Fewer removed documents than this never make a run wait for the share above.',
     maxCount: 'A run that would remove more documents than this always waits, whatever the share. Not below the fewest.',
@@ -1867,13 +1919,52 @@ export const PLATFORM = {
     largestLoss: 'Most text a page loses',
     emptyPages: 'Pages that end empty',
     boilerplate: 'Boilerplate share',
+    noVersion: 'None yet: learning did not succeed',
+    why: 'Why it waits',
+    reasons: {
+      check: 'it failed its check',
+      manual: 'the profile in use was edited by hand',
+      identity: 'it changes how pages are told apart or which files are fetched',
+    } as Record<string, string>,
     proposalNote:
-      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
+      'The profile was learned again and is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty, the boilerplate share does not rise, the profile in use was not edited by hand, and pages are told apart as before.',
     changes: 'What changes',
     change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
     notSet: '(not set)',
     pages: 'Sample pages',
     page: (url: string, before: string, after: string, lost: string) => `${url}: ${before} → ${after} words (${lost} lost)`,
+    // The change is a command the worker carries out (admin design §4.7): the list follows it to its end.
+    sent: 'The change has been sent. The list updates when it has taken effect.',
+    done: (host: string) => `The change to the site profile of ${host} has taken effect.`,
+    notDone: (host: string, reason: string) => `The change to the site profile of ${host} was not made. ${reason}`,
+    notKnown: (host: string) => `It is not known whether the change to the site profile of ${host} was made: the server did not answer. The list shows the profiles as they were last read.`,
+    changedMeanwhile:
+      'The profile has changed since you opened this panel. What you have entered is kept. To start from the profile as it is now, close the panel and open it again.',
+    restorePrevious: 'Restore the previous version',
+    restorePreviousConfirm: (host: string, to: number, from: number, proposal: number | null) =>
+      `Restore version ${to} for ${host}? It takes the place of version ${from}, and the host’s pages are processed again with it.${proposal ? ` The proposal, version ${proposal}, is withdrawn.` : ''}`,
+    history: {
+      title: 'History',
+      version: (n: number) => `Version ${n}`,
+      states: { applied: 'In use', superseded: 'Not in use', proposed: 'Proposal', rejected: 'Rejected' } as Record<string, string>,
+      made: {
+        learned: (when: string) => `Learned ${when}`,
+        manual: (when: string, who: string) => `Edited by hand ${when} by ${who}`,
+        preset: (when: string) => `Made from a preset ${when}`,
+      },
+      run: 'Learned after',
+      runLink: (when: string) => `the run of ${when}`,
+      runGone: 'a run that can no longer be opened',
+      /** A version learned by the worker is put to use without a person. */
+      appliedItself: (when: string) => `Put to use ${when}, without asking`,
+      applied: (when: string, who: string) => `Put to use ${when} by ${who}`,
+      check: (against: number, passed: boolean) => `Check against version ${against}: ${passed ? 'passed' : 'failed'}`,
+      figures: (loss: string, empty: string, before: string, after: string) =>
+        `Most text a page loses: ${loss}. Pages that end empty: ${empty}. Boilerplate share: ${before} → ${after}.`,
+      reasons: 'Not used at once because',
+      showAll: (n: number) => `Show all ${n} versions`,
+      empty: 'No version yet.',
+    },
     approve: 'Approve proposal',
     approveConfirm: (host: string, n: number) => `Use version ${n} for ${host}? The host’s pages are processed again with it.`,
     reject: 'Reject proposal',
@@ -2168,6 +2259,47 @@ export const RUN_PROGRESS = {
   title: 'Progress',
   waiting: (n: string) => `${n} waiting`,
   waitingForWindow: (opens: string) => `Waiting for crawl window (opens ${opens})`,
+} as const
+
+/**
+ * The run page's *Site profile* card (admin design §5.5.3; connectors design §5.6): how the pages of each website read in
+ * the run against before it, and what the run asked for. It tells what is recorded and no more: a learning that was asked
+ * for has no result here when another run had asked for the same website first.
+ */
+export const RUN_SITE_PROFILE = {
+  boilerplateShare: 'Boilerplate share',
+  change: 'Change',
+  changeOf: {
+    boilerplateShare: 'More of the text is boilerplate, such as menus and footers.',
+    emptyRoot: 'The main content was not found on more of the pages.',
+  } as Record<string, string>,
+  emptyRootRate: 'Pages where the main content was not found',
+  inUse: (n: number) => ` Version ${n} is in use.`,
+  lead: 'How the pages read under the website’s site profile: before the run → in the run.',
+  learnedAgain: 'Learned again',
+  lessText: 'The pages give much less text.',
+  moreText: 'The pages give much more text.',
+  newVersion: (n: number | null) => (n === null ? 'A new version' : `Version ${n}`),
+  noChange: 'No change large enough to learn the profile again.',
+  noResult: 'No result is recorded for this run.',
+  notAsked: 'No',
+  openProfile: (host: string) => `Open the site profile of ${host}`,
+  outcomes: {
+    applied: (version: string) => `Yes. ${version} was put to use.`,
+    failed: (version: string) => `It was tried and did not succeed.${version}`,
+    proposed: (version: string) => `Yes. ${version} was saved as a proposal, for a platform administrator to decide on.`,
+    rejectedBefore: (version: string) => `Yes, with a result that was already rejected${version}. Nothing was proposed.`,
+    unchanged: (version: string) => `Yes, with the same result as before.${version}`,
+  } as Record<string, (version: string) => string>,
+  queued: 'Asked for when the run ended.',
+  rejectedAs: (n: number) => ` as version ${n}`,
+  scheduled: (when: string | null) => `Put off${when ? ` until ${when} at the earliest` : ''}: a website is learned at most once a week.`,
+  sharedNote: 'When another run has already asked for the same website, the result is shown on that run.',
+  stayed: (n: number) => ` Version ${n} stayed in use.`,
+  textYield: 'Text on a typical page',
+  title: 'Site profile',
+  tooFewPages: (n: number) => `Too few pages to compare: at least ${n} are needed both before the run and in it.`,
+  yieldValue: (n: string) => `${n} characters`,
 } as const
 
 /** Cancel run on the run and source pages (#488 part 3; engine design §10.1). */

@@ -90,6 +90,13 @@ is kalla-bootstrap KALLA_ADMIN_HOST rag-admin.example.se "kalla-admin's host nam
 is kalla-bootstrap KALLA_OPENWEBUI_HOST chat.example.se "Open WebUI's host name is unchanged"
 is kalla-api Knowledge__PublicBaseUrl https://rag.example.se "kalla-api's public URL is unchanged"
 is kalla-openwebui WEBUI_URL https://chat.example.se "Open WebUI's address is unchanged"
+is kalla-openwebui IFRAME_CSP "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'" \
+  "Open WebUI's preview of an answer's code loads nothing"
+is kalla-openwebui CONTENT_SECURITY_POLICY "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" \
+  "Open WebUI's page loads nothing from other sites"
+is kalla-openwebui DEFAULT_MODEL_PARAMS '{"reasoning_tags":false}' "Open WebUI takes nothing in an answer for a model's thinking"
+is kalla-openwebui DEFAULT_INTERFACE_SETTINGS '{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}' \
+  "Open WebUI's preview does not open by itself and runs nothing, and a citation's text is text"
 is bootstrap FORS_GATEWAY_HOST llm.example.se "the gateway's host name is unchanged"
 is bootstrap FORS_ADMIN_HOST llm-admin.example.se "the gateway admin's host name is unchanged"
 is adminapi Oidc__Authority "$authority" "the gateway's admin keeps its authority"

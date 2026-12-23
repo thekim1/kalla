@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5406",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Events__SourceFile": "../../../../../tests/Kalla.Mcp.Evenemang.Tests/Fixtures/events-page.html",
+        "Events__Now": "2026-12-22T08:00"
+      }
+    },
+    "https": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "https://localhost:7406;http://localhost:5406",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Events__SourceFile": "../../../../../tests/Kalla.Mcp.Evenemang.Tests/Fixtures/events-page.html",
+        "Events__Now": "2026-12-22T08:00"
+      }
+    }
+  }
+}

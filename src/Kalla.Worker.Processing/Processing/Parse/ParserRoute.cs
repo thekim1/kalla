@@ -336,8 +336,11 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
 
         private readonly List<(DocBlock Block, DocTable? Table)> _unpaged = [];
 
+        private string? _build;
+
         public void Add(ParserConvertResult result, string? strategy)
         {
+            _build = result.Build.BuildHash;
             var tables = result.Tables.ToDictionary(t => t.Id, ToTable, StringComparer.Ordinal);
             var heights = result.Pages.Where(p => p.Page is not null).ToDictionary(p => p.Page!.Value, p => p.Height);
             // Spreadsheets: the page is the sheet and its label the sheet name, which joins the heading path (§6.3).
@@ -429,6 +432,7 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
                     OcrP10 = p.Signals.OcrConfidence?.P10,
                     Blank = p.Strategy == ParseStrategies.Blank,
                     Strategy = p.Strategy,
+                    TableCount = p.Signals.TableCount,
                 })
                 .ToList();
             var title = blocks.FirstOrDefault(b => b.Kind == BlockKinds.Title && b.Layer == Layers.Body)?.Text;
@@ -439,6 +443,7 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
                 Blocks = blocks,
                 Tables = tables,
                 Pages = pages,
+                ParserBuild = _build,
             };
         }
 

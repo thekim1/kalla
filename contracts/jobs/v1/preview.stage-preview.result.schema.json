@@ -68,7 +68,7 @@
                   "default": false
                 },
                 "facts": {
-                  "description": "The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\".",
+                  "description": "The stage's facts (engine design §2.2), e.g. embed's chunk count and tokens, index's \"would write N chunks\"; of a fetch that failed with http.sign_in_page, signInHost: the host whose page asks for the sign-in.",
                   "type": [
                     "object",
                     "null"
@@ -144,7 +144,7 @@
                   "null"
                 ],
                 "format": "uuid",
-                "description": "The host's applied version (SiteProfileVersions.Id), when origin is manual or learned."
+                "description": "The host's applied version (SiteProfileVersions.Id), when origin is manual or learned; absent for a profile that is notStored."
               },
               "presetId": {
                 "type": [
@@ -153,6 +153,32 @@
                 ],
                 "description": "The built-in preset (e.g. sitevision), when origin is preset.",
                 "pattern": "^[a-z][a-z0-9-]{0,49}$"
+              },
+              "notStored": {
+                "type": "boolean",
+                "description": "The preview learned the profile (origin learned) and did not store it; the source's first sync learns the host again and stores the profile.",
+                "default": false
+              },
+              "sampledPages": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The host's pages the profile was learned from, when notStored.",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "fallback": {
+                "enum": [
+                  "off",
+                  "time",
+                  "pages",
+                  "listing",
+                  "other-host",
+                  "error",
+                  null
+                ],
+                "description": "Why no profile was learned for a crawl host without one, when origin is preset; absent when the preview is not a crawl's."
               },
               "before": {
                 "type": "string",

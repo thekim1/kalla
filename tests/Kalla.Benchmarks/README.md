@@ -56,6 +56,18 @@ dotnet run -c Release --project tests/Kalla.Benchmarks -- measure stream        
 dotnet run -c Release --project tests/Kalla.Benchmarks -- measure snapshot      # kalla-api's config snapshot reload, 1 to 1,000 published assistants (to-verify #164)
 ```
 
+**A new pgvector version** is compared on two running copies of one database, the released image and the new one
+(`Measurements/PgvectorUpgradeMeasurements.cs`): recall@10 against the exact search and the latency of the approximate
+search, for the whole profile and for one of five collections, the two alternating per query. The connection strings are
+`kalla-bootstrap`'s (`kalla-secrets`, `<service>/ConnectionStrings__ragdb`); run it in a container on both databases'
+networks, or against any two servers it can reach:
+
+```bash
+dotnet Kalla.Benchmarks.dll measure pgvector-seed "$WORKER" "$ADMIN" 60000   # then VACUUM ANALYZE as the superuser
+# copy the stopped database's volume, start one copy on each image, update the extension in the newer, then
+dotnet Kalla.Benchmarks.dll measure pgvector-compare "0.8.7=$API_OLD" "1.0.0=$API_NEW" 20 200   # 20 runs of 200 queries
+```
+
 Without a name every measurement runs (about 10 minutes). The results of 2026-11-15 are in issue #764.
 
 Run on an otherwise idle machine, on AC power, and close anything that uses CPU (another `dotnet test`, a browser

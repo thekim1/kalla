@@ -19,7 +19,8 @@ namespace Kalla.Worker.Commands;
 /// the job's id, so a retry finds it) and the new execution commit first; then the processing segment runs as a fetch of
 /// stored content does (the host's applied site profile for HTML), with the output cache bypassed from <c>fromStage</c> on
 /// (engine design §8, <see cref="StageBypass"/>; the stages before it are served from the cache), and its outputs, the
-/// document facts, the continuation (<c>embed</c>, or <c>parse</c> carrying the bypass for parser-bound documents), and the
+/// document facts, the parse's observation (processing design §3.5; a parser-bound document's comes with its <c>parse</c>
+/// job), the continuation (<c>embed</c>, or <c>parse</c> carrying the bypass for parser-bound documents), and the
 /// job's completion with its result commit in one fenced transaction. <c>fromStage</c> <c>fetch</c> is refused: this path
 /// never fetches. The engine's parts come from the job's scope (they are registered by <c>AddRagEngine</c>). Result
 /// <see cref="ReprocessDocumentResult"/>.
@@ -162,6 +163,11 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
         {
             case SegmentResult.Embed embed:
                 await commit.SetFactsAsync(document.Id, embed.Facts, cancellationToken);
+                if (embed.Observation(document, context.Services.GetRequiredService<TimeProvider>().GetUtcNow()) is { } observation)
+                {
+                    await commit.AddObservationAsync(observation, cancellationToken);
+                }
+
                 await commit.EnqueueAsync(queue, [SyncJobs.Embed(source, document, executionId, pipeline.VersionId, runId, embed.PersonalDataKey,
                     embed.ParseRuleKey)], cancellationToken);
                 break;

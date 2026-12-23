@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Evenemang\Kalla.Mcp.Evenemang.csproj" />
+    <!-- The contract, auth, golden-file and convention helpers (tools design §8.1, *Where the three live*). -->
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Testing\Kalla.Mcp.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- HostStarts: a failed start reports the start's own exception; the one TestKit file, as source. -->
+    <Compile Include="..\Kalla.TestKit\StartReportingFactory.cs" Link="TestKit\StartReportingFactory.cs" />
+    <None Include="..\..\src\Kalla.Mcp.Evenemang\Contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="GoldenExamples.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Invented events only: the repository is public, and the real ones are other people's texts. -->
+    <None Update="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

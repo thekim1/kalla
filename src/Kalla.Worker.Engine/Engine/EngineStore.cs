@@ -87,12 +87,18 @@ public sealed record FrontierCompletion(Guid SourceId, string Classification, by
 
     /// <summary>
     /// No response is recorded (a crawl's <c>lastmod</c> skip, a claim served from the frontier's last response, or a fetch whose
-    /// attempts ran out or that the releaser gave up on): only the claim's <c>State = idle</c>, the last fetch's facts stay.
+    /// attempts ran out, that the releaser gave up on, or that met a sign-in, <see cref="Connectors.Http.SignInWall"/>): only the claim's <c>State = idle</c>, the last fetch's facts stay.
     /// </summary>
     public bool KeepFacts { get; init; }
 
     /// <summary>With <see cref="KeepFacts"/>: the other run whose request served the claim (<c>CrawlClaims.SharedRunId</c>, <c>fetch.shared</c>).</summary>
     public Guid? SharedRunId { get; init; }
+
+    /// <summary>
+    /// With <see cref="KeepFacts"/>: a removal check (connectors design §5.4) that met a sign-in says nothing of whether the page
+    /// is gone, so the URL is checked again in the next run whose complete listing misses it.
+    /// </summary>
+    public bool CheckAgain { get; init; }
 
     /// <summary>
     /// A crawl seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit, when that commit is the one that ends the
@@ -422,8 +428,8 @@ public sealed class EngineCommit : IAsyncDisposable
 
     private const string ObservationSql = """
         INSERT INTO content."ParseObservations" ("Id", "Classification", "DocumentId", "Domain", "PathPattern", "DocumentType", "Strategy", "Score",
-                                                "Metrics", "ObservedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                                                "Metrics", "ObservedAt", "ParseRule", "ParserBuild")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12)
         ON CONFLICT ("Id") DO NOTHING
         """;
 
@@ -462,10 +468,11 @@ public sealed class EngineCommit : IAsyncDisposable
         """;
 
     // No request (a lastmod skip, or a claim served from another run's response, $5): the claim is served, the last response's
-    // facts stay, and the frontier stops waiting when no other claim is open.
+    // facts stay, and the frontier stops waiting when no other claim is open. A removal check that met a sign-in ($6) counts as
+    // listed again, so the next complete listing asks once more.
     private const string FrontierIdleSql = """
         WITH c AS (
-            UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = $5
+            UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = $5, "Listed" = "Listed" OR $6
              WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
             RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f SET "State" = 'idle'
@@ -570,7 +577,7 @@ public sealed class EngineCommit : IAsyncDisposable
             {
                 Db.P(observation.Id), Db.P(observation.Classification), Db.P(observation.DocumentId), Db.P(observation.Domain),
                 Db.P(observation.PathPattern), Db.P(observation.DocumentType), Db.P(observation.Strategy), Db.P(observation.Score),
-                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()),
+                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()), Db.P(observation.ParseRule), Db.P(observation.ParserBuild),
             },
         };
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -658,6 +665,7 @@ public sealed class EngineCommit : IAsyncDisposable
                 Parameters =
                 {
                     Db.P(completion.Classification), Db.P(completion.SourceId), Db.P(completion.UrlHash), Db.P(completion.RunId), Db.P(completion.SharedRunId),
+                    Db.P(completion.CheckAgain),
                 },
             }
             : new NpgsqlCommand(FrontierSql, Connection, Transaction)

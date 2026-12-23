@@ -137,6 +137,13 @@ public interface IAgentStreamSink
 
     void Text(string text);
 
+    /// <summary>
+    /// The addresses of a call's result the answer may show from here on (tools design §6.8), before the text of any later step.
+    /// </summary>
+    void Links(IReadOnlyList<string> addresses)
+    {
+    }
+
     /// <summary>The run failed or was cancelled after it started: what it did until then (<see cref="AgentLoopResult.Broken"/>).</summary>
     void Broken(AgentLoopResult partial)
     {
@@ -450,6 +457,11 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
             if (ran is not { Capped: true })
             {
                 text = Cut(text, MaxResultChars);
+            }
+
+            if (ran is { Links.Count: > 0 })
+            {
+                request.Sink?.Links(ran.Links);
             }
 
             records.Add(new AgentCallRecord(step, parsed[i].Id, parsed[i].Name, parsed[i].Arguments, outcome, text)

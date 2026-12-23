@@ -10,7 +10,8 @@ namespace Kalla.Worker.Jobs;
 /// 1,000. Rows still in <c>RunItems_default</c> afterwards mean maintenance lagged: a warning and the
 /// <c>rag.partitions.default_rows</c> gauge. Then the engine's sweeps: chunk sets never swapped or past the rollback window
 /// (<see cref="IndexWriter.SweepOrphansAsync"/>), soft-deleted documents past their grace, of a live source or a deleted one
-/// (<see cref="DocumentPurge"/>, which tombstones their raw blobs) and the blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
+/// (<see cref="DocumentPurge"/>, which tombstones their raw blobs), quarantined files past their retention
+/// (<see cref="QuarantinePurge"/>, which tombstones theirs) and the blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
 /// drift sweep runs at 01:30 on the same instance (<see cref="DriftSweepService"/>, registered with the engine). Then every
 /// collection's keyword statistics are checked (<see cref="KeywordStatistics.CheckAllAsync"/>, knowledge design §6.2), and the
 /// content retention step removes the rows without blobs past their age (<see cref="ContentMaintenance.DeleteExpiredContentAsync"/>,
@@ -25,7 +26,8 @@ public sealed partial class MaintenanceService(
     TimeProvider time,
     ILogger<MaintenanceService> logger,
     KeywordStatistics? keywords = null,
-    DocumentPurge? documentPurge = null) : BackgroundService
+    DocumentPurge? documentPurge = null,
+    QuarantinePurge? quarantinePurge = null) : BackgroundService
 {
     public static readonly TimeOnly RunAt = new(2, 0);
 
@@ -99,6 +101,20 @@ public sealed partial class MaintenanceService(
             }
         }
 
+        if (quarantinePurge is not null)
+        {
+            try
+            {
+                var files = await quarantinePurge.RunAsync(cancellationToken);
+                metrics.RetentionDeleted("QuarantinedFiles", files);
+                LogQuarantinePurged(logger, files);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogStepFailed(logger, ex, "quarantined files");
+            }
+        }
+
         try
         {
             var result = await purge.RunAsync(cancellationToken);
@@ -153,6 +169,9 @@ public sealed partial class MaintenanceService(
 
     [LoggerMessage(LogLevel.Information, "Document purge: {Queued} delete-source commands queued for deleted sources' content left live, {Purged} documents purged past their grace")]
     private static partial void LogDocumentsPurged(ILogger logger, int queued, long purged);
+
+    [LoggerMessage(LogLevel.Information, "Removed {Count} quarantined files past their retention")]
+    private static partial void LogQuarantinePurged(ILogger logger, long count);
 
     [LoggerMessage(LogLevel.Information, "Blob purge: {Purged} blobs purged, {Kept} tombstones dropped for keys referenced again")]
     private static partial void LogPurged(ILogger logger, long purged, long kept);

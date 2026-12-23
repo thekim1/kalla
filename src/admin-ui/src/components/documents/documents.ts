@@ -1,5 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
-import type { DocumentAttachment } from '@/api/types'
+import type { DocumentAttachment, ParseObservation } from '@/api/types'
+import { formatRatio } from '@/utils/format'
 import type { Tone } from '@/utils/labels'
 import { DOCUMENT, RUN_OUTCOME_LABEL } from '@/utils/labels'
 
@@ -25,3 +26,36 @@ export const outcomeTone = (a: Pick<DocumentAttachment, 'outcome'>): Tone =>
 
 /** An attachment's name: its sanitised file name, else its place in the e-mail. */
 export const attachmentName = (a: Pick<DocumentAttachment, 'displayName' | 'ordinal'>): string => a.displayName ?? `#${a.ordinal}`
+
+const QUALITY = DOCUMENT.parseQuality
+const SHARE = 'strategy.'
+
+/**
+ * A strategy in words (processing §3.4): a page's method, or how a whole file, a text file or a web page was read. An
+ * unknown one is shown as the parser names it. Tolerates a string cut short, as older observations hold.
+ */
+export function methodText(strategy: string | null): string {
+  if (!strategy || strategy === 'unknown') return QUALITY.unknownMethod
+  const page = QUALITY.pageMethods[strategy]
+  if (page) return page
+  if (strategy.startsWith('parse=html(profile=')) return QUALITY.webPageProfile(/@(\d+)\)$/.exec(strategy)?.[1])
+  if (strategy.startsWith('parse=html')) return QUALITY.webPage
+  if (strategy.startsWith('parse=text')) return QUALITY.text
+  if (strategy.startsWith('parse=csv')) return QUALITY.csv
+  if (strategy.startsWith('parse=auto')) return QUALITY.wholeFile
+  return strategy
+}
+
+/** An observation's methods: each page method with its share, largest first, or the one way the whole document was read. */
+export function methodLines(o: Pick<ParseObservation, 'strategy' | 'metrics'>): string[] {
+  const pages = Object.entries(o.metrics)
+    .filter(([key]) => key.startsWith(SHARE) && QUALITY.pageMethods[key.slice(SHARE.length)])
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  return pages.length ? pages.map(([key, share]) => QUALITY.share(methodText(key.slice(SHARE.length)), formatRatio(share))) : [methodText(o.strategy)]
+}
+
+/** The applied parse rule in words, with a built-in rule's version: `Minutes (protokoll@1)`. */
+export function ruleText(rule: string): string {
+  const label = QUALITY.rules[rule.split('@')[0]!]
+  return label ? `${label} (${rule})` : QUALITY.adminRule
+}

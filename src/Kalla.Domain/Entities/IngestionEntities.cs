@@ -71,13 +71,23 @@ public sealed class SiteProfile
     /// <summary>A built-in CMS preset (<c>sitevision</c>).</summary>
     public string? PresetId { get; set; }
 
-    /// <summary>The applied <see cref="SiteProfileVersion"/>; apply and roll back move it.</summary>
+    /// <summary>
+    /// The applied <see cref="SiteProfileVersion"/>; apply and roll back move it. Null on a host whose first learning failed: the
+    /// row only holds the next try off until <see cref="NextLearnAfter"/>.
+    /// </summary>
     public Guid? AppliedVersionId { get; set; }
+
+    /// <summary>
+    /// The version applied before the current one, for the one-click rollback: written in the statement that moves
+    /// <see cref="AppliedVersionId"/>, whichever way a version is applied. Null for a host with one applied version, and until the
+    /// next version is applied on a row older than the column. No foreign key, like <see cref="AppliedVersionId"/>.
+    /// </summary>
+    public Guid? PreviousVersionId { get; set; }
 
     /// <summary>When the worker last learned a version of this host (P2; connectors design §5.6 <i>Learning</i>).</summary>
     public DateTimeOffset? LastLearnedAt { get; set; }
 
-    /// <summary>No re-learning before this (at most weekly per host; connectors design §5.6 <i>Re-learning</i>).</summary>
+    /// <summary>No learning before this (at most weekly per host; connectors design §5.6 <i>Re-learning</i>).</summary>
     public DateTimeOffset? NextLearnAfter { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -95,7 +105,7 @@ public static class SiteProfileOrigins
 
 /// <summary>
 /// States of a site profile version: <c>applied</c> and <c>superseded</c>, and from P2 <c>proposed</c> (a re-learned version
-/// whose check failed, waiting for a platform admin) and <c>rejected</c>.
+/// that did not apply itself, waiting for a platform admin) and <c>rejected</c>.
 /// </summary>
 public static class SiteProfileVersionStates
 {
@@ -798,7 +808,10 @@ public sealed class Run
     public DateTimeOffset? FinishedAt { get; set; }
 }
 
-/// <summary>A parse quality observation (<c>content."ParseObservations"</c>), input for P2 profile proposals.</summary>
+/// <summary>
+/// A parse quality observation (<c>content."ParseObservations"</c>): the document page shows a document's latest, and the
+/// re-learning trigger compares a host's.
+/// </summary>
 public sealed class ParseObservation
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -806,8 +819,19 @@ public sealed class ParseObservation
     public Guid DocumentId { get; set; }
     public required string Domain { get; set; }
     public required string PathPattern { get; set; }
+
+    /// <summary>The full media type.</summary>
     public string? DocumentType { get; set; }
+
+    /// <summary>The strategy most pages took, in full; each strategy's share is in <see cref="Metrics"/> as <c>strategy.&lt;name&gt;</c>.</summary>
     public string? Strategy { get; set; }
+
+    /// <summary>The applied parse rule's id and version, <c>default</c> included; null off the parser route.</summary>
+    public string? ParseRule { get; set; }
+
+    /// <summary>The parser's build hash; null off the parser route.</summary>
+    public string? ParserBuild { get; set; }
+
     public decimal Score { get; set; }
 
     /// <summary><c>jsonb</c>.</summary>

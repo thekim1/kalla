@@ -45,6 +45,7 @@ src/
   Kalla.FakeGateway/               OpenAI-compatible fake gateway (chat, 1024-dim embeddings, residency headers, catalog)
   Kalla.AppHost/                   Aspire orchestration
   Kalla.Mcp.Kommun/                P2 wave 3: the first hosted MCP server, `kalla-mcp-kommun` (tools design §8.1, §8.5)
+  Kalla.Mcp.Evenemang/             K-54: the second hosted MCP server, `kalla-mcp-evenemang`, the holiday calendar (tools design §8.6)
   Kalla.Mcp.Hosting/               P2 wave 3: shared plumbing of hosted MCP servers (`AddKallaMcpServer`, the server's JWT check, `ToolCallGuard`, `ToolResults`; tools design §8.1)
   Kalla.Mcp.Testing/               P2 wave 3: shared contract, auth, golden-file and convention test helpers for hosted MCP servers (tools design §8.1)
   Kalla.Tools/                     P2: tool hub library (IToolHub), hosted in-process by Kalla.Api's chat role and by Kalla.AdminApi (skill gate, discovery, drift polling): registry snapshot, MCP client, credential resolver, policy re-check, audit (tools design §2.1)
@@ -292,7 +293,7 @@ residency knob: each service's model-call ceiling is capped by its credential ke
 context, `min(ForLevel(level), maximum)` (identity design §4.7; `Eu` while register M2 holds).
 
 Chat-role settings (chat design §3.7, §8, §12, §14.2): `Chat:PublishApiReference` (default `true`, off in production
-until P2), `Chat:CondenseTimeout` (600 ms, hard; falls back to the raw question), `Chat:LongQuestionCondenseTimeout` (3 s, hard; falls back to the question's first 2,000 characters, chat design §5.1), `Chat:FollowUpTimeout` (2 s, hard; 0 = no follow-up suggestions, chat design §9.8), `Chat:EscalationTimeout` (2 s, hard; 0 = no escalation summary, chat design §9.9), `Chat:GatewayHeadersTimeout` (15 s, proposed), `Chat:StreamIdleTimeout` (60 s),
+until P2), `Chat:CondenseTimeout` (1,200 ms, hard; falls back to the raw question), `Chat:LongQuestionCondenseTimeout` (3 s, hard; falls back to the question's first 2,000 characters, chat design §5.1), `Chat:FollowUpTimeout` (2 s, hard; 0 = no follow-up suggestions, chat design §9.8), `Chat:EscalationTimeout` (2 s, hard; 0 = no escalation summary, chat design §9.9), `Chat:GatewayHeadersTimeoutSeconds` (60), `Chat:StreamIdleTimeout` (60 s),
 `Chat:MaxAnswerDuration` (240 s), `Chat:WriterEnqueueTimeout` (2 s), `Chat:CharsPerToken` (3); `Gateway:RequireDelegationEcho` (api, admin and worker; default `true`; a missing or different
 `x-fors-on-behalf-of` echo fails closed; used from the gateway's integration phase 2, identity design §4.7; the ceiling header is always sent, plan §6); `OpenWebUi:BaseUrl`, `OpenWebUi:AdminApiKey` (feedback import), `OpenWebUi:JwtSecret`,
 `OpenWebUi:MaxLifetimeSeconds` (600) (user JWT, identity design §5.2), and kalla-migrate's `OpenWebUi:ApiKey` (the key of
@@ -353,6 +354,7 @@ persistent secrets through the same `Secret(name, length)` helper, `WaitFor`/`Wa
 | `api` | `AddProject<…Api>("api", "https")` | – | `Rag__Roles=knowledge,chat,mcp`; `Gateway__BaseUrl` = fake or real gateway |
 | `worker` | `AddProject<…Worker>("worker", "https")` | – | references parser, clamav |
 | `mcp-kommun` | `AddProject<Kalla.Mcp.Kommun>` (`src/Kalla.Mcp.Kommun`, an ordinary project of this repository that follows the template's conventions; tools design §8.1) | P2 wave 3 | `kalla-mcp-kommun`, first tool the mock fee calculator (tools design §8.5), reached by the api's in-process tool hub only |
+| `mcp-evenemang` | `AddProject<Kalla.Mcp.Evenemang>`, HTTPS port 7406 | K-54 | `kalla-mcp-evenemang`, the holiday calendar (tools design §8.6), reading the invented fixture file; no request leaves the machine |
 | `adminapi` | `AddProject<…AdminApi>("adminapi", "https")` | – | `Oidc__ClientId=kalla-admin`; `Oidc:*` passed through when external |
 | `admin-ui` | `AddViteApp("admin-ui", "../admin-ui")`, port **5174** (gateway: 5173), `PublishWithContainerFiles(adminUi, "wwwroot")` | – | both stacks can run side by side |
 | `open-webui` | `AddContainer("open-webui", "ghcr.io/open-webui/open-webui", <pinned tag>)` | `OpenWebUi:Enabled` (default true in run mode; the resource also needs `Seed:Enabled`, since its key is the seeded client's) | env of chat design §4.3 (one connection = our api endpoint with the seeded dev key, `X-Rag-Owui-*` headers, title, tag and follow-up generation off); tag **v0.12.5** by digest (go-live pin review A-4, #457); local sign-in (`ENABLE_SIGNUP`/`ENABLE_LOGIN_FORM` true, the first account is Open WebUI's admin), not OIDC, because routing OIDC between the container and the browser through the dev Keycloak is not worth it for a dev stack; the pilot signs in over OIDC (`deploy/compose.rag.yaml`, profile `openwebui`) |

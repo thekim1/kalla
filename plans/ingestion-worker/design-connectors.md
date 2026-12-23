@@ -179,9 +179,25 @@ with equal content hash and suggests a setting or an exclude pattern (§5.5).
 - **Identity = final URL** (then rule 10, if the host's profile has a verified identity rule), whatever the redirect
   type, so `/` and `/start` that both land on `/start` are one document. The run item records the chain; the frontier
   row of the first URL stores `RedirectTo`.
-- Target outside the source scope: permanent (301/308) on a known document → deletion candidate
-  `http.moved_out_of_scope`; temporary (302/303/307, typically a sign-in wall) → `skipped` `redirect.out_of_scope`,
-  never a deletion. Target blocked by robots → `blocked` (6a §10.2).
+- Target outside the source scope: temporary (302/303/307) → `skipped` `redirect.out_of_scope`, never a deletion.
+  Permanent (301/308) on a known document: the target is looked at once, with one GET through the guard and the target's
+  robots.txt, in a slot of the target's host, stored nowhere. A page with text of its own, a file or a 404 → deletion
+  candidate `http.moved_out_of_scope`; a sign-in page → `failed` `http.sign_in_page`; anything that says nothing (an
+  empty shell, 401/403, no answer) → as a temporary one. No slot within 10 s, or a paused host → tried again later.
+  Target blocked by robots → `blocked` (6a §10.2).
+- **Sign-in walls** (user, 2026-12-22, #1660). A page that asks for a sign-in is neither gone nor seen: nothing is
+  stored, the document keeps its last good content, the pages below are reached from its last good links, the
+  frontier keeps the last good answer's facts, and the failure counts towards `persistent-failure` (§13.1). Walls are
+  one list (`SignInWall.Items`), read by the traversal and by the reconcile's SQL: `http.sign_in_page`, 401, 403,
+  `redirect.cookie_required`, `redirect.limit`, `redirect.out_of_scope`, `redirect.downgrade`, and `blocked` `robots.*`
+  and `egress.*`.
+  - **A sign-in page** (`SignInPage`) has exactly one visible password field that is not `new-password`, in the main part
+    (`main`, else outside header, nav, footer, aside and `sidebar`, and never before the first `h1`), with fewer than 40
+    words besides labels and buttons. A form with a `SAMLRequest`, or a SAML, OpenID Connect or WS-Federation request
+    among the addresses, is one too. In doubt a page is a page. Missed: a page that asks for the user name first, one with
+    only buttons (an e-identification), one with more text, and one built by JavaScript unless the source is rendered.
+  - An address without a document of its own keeps `RedirectTo` through a 304 and through failures, and a failure of it
+    counts on the page it last led to, once per run, in the reconcile's commit.
 - **Meta refresh** (Crawlee review, 2026-11-07): an HTML 200 whose `<meta http-equiv="refresh">` names another URL
   with a delay ≤ 5 s is a redirect hop like a 302 (counted in the 5, guard, scope and robots re-checked); a longer
   delay or the same URL is ignored. A rendered page's script navigation is handled the same way (§8.3).
@@ -225,8 +241,10 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
   with the stored `Last-Modified` string (never our own clock). Validators are stored only from 200 responses, on the
   frontier row (one request serves every source, §6.2), and sent only when the source's own document holds that
   response's content (§5.4). A forced run (`force`, or every `revalidateEvery`-th run,
-  default 4) sends no validators, catching servers whose 304s are wrong. URL-list runs do not count the
-  every-`revalidateEvery`-th run yet: every URL-list sync runs with `Revalidate` false (crawls count it, §5.4). Hosts
+  default 4) sends no validators, catching servers whose 304s are wrong. A URL-list run
+  revalidates when it is forced (a restore's first sync, #1610; the mode is kept in `Runs.Report.mode` as a crawl's is,
+  §5.4) or when `fetchMode`, `readySelector` or `scrollToLoad` changed (§12.3); it does not count the
+  every-`revalidateEvery`-th run yet (crawls do, §5.4). Hosts
   that send neither (umea.se: no `ETag`,
   no `Last-Modified`, `Cache-Control: no-store`) get a plain GET; change detection then rests on sitemap `lastmod`
   (crawl, §5.4) and the content hash (§12).
@@ -237,7 +255,8 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
   fetched as that type (ClamAV still scans it), anything else ends `unsupported` `http.content_type` as before.
 - **robots.txt is honoured for URL lists too**, with the same rules as the crawl (§5.1; a host's politeness profile may
   set `ignore` with a reason, §6.6). A listed URL that
-  robots disallows ends `skipped` `robots.disallow`.
+  robots disallows ends `skipped` `robots.disallow`; one whose robots.txt could not be read, `skipped`
+  `robots.unreachable`, which removes nothing.
 - **User agent** `UmeaKommunBot/1.0` by default; a host's politeness profile may set another (§6.6). The about-page URL
   is not in it yet: it waits for user item U1 (§22).
 - **Frontier admission**: a URL-list run admits its URLs through a `CrawlRuns` row like a crawl (`MaxPages` 5,000,
@@ -249,7 +268,7 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
 | 304 | `NotModified`; `EnsureCurrent` | `unchanged` | – |
 | 301/302/303/307/308 | follow (§3.2) | – | §3.2 |
 | 404, 410 | `Gone` | known document: `deleted` after reconcile; never indexed: `failed` `http.404` (a listed URL is broken) | candidate |
-| 401, 403 | failure | `failed` `http.403` | after 4 consecutive runs and 14 days (§13.1) |
+| 401, 403, a sign-in page (§3.2) | failure | `failed` `http.403`, `http.sign_in_page` | after 4 consecutive runs and 14 days (§13.1) |
 | 429, 503 with `Retry-After` | `Transient`, no attempt; host back-off (§6.4) | – | – |
 | other 5xx, timeout, connection reset, DNS failure | `Transient` with attempt (5, data-model §4.2), then `failed` `http.5xx` / `net.timeout` / `net.dns` | – | as 401 |
 | TLS failure | `failed` `tls.invalid_certificate`; no "ignore certificate" option (internal hosts use the internal CA bundle, repo-and-deployment §6.3) | – | as 401 |
@@ -273,7 +292,9 @@ only the headers are read).
   **allow all** (RFC 9309 "unavailable"); 5xx or unreachable → **disallow all** for the run (`RobotsStatus =
   unreachable`; the run's seeds on that host fail and the host counts as **paused** for the run, so the traversal is
   incomplete and nothing is `not-seen` however few seeds the host has, §5.4). A robots 429 counts as unreachable
-  (disallow all), not as a 4xx; a robots.txt request the egress guard refuses is unreachable too, and the URLs behind
+  (disallow all), not as a 4xx, and so does a web page in its place that is a sign-in page (§3.2) or another host's
+  (`www.` before the name is the same host); any other web page holds no rules and allows all, since many sites answer
+  every address with one page. A robots.txt request the egress guard refuses is unreachable too, and the URLs behind
   it end `blocked` with the guard's `egress.*` reason. The cache is per origin (scheme, host, port) and in memory per
   worker instance (`RobotsCache`; the `CrawlHosts` row and the blob are not used for it yet); an unreachable answer
   is kept for 10 minutes only, so the next run asks again. A guard-refused robots.txt is not kept at all: the guard
@@ -378,8 +399,10 @@ counter with an example pattern in the report.
   listing** finds the departure: the next incremental run, or the next full traversal for a source without incremental
   runs (full traversals run the check too). A sitemap entry that never had a `lastmod` never triggers one. 404 or 410
   makes it `Gone` (a deletion candidate in any run, above); a 200 counts as reached in that run and keeps the document
-  until the next complete traversal that does not reach it (`not-seen`). Other outcomes follow §4. In a full traversal a
-  live answer to the `HEAD` is followed by the normal GET, and `HEAD` and GET share one host slot. A removal check is
+  until the next complete traversal that does not reach it (`not-seen`). Other outcomes follow §4. A live answer to the
+  `HEAD` is followed by the normal GET, in a full traversal and wherever the page has content (a `HEAD` doesn't say that
+  a sign-in page answers), and they share one host slot. A check that meets a sign-in wall says nothing of whether the
+  page is gone: while the document lives, `Listed` is set again, so the next complete listing asks once more. A removal check is
   the source's claim at depth 0 with `CrawlClaims.RemovalCheck`, admitted with its `Listed` cleared in the same upsert
   (§6.2, *Removal checks*); seed counts, failed seeds and `SeedsFailed` leave it out, and removal checks are released
   first. A redirect target recorded from a removal check carries the flag, and `MarkListed` clears the flag when the URL
@@ -460,7 +483,7 @@ of the 500-URL `lastmod` sample** (§5.4, `to-verify.md` #170); until then it is
 traversals.
 
 A **site profile** belongs to a (level, host), is shared by every source crawling that host, and is versioned JSON:
-`content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `NextLearnAfter`) and immutable
+`content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `PreviousVersionId`, `NextLearnAfter`) and immutable
 `content."SiteProfileVersions"` (`Profile jsonb`, `Origin` `learned`/`manual`/`preset`, `State`
 `proposed`/`applied`/`superseded`/`rejected`, `Sample jsonb` with the check result, `CreatedBy` `system:worker` or an
 admin `oid`, `AppliedAt`, `AppliedBy`; data-model §2.2). Platform admins may edit it (a `manual` version):
@@ -494,7 +517,8 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   **source preview** learns for each crawl host it samples that has no profile and shows the learned profile's
   before/after (admin design §6.4), storing nothing; the crawl's first `sync` on that (level, host) enqueues a `preview`
   job of kind `site-profile` that learns again and stores the profile (user, 2026-12-20). Only a crawl source's
-  start-URL hosts are learned. A sample needs at least **10 HTML pages**: with fewer the learning fails
+  start-URL hosts are learned. A sample needs at least **10 HTML pages** of the host, counted by canonical final URL
+  (URLs that redirect to one page are one page, and a redirect to another host is not followed): with fewer the learning fails
   (`site_profile.small_sample`; none at all, `site_profile.no_sample`), the host's pages stay on the detected preset,
   and a failed first learning writes a `SiteProfiles` row with no applied version whose `NextLearnAfter` holds the next
   try off for a week. Built-in presets live in code next to `IPipelineNode` (Sitevision; WordPress and
@@ -508,10 +532,13 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
   version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
   application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
-  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  open proposals, and a newer proposal supersedes an older one. **A rejected profile stays rejected** (user, 2026-12-22,
+  #1650): a re-learning whose profile equals one that was rejected against the version applied now is not stored, and its
+  outcome is `rejectedBefore` with that version's number; once another version is applied it can be proposed again. Approving a proposal that was checked against another
   version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
   jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
-  `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
+  `rollback-site-profile` (one click to the previous version, `PreviousVersionId`, which the request names by its number
+  with the applied version seen, so a change by somebody else in between is a conflict; an older one by its number). Each document records the
   version that extracted it (`Documents.SiteProfileVersionId`).
 - **Re-learning** runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
   at least a threshold, e.g. after a CMS redesign; the thresholds are checked on the fixture corpus and tuned on the
@@ -521,7 +548,9 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   an empty-root rate up by 0.25, a mean boilerplate share up by 0.15, or a median text yield moved by half. A drop
   before the host's `NextLearnAfter` queues the re-learning for then. The run report's `siteProfiles` section lists each
   compared host; when the re-learning it queued finishes, its outcome (`applied`, `proposed`, `unchanged` or `failed`,
-  with the version) is added to that host's entry.
+  with the version) is added to that host's entry. `unchanged` and `failed` carry the version that stays applied; an
+  entry has no outcome when another run's re-learning of the host was already queued. A run that is finished again (its
+  deletions confirmed) keeps the entries that have an outcome.
 - **Effects of a new version** (§12.3): extraction fields re-process the host's HTML documents from stored raw content
   without fetching: every newly applied version (learned, re-learned, approved, edited or rolled back) enqueues a `sync`
   `reprocess`, trigger `site-profile`, dedup `sync:{sourceId}`, per source with live HTML documents on the (level,
@@ -656,8 +685,8 @@ that every source shares:
   redirect target recorded from a removal check gets that source's claim with the flag.
 - The claims upsert (step 1) writes `RemovalCheck` with `RunId` and `Depth`.
 - **One request still serves every source.** Before the request the `fetch` job reads the URL's claims of open runs.
-  When every one is a removal check it sends `HEAD`, then `GET` if `HEAD` is refused, as in P1, and in a full
-  traversal the normal `GET` after a live `HEAD`, on the same slot. When any claim is an ordinary one it sends the
+  When every one is a removal check it sends `HEAD`, then `GET` if `HEAD` is refused, as in P1, and the normal `GET`
+  after a live `HEAD` in a full traversal or for a page with content, on the same slot. When any claim is an ordinary one it sends the
   normal `GET`, and each removal-check claim is answered from that response: 404 or 410 makes that source's document
   `Gone`, a 200 counts as reached in that run.
 - A removal-check claim inside the freshness window is answered from the frontier's last response, like any claim.
@@ -915,7 +944,8 @@ Checked in the spike (A-9, results-a row 29, 2026-11-07; Playwright 1.64.1, Chro
   closed on the `render` network anyway). A PDF behind a script button is found that way.
 - **Cookies within one page only:** `Set-Cookie` of fulfilled responses is passed to the browser, which applies it to
   the page's context, and the browser's `Cookie` header on later routed requests is forwarded by the worker (as a
-  header; `CrawlHttpClient` keeps `UseCookies = false`). The context and its cookies are dropped after the page;
+  header; `CrawlHttpClient` keeps `UseCookies = false`). At a redirect to another host the cookies,
+  `Authorization`, `X-…`, `Referer`, validators and the body are dropped and stay dropped, and a `POST` is refused. The context and its cookies are dropped after the page;
   nothing is carried across pages or stored. (Spike: a data API that needs the shell's cookie answered 401 without
   this, the content with it.)
 - **Limits:** at most `Render:MaxRequests` (50) and `Render:MaxBytes` (20 MB) per page; past them the remaining
@@ -1274,7 +1304,7 @@ Collected during the run in `content."DeletionProposals"` (L: `RunId`, `Document
 | `not-seen` | complete traversal or id listing without the document | no |
 | `http.404`, `http.410`, `http.moved_out_of_scope` | fetch | no |
 | `robots.disallow` | robots.txt now disallows a known URL | no (a staging robots.txt deployed to production must not empty the index) |
-| `persistent-failure` | 401/403/5xx/TLS for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
+| `persistent-failure` | 401/403/5xx/TLS or another sign-in wall (§3.2) for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
 | `sharepoint.deleted`, `sharepoint.moved_out_of_scope` (P2) | delta | no |
 | `removed-from-list`, `scope-narrowed`, `identity-changed`, `level-changed`, `upload.deleted` | configuration or explicit admin action | yes |
 
@@ -1368,7 +1398,7 @@ Connector results mapped onto 6a §10.2 (reasons `<area>.<code>`):
 | size cap | `too-large` | `http.body_limit`, `clamav.limit` | – |
 | ClamAV finding | `malware` | `clamav.<platform>.<category>` (§11) | – |
 | egress guard, robots on a redirect target, downgrade | `blocked` | `egress.private_address`, `redirect.downgrade` | – |
-| listed URL 404, 401/403, TLS, 5xx after retries, ClamAV down 24 h | `failed` | `http.404`, `http.403`, `tls.invalid_certificate`, `http.5xx`, `clamav.unavailable` | 5 for transient |
+| listed URL 404, 401/403, a sign-in page, TLS, 5xx after retries, ClamAV down 24 h | `failed` | `http.404`, `http.403`, `tls.invalid_certificate`, `http.5xx`, `clamav.unavailable` | 5 for transient |
 | 429/503, host slot not yet due, ClamAV down | requeue | `rate_limited`, `politeness`, `clamav.unavailable` | no |
 
 Run-level: seeds unreachable → run `failed` `crawl.seeds_unreachable` (no deletions); page limit → `degraded`

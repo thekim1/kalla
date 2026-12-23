@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=documents
 policy: read
 topics: [knowledge-bases, personal-data]
-also: [document list, personal data, flagged document, clear a document, approve a document, false positive, reject a document, rejected, not reviewed, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
+also: [document list, document details, parse quality, OCR, scanned document, score, personal data, flagged document, clear a document, approve a document, false positive, reject a document, rejected, not reviewed, held document, searchable, dokument, dokumentlista, dokumentets detaljer, tolkningskvalitet, skannat dokument, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
 since: 0.13.0
 generated: false
 ---
@@ -37,8 +37,8 @@ by another department has no *Documents* tab. Each row of the table is one role 
 
 | Role | On the Documents tab |
 |---|---|
-| *Platform administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, and *Approve* and *False positive* on a rejected one. |
-| *Department administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, and *Approve* and *False positive* on a rejected one. |
+| *Platform administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, *Show highlights* and *Reject* on an approved one or a false positive, and *Show highlights*, *Approve* and *False positive* on a rejected one. |
+| *Department administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, *Show highlights* and *Reject* on an approved one or a false positive, and *Show highlights*, *Approve* and *False positive* on a rejected one. |
 | *Editor* | Reads the list; cannot look at highlights or decide. |
 | *Processing editor* | Reads the list; cannot look at highlights or decide. |
 | *Reviewer* | Reads the list; cannot look at highlights or decide. |
@@ -62,8 +62,43 @@ and no flagged document, the list says "No documents with personal data."
 ### Document
 
 The *Document* column of the *Documents* tab shows each document's title, or its file name or web address when it has no
-title; for a web page the address is shown under the title in smaller type. The documents are not links: a document's
-text is read from its file's details on the *Content* tab, or through *Show highlights* for a flagged one.
+title; for a web page the address is shown under the title in smaller type. Select the title to open the document's
+details. A document's text is not shown there: it is read from its file's details on the *Content* tab, or through
+*Show highlights* for a flagged one.
+
+### A document's details
+
+A document's details, opened by selecting its title on the *Documents* tab, show its *Type*, its *Address* or
+*File name*, its *State* (*Searchable* or *Not searchable*), the *Outcome* of its latest run with any reason, when it was
+*Fetched*, and *Passages*: the number of pieces of text it was cut into. An e-mail also lists its *Attachments*, each a
+document of its own, and an attachment links to its e-mail. Everyone who can see the *Documents* tab can open the details.
+
+### Parse quality
+
+*Parse quality*, at the end of a document's details, shows how well the document could be read, the last time its
+text was read. A later run that fails before the text is read leaves it as it was. A row that does not apply to the
+document is left out: a web page has no *Rule*, no *Tables* and no *Empty pages*.
+
+| Row | What it says |
+|---|---|
+| *Read* | When the document was read. |
+| *Method* | How the text was read, and for a document with pages which share of the pages each method read: *Text stored in the file*, *Layout*, or text recognition (OCR) of images and scanned pages. |
+| *Rule* | The rule for reading the document: *Standard*, *Minutes*, *Regulations*, or one *Made by an administrator*. |
+| *Score* | An estimate of how much text was read and how clean it is, from 0% to 100%. |
+| *OCR confidence* | How sure the text recognition was, on the pages that needed it. |
+| *Tables* | How many tables were found. |
+| *Empty pages* | The share of the pages where no text was found although the page is not blank. |
+
+### What does a low score or 0 tables in Parse quality mean?
+
+In a document's *Parse quality*, tables are not looked for on pages read as *Text stored in the file*; the
+other methods find them. So 0 *Tables* for such a document does not mean that it has none.
+
+A short document gets a low *Score* even when all its text was read, since the score counts the amount of text. A low
+*OCR confidence* or many *Empty pages* means the assistants may miss or misread parts of the document; a better scan, or
+the original file instead of a scanned one, helps. The up to four readings before the latest are under it, behind a line
+such as "2 earlier readings"; compare them to see whether a new version of the file was read better. "Nothing is recorded
+about how this document was read." is shown for a document that has not been read yet, or not for a long time.
 
 ### Fetched
 
@@ -72,9 +107,10 @@ The *Fetched* column of the *Documents* tab shows when each document was last fe
 ### State
 
 The *State* column of the *Documents* tab shows one or more badges for each document: *Searchable* or *Not searchable*
-first, then *Personal data*, the decision (*Approved*, *False positive* or *Rejected*) or *Kept* when they apply. *Searchable* means the assistants can find
-the document now. *Not searchable* means it has no processed version in the search yet, for example during its first
-fetch, after a processing failure, or while it is kept out because of personal data.
+first, then *Personal data*, the decision (*Approved*, *False positive* or *Rejected*) or *Kept* when they apply.
+*Searchable* means the assistants can find the document now. *Not searchable* means it has no processed version in the
+search, for example during its first fetch, after a processing failure, or that it is kept out of the search: because of
+personal data, or because it was rejected.
 
 ### Personal data
 
@@ -92,22 +128,25 @@ badges.
 *Approved*, a badge in the *State* column of the *Documents* tab, means someone approved the document's personal data
 with a reason: it is real, and it may be shown. Later versions of the document stay approved as long as no kind of
 personal data is found more often than in the version approved; if a count rises, the decision is removed and the
-document shows *Personal data* again.
+document shows *Personal data* again. A *Platform administrator* or *Department administrator* sees *Show highlights* and
+*Reject* under the badges, to correct a wrong approval.
 
 ### False positive
 
 *False positive*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that what
 the check found is not personal data, and ticked which kinds were wrong. The document is released as an approved one is,
 and the kinds ticked are kept so that the detection can be tuned. As with *Approved*, a later version with a higher count
-removes the decision and the document shows *Personal data* again.
+removes the decision and the document shows *Personal data* again. A *Platform administrator* or *Department
+administrator* sees *Show highlights* and *Reject* under the badges, to correct a wrong decision.
 
 ### Rejected
 
-*Rejected*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that the document
-must not be used. It is out of the search in every knowledge base, public or not, and so is every later version of it,
-whatever personal data it holds, until someone approves it or marks it as a false positive. A rejected document never
-counts as approved, even if it was approved before. A *Platform administrator* or *Department administrator* sees
-*Approve* and *False positive* under the badges, to undo the reject; *Reject* is not offered again.
+*Rejected*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that the
+document must not be used. It is *Not searchable*: out of the search in every knowledge base, public or not, and so is
+every later version of it, whatever personal data it holds, until someone approves it or marks it as a false positive. A
+rejected document never counts as approved, even if it was approved before. A *Platform administrator* or *Department
+administrator* sees *Show highlights*, *Approve* and *False positive* under the badges, to undo the reject; *Reject* is
+not offered again.
 
 ### Kept
 
@@ -117,7 +156,7 @@ listed, and released, under *Held and quarantined* on the source's page.
 
 ### Show highlights
 
-*Show highlights*, under the badges of a document flagged for personal data, opens a side panel
+*Show highlights*, under the badges of a document that needs a decision or has one, opens a side panel
 "Personal data in …" with the document's text and each finding marked, passage by passage, with its kind, such as
 *Phone numbers*. "Finding the personal data…" shows while it is worked out, and "Nothing was found in the current text."
 when the current version holds none. Opening it is recorded in the audit log. It is shown to the
@@ -125,10 +164,11 @@ when the current version holds none. Opening it is recorded in the audit log. It
 
 ### Approve
 
-*Approve*, under the badges of a document flagged for personal data, opens the dialog "Approve …?". The dialog says that
-approving says the personal data is real and may be shown, that a version held back is released to the search at once,
-that later versions are covered as long as no count rises, and that the reason is recorded in the audit log. It is shown
-to the *Platform administrator* and *Department administrator* roles, on the department's own knowledge base.
+*Approve*, under the badges of a document that needs a decision or is *Rejected*, opens the dialog "Approve …?". The
+dialog says that approving says the personal data is real and may be shown, that a version held back is released to the
+search at once, that later versions are covered as long as no count rises, and that the reason is recorded in the audit
+log. It is shown to the *Platform administrator* and *Department administrator* roles, on the department's own knowledge
+base.
 
 ### Why may it be shown?
 
@@ -136,14 +176,17 @@ to the *Platform administrator* and *Department administrator* roles, on the dep
 needs at least 10 characters, as its hint says ("At least 10 characters, for example: "The phone numbers are the contact
 centre’s.""); a shorter reason gives "Write at least 10 characters." and the admin API refuses it with
 [reason_too_short](../reference/error-codes.md#reason_too_short). *Approve* in the dialog sends it, "Saving the
-decision…" shows, and the dialog closes with "The document has been approved." "The decision could not be saved. Try
+decision…" shows, and the dialog closes with "The document has been approved." "An earlier decision is still being
+applied. Nothing was saved. Try again in a moment." means that someone else, or another tab, has just approved the
+document or marked it as a false positive: close the dialog, reload the page after a few seconds to see that decision,
+and decide again only if it is wrong ([decision_pending](../reference/error-codes.md#decision_pending)). "The decision could not be saved. Try
 again." means it failed; "Källa could not check whether the decision was saved. Reload the page to see its state." means
 the outcome is not known.
 
 ### False positive in the list
 
-*False positive*, under the badges of a document flagged for personal data, opens the dialog "Mark … as a false
-positive?". The dialog says that a false positive means what was found is not personal data, that the document is
+*False positive*, under the badges of a document that needs a decision or is *Rejected*, opens the dialog "Mark … as a
+false positive?". The dialog says that a false positive means what was found is not personal data, that the document is
 released as with an approval, that the kinds ticked are recorded so the detection can be tuned, and that the reason is
 recorded in the audit log. It is shown to the same roles as *Approve*.
 
@@ -158,16 +201,19 @@ reason, at least 10 characters as for an approval; *False positive* in the dialo
 
 ### Reject
 
-*Reject*, under the badges of a document flagged for personal data, opens the dialog "Reject …?". The dialog says that
-rejecting says the document must not be used, that it leaves the search in every knowledge base at once, that later
-versions stay out too until someone approves it or marks it as a false positive, and that the reason is recorded in the
-audit log. It is shown to the same roles as *Approve*.
+*Reject*, under the badges of a document that needs a decision, is *Approved* or is marked *False positive*, opens the
+dialog "Reject …?". On a decided document the reject replaces the earlier decision. The dialog says that rejecting says
+the document must not be used, that it leaves the search in every knowledge base at once, that later versions stay out
+too until someone approves it or marks it as a false positive, and that the reason is recorded in the audit log. It is
+shown to the same roles as *Approve*.
 
 ### Why must it not be used?
 
 *Why must it not be used?*, in the dialog "Reject …?", is the reason for rejecting the document, kept in the audit log, at
 least 10 characters as for an approval. *Reject* in the dialog sends it, and the dialog closes with "The document has
-been rejected."
+been rejected." "An earlier decision is still being applied. Nothing was saved. Try again in a moment." means that an
+earlier reject of the document is not applied yet: close the dialog, reload the page after a few seconds and reject it
+again if it is not *Rejected*.
 
 ### Also stop fetching this page
 
@@ -206,6 +252,13 @@ Deciding on a document needs the *Platform administrator* or *Department adminis
 5. Select *Approve*, *False positive* or *Reject* in the dialog. The notice says the decision is saved, and the
    document's badge turns to *Approved*, *False positive* or *Rejected*.
 
+### Correct a wrong approval or false positive
+
+1. Find the document with the *Approved* or *False positive* badge.
+2. Select *Reject* under its badges. The dialog "Reject …?" opens.
+3. Type why the document must not be used, at least 10 characters.
+4. Select *Reject* in the dialog. The document leaves the search at once, and its badge turns to *Rejected*.
+
 ### Undo a reject
 
 1. Find the document with the *Rejected* badge.
@@ -221,15 +274,17 @@ The questions below are the ones people ask about the *Documents* tab. Each erro
 
 A document marked *Not searchable* on the *Documents* tab has no processed version in the search. It is new and still
 being processed, its processing failed (the run on its source's page says why), or it is kept out because of personal
-data in a *Public* knowledge base, shown by the badge *Personal data*. A department administrator releases it with
-*Approve* or *False positive*, or the text is fixed where the document comes from and fetched again.
+data in a *Public* knowledge base, shown by the badge *Personal data*, or because someone rejected it, shown by the
+badge *Rejected*. A department administrator releases it with *Approve* or *False positive*, or the text is fixed where
+the document comes from and fetched again.
 
 ### Why is there no Approve button?
 
-*Show highlights*, *Approve* and *False positive* are shown only to the *Platform administrator* and *Department
-administrator* roles, only on the department's own knowledge base, and only on a document that still needs a decision:
-flagged with no decision, or flagged again with more personal data after one. A document marked *Approved* or *False
-positive* needs nothing more until a later version raises a count.
+*Approve* and *False positive* are shown only to the *Platform administrator* and *Department administrator* roles, only
+on the department's own knowledge base, and only on a document that needs a decision or is *Rejected*. A document needs a
+decision when it is flagged with none, or flagged again with more personal data after one. A document marked *Approved*
+or *False positive* needs nothing more until a later version raises a count; it shows *Show highlights* and *Reject*, to
+correct a wrong decision.
 
 ### Why does the tab count fewer documents than the list shows?
 

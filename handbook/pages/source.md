@@ -218,13 +218,13 @@ search and lists it in the *Personal data* card. A change applies as each docume
 
 ### Save and Save anyway
 
-*Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or the
-scope shows *The change affects what is fetched*: how many searchable documents may end up outside and be removed at the
-next fetch, whether addresses are recognised in a new way, whether every page is fetched again, and which assistants are
-affected. The button then reads *Save anyway*, which saves. Otherwise the change is saved at once. Either way the notice
-"The source has been saved. The change applies from the next fetch." shows. A scope change saved without its impact is
-refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a refused value shows under its field
-([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
+*Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or
+the scope shows *The change affects what is fetched*: how many documents the source has, of which those that end up
+outside are removed at the next fetch, whether addresses are recognised in a new way, whether every page is fetched
+again, and which assistants are affected. The button then reads *Save anyway*, which saves. Otherwise the change is
+saved at once. Either way the notice "The source has been saved. The change applies from the next fetch." shows. A scope
+change saved without its impact is refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a
+refused value shows under its field ([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
 
 ### Cancel
 
@@ -372,14 +372,15 @@ beside it shows *Searchable*, or *Kept out of the search* for a document held ba
 
 ### Approve and False positive
 
-*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not reviewed*,
-work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the
-personal data is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds
-ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or marks it as a
-false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers *Approve* and
-*False positive* as the undo. Each decision needs a reason of at least 10 characters ("Write at least 10 characters.",
-[reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log. They are shown to the
-*Platform administrator* and *Department administrator* roles.
+*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not
+reviewed*, work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve*
+says the personal data is real and may be shown; *False positive* says what was found is not personal data, with the
+wrong kinds ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or
+marks it as a false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers
+*Show highlights*, *Approve* and *False positive* as the undo, and an *Approved* or *False positive* row offers *Show
+highlights* and *Reject*, to correct a wrong decision. Each decision needs a reason of at least 10 characters ("Write at
+least 10 characters.", [reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log.
+They are shown to the *Platform administrator* and *Department administrator* roles.
 
 ### Show highlights
 
@@ -391,8 +392,9 @@ marked with its kind. Opening it is recorded in the audit log.
 *Held and quarantined*, the last card of the *Source* page, has two parts. *Kept documents* lists documents that were
 kept when a removal was stopped: "They are not removed even if they are not found." Each shows when and by whom it was
 kept and when it was last seen; "No kept documents." when there are none. *Quarantine* lists files in which the virus
-scan found malware, kept for 30 days and never downloadable, with the *Finding*, when it was *Detected* and the date it is
-*Deleted on*; "No files in quarantine." when there are none.
+scan found malware, never downloadable, with the *Finding*, when it was *Detected* and the date it is *Deleted on*: it
+leaves the list at the nightly clean-up on that date or the night after (30 days after it was found, unless the
+platform's *Retention* settings say otherwise). "No files in quarantine." when there are none.
 
 ### Release all
 
@@ -456,6 +458,24 @@ time files are uploaded, and has *Upload files* instead.
 A run marked *Failed* under *Runs* has its reasons on its run page: select the row. Common reasons are a website that
 does not answer, addresses outside the source's scope, and pages that robots.txt does not allow. Each reason is explained
 in [Failure reasons](../reference/failure-reasons.md). Three failed runs in a row also raise an item on *Home*.
+
+### What happens when a website starts to ask for a sign-in?
+
+Källa does not sign in, and it does not take the sign-in page for content. A page that shows a sign-in form, or sends
+the visitor to one, is listed in the run as *Failed* with the reason "Sign-in page found", or as *Skipped* because "The
+address redirects for now to a page outside the source". The document keeps the text from the last good fetch, so the
+answers still use it, and the pages reached from that page are kept too. When the website opens again, the next run goes
+on as before.
+
+The text does get old while the page is closed. A page that could not be read in four runs in a row, over at least 14
+days, is removed like any other page that keeps failing; when many are, the run waits for a decision. Before that, ask
+the website's owner to let the crawler in, or take the closed part out under *Skip*. A sign-in page is recognised by its
+password field on a page with little other text. A page with a sign-in box beside its content is read as usual, but a
+sign-in that asks only for a user name at first, or shows only buttons such as BankID, can be missed: check a document
+that suddenly holds a sign-in text.
+
+If the website shows its sign-in page also where its robots.txt should be, nothing is fetched from it until it answers
+with its rules or says that there are none, and nothing is removed.
 
 ### Why does a run wait for a deletion decision?
 

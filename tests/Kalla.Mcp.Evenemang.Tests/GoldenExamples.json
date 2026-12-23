@@ -1,0 +1,47 @@
+[
+  {
+    "tool": "search_events",
+    "arguments": { "period": "lördag", "only_free": true, "query": "badminton" },
+    "structured": {
+      "status": "ok",
+      "now": { "date": "2026-12-22", "weekday": "tisdag", "time": "08:00" },
+      "period": { "from": "2026-12-26", "to": "2026-12-26" },
+      "total": 1,
+      "shown": 1,
+      "more": false,
+      "events": [
+        {
+          "title": "Prova på badminton",
+          "text": "Kom och spela badminton eller pingis hos oss under lovet. Gratis för alla lovlediga barn och ungdomar.",
+          "categories": [ "Familj", "Sport & fritid", "Övrigt" ],
+          "free": true,
+          "occurrences": [ { "date": "2026-12-26", "weekday": "lördag", "start": "12:00", "end": "14:00" } ],
+          "more_occurrences": 0
+        }
+      ],
+      "other_titles": [],
+      "calendar": {
+        "scope": "Lovaktiviteter i Umeå kommun",
+        "first_day": "2026-12-22",
+        "last_day": "2027-01-10",
+        "stale": false,
+        "source": {
+          "title": "Händer på lovet",
+          "url": "https://127.0.0.1:1/kalender.html"
+        }
+      },
+      "note": "Vissa aktiviteter kräver anmälan; det står på aktivitetens sida."
+    }
+  },
+  {
+    "tool": "search_events",
+    "arguments": { "from": "2026-12-24" },
+    "structured": { "status": "no_match", "events": [], "note": "Inget i kalendern passar sökningen." }
+  },
+  {
+    "tool": "search_events",
+    "arguments": { "from": "2026-12-24", "to": "2026-12-23" },
+    "isError": true,
+    "text": "Sista dagen (to) ligger före den första (from)."
+  }
+]

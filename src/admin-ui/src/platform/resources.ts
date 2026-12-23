@@ -28,6 +28,10 @@ export interface RowAction extends Operation {
   when?: (row: Row) => boolean
   /** The question asked before an action without fields is sent. */
   confirm?: (row: Row) => string
+  /** The body of an action sent at once, whatever fields its request has. */
+  body?: (row: Row) => Row
+  /** Fields the action's form asks for although its request can do without them. */
+  required?: readonly string[]
 }
 
 export interface ResourceColumn {
@@ -74,6 +78,13 @@ export interface PlatformResource {
   /** The create drawer's title ("New site profile"); set with `create`. */
   createTitle?: string
   update?: Operation
+  /**
+   * The row's changes are commands the worker carries out (their response names a `jobId`): the list follows the job, reads the
+   * rows again when it has succeeded and says why when it has not.
+   */
+  followJobs?: boolean
+  /** The row's history in its drawer. */
+  history?: 'site-profile'
   /** Whether a row takes `update`; every row when absent. A row that does not opens its details alone. */
   editable?: (row: Row) => boolean
   /** The values an edit starts from; the row itself when absent. */
@@ -121,6 +132,7 @@ interface SiteProfileProposal {
     boilerplateAfter: number
     pages: { url: string; wordsBefore: number; wordsAfter: number; lost: number }[]
   } | null
+  reasons?: string[]
   changes: { field: string; before: string | null; after: string | null }[]
 }
 
@@ -135,6 +147,7 @@ export function siteProfileProposalDetails(row: Row): Details[] {
       title: S.proposalTitle(p.number),
       items: [
         { label: S.learned, value: formatDateTime(p.createdAt) },
+        ...(p.reasons?.length ? [{ label: S.why, value: p.reasons.map((r) => S.reasons[r] ?? r).join('; ') }] : []),
         ...(check
           ? [
               { label: S.check, value: check.passed ? S.passed : S.failed },
@@ -229,7 +242,7 @@ export const platformResources: PlatformResource[] = [
       { key: 'presetId', label: PLATFORM.columns.preset },
       { key: 'appliedVersion', label: PLATFORM.columns.version },
       // Learned, edited by hand or a preset (connectors design §5.6; B-101).
-      { key: 'origin', label: PLATFORM.columns.origin, value: (row) => PLATFORM.siteProfiles.origins[String(row.origin)] ?? row.origin },
+      { key: 'origin', label: PLATFORM.columns.origin, value: (row) => (row.appliedVersion ? (PLATFORM.siteProfiles.origins[String(row.origin)] ?? row.origin) : PLATFORM.siteProfiles.noVersion) },
       { key: 'appliedAt', label: PLATFORM.columns.appliedAt },
       {
         key: 'proposal',
@@ -237,13 +250,17 @@ export const platformResources: PlatformResource[] = [
         value: (row) => ((row.proposal as SiteProfileProposal | null) ? PLATFORM.siteProfiles.proposalCell((row.proposal as SiteProfileProposal).number) : ''),
       },
     ],
-    // A re-learned version that failed its check waits for a platform admin (connectors design §5.6; B-101).
+    followJobs: true,
+    history: 'site-profile',
+    // A re-learned version that did not apply itself waits for a platform admin (connectors design §5.6).
     details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
     createTitle: L.siteProfiles.createTitle,
     update: { method: 'put', path: '/api/site-profiles/{id}' },
     // An edit is a new version on top of the applied one (admin design §4.5): the version's profile, the number as base.
+    // A host whose first learning failed has none: the form starts empty and its first version has no base.
     load: async (row) => {
+      if (!row.appliedVersion) return { presetId: row.presetId, version: null }
       const applied = await http.get<Row>(`/api/site-profiles/${String(row.id)}/versions/${String(row.appliedVersion)}`)
       return { presetId: row.presetId, profile: applied.profile, version: row.appliedVersion }
     },
@@ -264,7 +281,24 @@ export const platformResources: PlatformResource[] = [
         when: (row) => !!row.proposal,
         confirm: (row) => PLATFORM.siteProfiles.rejectConfirm((row.proposal as SiteProfileProposal).number),
       },
-      { id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback' },
+      {
+        // One click: the version applied before the current one, sent as the one the question named, with the
+        // applied version seen, so another admin's change is a conflict.
+        id: 'restore-previous',
+        label: PLATFORM.siteProfiles.restorePrevious,
+        method: 'post',
+        path: '/api/site-profiles/{id}/rollback',
+        when: (row) => !!row.appliedVersion && !!row.previousVersion,
+        confirm: (row) => PLATFORM.siteProfiles.restorePreviousConfirm(
+          String(row.host), Number(row.previousVersion), Number(row.appliedVersion), (row.proposal as SiteProfileProposal | null)?.number ?? null,
+        ),
+        body: (row) => ({ toVersion: row.previousVersion, version: row.appliedVersion }),
+      },
+      {
+        // An older one, by its number. Without a number the request means the previous version, so the form asks for it.
+        id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback', when: (row) => !!row.appliedVersion,
+        required: ['toVersion'],
+      },
     ],
   },
   {

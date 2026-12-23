@@ -49,6 +49,11 @@ With something still to choose from:
   Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
+- [`signed-in-sources.md`](proposals/signed-in-sources.md): websites that need a sign-in (#1658, decided 2026-12-22;
+  Decisions "Sources that need a sign-in"; K-59 to K-65).
+- [`events-tool.md`](proposals/events-tool.md): questions about the municipality's holiday events through a hosted tool
+  server, `kalla-mcp-evenemang` (#1655; user, 2026-12-22; items K-54 to K-58), with an invented fixture and evaluation
+  set in [`events-tool/`](proposals/events-tool/).
 - [`health-page.md`](proposals/health-page.md): *Platform → Health*, every deployed part with its state and version for
   platform admins, each service reporting into `ServiceInstances` (#1366; user, 2026-12-04; item K-1).
 - [`items-instead-of-streams.md`](proposals/items-instead-of-streams.md): one queue of vertical items, protected paths

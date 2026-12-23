@@ -238,30 +238,3 @@ public sealed class PostgresEmbeddingCache(JobDatabase database) : IEmbeddingCac
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }
-
-/// <summary><see cref="IParseObservationStore"/> over <c>content."ParseObservations"</c>.</summary>
-public sealed class PostgresParseObservationStore(JobDatabase database) : IParseObservationStore
-{
-    private const string AddSql = """
-        INSERT INTO content."ParseObservations" ("Id", "Classification", "DocumentId", "Domain", "PathPattern", "DocumentType", "Strategy", "Score",
-                                                "Metrics", "ObservedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
-        ON CONFLICT ("Id") DO NOTHING
-        """;
-
-    public async Task AddAsync(ParseObservationRecord observation, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(observation);
-        await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(AddSql, connection)
-        {
-            Parameters =
-            {
-                Db.P(observation.Id), Db.P(observation.Classification), Db.P(observation.DocumentId), Db.P(observation.Domain),
-                Db.P(observation.PathPattern), Db.P(observation.DocumentType), Db.P(observation.Strategy), Db.P(observation.Score),
-                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()),
-            },
-        };
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-}

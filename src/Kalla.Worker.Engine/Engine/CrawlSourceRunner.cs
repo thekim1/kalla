@@ -12,6 +12,7 @@ using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Deletion;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
+using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Connectors.Render;
 using Kalla.Worker.Connectors.Urls;
@@ -79,20 +80,41 @@ internal sealed class CrawlSourceRunner(
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'released'
         """;
 
+    // An item (i) that stands behind a sign-in, or may.
+    private const string Walled = $"""(i."Outcome" || ' ' || coalesce(i."Reason", '')) LIKE ANY (string_to_array('{SignInWall.Items}', '|'))""";
+
+    // Documents not seen in the run whose own URL had no item in it, and that a failed or walled URL of the run last led to: the
+    // failure is theirs, once however many URLs lead there (§13.1). A URL with a document of its own counts on that one.
+    private const string RedirectFailuresSql = $"""
+        SELECT DISTINCT d."Id" FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = sha256(convert_to(f."RedirectTo", 'UTF8'))
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
+          AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
+          AND NOT EXISTS (SELECT 1 FROM content."Documents" o WHERE o."SourceId" = $2 AND o."IdentityKind" = 'url' AND o."IdentityHash" = c."UrlHash" AND o."DeletedAt" IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM content."RunItems" i WHERE i."RunId" = $3 AND i."DocumentId" = d."Id" AND i."Outcome" <> 'superseded')
+          AND (SELECT i."Outcome" = 'failed' OR {Walled} FROM content."RunItems" i
+               WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
+               ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1)
+        """;
+
     // URLs of the run whose document the run did not see because they failed: a seed (whatever its outcome), or a URL at
-    // any depth whose latest item of the run is failed (401/403, TLS, 5xx after retries, http.soft_404). They are never
-    // not-seen candidates; their failures count toward persistent-failure (§5.4, §13.1). A URL skipped by a trap or the
-    // page limit has no failed item and stays a candidate.
-    private const string FailedInRunSql = """
+    // any depth whose latest item of the run is failed (401/403, a sign-in page, TLS, 5xx after retries, http.soft_404) or may
+    // stand behind a sign-in (SignInWall). They are
+    // never not-seen candidates; their failures count toward persistent-failure (§3.2, §5.4, §13.1). A URL skipped by a trap or
+    // the page limit has no failed item and stays a candidate. A removal check (the URL left the sitemap) is one only for a wall:
+    // a section that closes leaves the sitemap too. The document is the URL's own or that of the page it last led to.
+    private const string FailedInRunSql = $"""
         SELECT d."Id" FROM content."CrawlClaims" c
         JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
-        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
-        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND NOT c."RemovalCheck"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url'
+          AND d."IdentityHash" IN (c."UrlHash", sha256(convert_to(f."RedirectTo", 'UTF8')))
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
-          AND (c."Depth" = 0 OR (
-              SELECT i."Outcome" FROM content."RunItems" i
+          AND ((c."Depth" = 0 AND NOT c."RemovalCheck") OR (
+              SELECT (i."Outcome" = 'failed' AND NOT c."RemovalCheck") OR {Walled} FROM content."RunItems" i
               WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
-              ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1) = 'failed')
+              ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1))
         """;
 
     private const string MediaTypesSql = """
@@ -139,8 +161,10 @@ internal sealed class CrawlSourceRunner(
             ORDER BY r."SourceId", r."StartedAt" DESC) latest
         """;
 
+    // A row without an applied version is a first learning that failed: it holds the next try off until its NextLearnAfter.
     private const string HasProfileSql = """
-        SELECT EXISTS (SELECT 1 FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2)
+        SELECT EXISTS (SELECT 1 FROM content."SiteProfiles"
+                       WHERE "Classification" = $1 AND "Host" = $2 AND ("AppliedVersionId" IS NOT NULL OR "NextLearnAfter" > $3))
         """;
 
     /// <summary>The context the run's jobs share, from the mode its listing fixed.</summary>
@@ -249,7 +273,8 @@ internal sealed class CrawlSourceRunner(
 
     /// <summary>
     /// A crawl's first sync on a (level, host) without a site profile (connectors design §5.6 <i>Learning</i>): for each start
-    /// URL's host that has no <c>SiteProfiles</c> row at the source's level, a <c>preview</c> <c>site-profile</c> is enqueued
+    /// URL's host that has no <c>SiteProfiles</c> row at the source's level, or one without an applied version whose
+    /// <c>NextLearnAfter</c> has passed (a first learning that failed), a <c>preview</c> <c>site-profile</c> is enqueued
     /// (dedup <see cref="JobDedupKeys.SiteProfileLearn"/>) with the run as <c>LearnedFromRunId</c>. The sync does not wait:
     /// previews are dispatched first, and pages the run stores before the profile is applied are re-processed by the
     /// learning's follow-up sync (or, later, the drift sweep).
@@ -262,7 +287,10 @@ internal sealed class CrawlSourceRunner(
         {
             var host = start.Key!;
             await using (var connection = await database.OpenAsync(cancellationToken))
-            await using (var command = new NpgsqlCommand(HasProfileSql, connection) { Parameters = { Db.P(source.Classification), Db.P(host) } })
+            await using (var command = new NpgsqlCommand(HasProfileSql, connection)
+            {
+                Parameters = { Db.P(source.Classification), Db.P(host), Db.P(time.GetUtcNow().ToUniversalTime()) },
+            })
             {
                 if (await command.ExecuteScalarAsync(cancellationToken) is true)
                 {
@@ -387,7 +415,7 @@ internal sealed class CrawlSourceRunner(
                 var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url,
                     outcome is FetchOutcome.NotModified ? fetched.RedirectTo ?? fetched.Url : fetched.Url, Db.Bytes(fetched.UrlHash))
                 {
-                    Frontier = Completion(source, run, done.Frontier),
+                    Frontier = Completion(source, run, done.Frontier) with { CheckAgain = fetched is { RemovalCheck: true, SourceContentHash: not null } && SignInWall.Is(outcome) },
                     UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip
                         : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,
@@ -567,11 +595,24 @@ internal sealed class CrawlSourceRunner(
         return new RenderSection(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3));
     }
 
-    private async Task<IReadOnlySet<Guid>> FailedInRunAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
+    private Task<IReadOnlySet<Guid>> FailedInRunAsync(SourceContext source, Guid runId, CancellationToken cancellationToken) =>
+        DocumentsOfRunAsync(FailedInRunSql, source, runId, cancellationToken);
+
+    /// <summary>
+    /// The documents one failure more is counted on for the run because only failing URLs led to them (<see cref="RedirectFailuresSql"/>):
+    /// no fetch of the run could count it, since the URL that failed has no document. The caller counts it, once, as it commits the reconcile.
+    /// </summary>
+    public Task<IReadOnlySet<Guid>> RedirectFailuresAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return DocumentsOfRunAsync(RedirectFailuresSql, source, runId, cancellationToken);
+    }
+
+    private async Task<IReadOnlySet<Guid>> DocumentsOfRunAsync(string sql, SourceContext source, Guid runId, CancellationToken cancellationToken)
     {
         var documents = new HashSet<Guid>();
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(FailedInRunSql, connection) { Parameters = { Db.P(source.Classification), Db.P(source.SourceId), Db.P(runId) } };
+        await using var command = new NpgsqlCommand(sql, connection) { Parameters = { Db.P(source.Classification), Db.P(source.SourceId), Db.P(runId) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {

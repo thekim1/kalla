@@ -3421,8 +3421,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("DocumentType")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("Domain")
                         .IsRequired()
@@ -3437,6 +3437,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<string>("ParseRule")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ParserBuild")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("PathPattern")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -3447,16 +3455,19 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,4)");
 
                     b.Property<string>("Strategy")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ObservedAt");
 
+                    b.HasIndex("DocumentId", "ObservedAt");
+
                     b.HasIndex("Classification", "Domain", "ObservedAt");
 
-                    b.HasIndex("Domain", "PathPattern", "DocumentType");
+                    b.HasIndex("Classification", "Domain", "PathPattern", "DocumentType")
+                        .HasDatabaseName("IX_ParseObservations_Path");
 
                     b.ToTable("ParseObservations", "content", t =>
                         {
@@ -4272,6 +4283,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<string>("PresetId")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("PreviousVersionId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

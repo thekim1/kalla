@@ -15,6 +15,10 @@ Usage:
   python3 -I scripts/audit/audit.py npm-production prod.json --modules modules [--exceptions FILE]
       [--today YYYY-MM-DD] [--summary FILE]
 
+  pip-audit -r requirements.txt --require-hashes --disable-pip --format json -o pip.json; status=$?   # src/parser
+  python3 -I scripts/audit/audit.py pip pip.json --status "$status" [--exceptions FILE]
+      [--today YYYY-MM-DD] [--summary FILE]
+
   grype registry:<image> -o json --file <name>.json -q    # one report per image
   python3 -I scripts/audit/audit.py grype <name>=<name>.json ... [--exceptions FILE] [--today YYYY-MM-DD]
       [--title TEXT] [--summary FILE]
@@ -30,6 +34,11 @@ npm-production
         (default: npm-production-exceptions.txt next to this script). The bundle's packages are read from the source
         maps' sources below --modules; without source maps the check fails. An expired exception, and one that
         matched no advisory, is printed as a workflow warning.
+pip     fails on any advisory, on a package that was not audited (but torch and torchvision), and when pip-audit's exit
+        code and its report disagree. An advisory passes only when a current exception lists it, by its id or an alias,
+        and it names no fixed version: a line "<advisory id> <package> <last day, YYYY-MM-DD> <reason>" in the
+        exceptions file (default: pip-audit-exceptions.txt next to this script). An exception that matched no advisory
+        is printed as a workflow warning.
 grype   fails on a High or Critical finding with a fix in any image, unless a current exception lists it: a line
         "<vulnerability id> <image> <package> <last day, YYYY-MM-DD> <reason>" in the exceptions file (default:
         image-scan-exceptions.txt next to this script). An expired exception, and one that matched no finding, is
@@ -49,8 +58,12 @@ from pathlib import Path
 
 DEFAULT_EXCEPTIONS = Path(__file__).resolve().parent / "npm-audit-exceptions.txt"
 DEFAULT_IMAGE_EXCEPTIONS = Path(__file__).resolve().parent / "image-scan-exceptions.txt"
+DEFAULT_PIP_EXCEPTIONS = Path(__file__).resolve().parent / "pip-audit-exceptions.txt"
 DEFAULT_PRODUCTION_EXCEPTIONS = Path(__file__).resolve().parent / "npm-production-exceptions.txt"
 SERIOUS = ("Critical", "High")
+PIP_TITLE = "### pip-audit, src/parser locked export"
+# From the PyTorch CPU index, which pip-audit cannot look up. Any other package it skips fails the check.
+NOT_ON_PYPI = {"torch", "torchvision"}
 
 
 def dotnet(report: dict) -> tuple[list[str], list[str]]:
@@ -72,6 +85,13 @@ def dotnet(report: dict) -> tuple[list[str], list[str]]:
     return findings, errors
 
 
+def last_day(value: str) -> str:
+    """The day as YYYY-MM-DD. Days are compared as text, so other ISO forms (20270131) are refused."""
+    if datetime.date.fromisoformat(value).isoformat() != value:
+        raise ValueError(value)
+    return value
+
+
 def read_exceptions(path: Path) -> dict[str, str]:
     allowed = {}
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -81,7 +101,7 @@ def read_exceptions(path: Path) -> dict[str, str]:
         try:
             if len(parts) < 3 or not parts[0].startswith("GHSA-"):
                 raise ValueError
-            datetime.date.fromisoformat(parts[1])
+            last_day(parts[1])
         except ValueError:
             sys.exit(f"{path}:{number}: expected '<GHSA id> <YYYY-MM-DD> <reason>', got: {line}")
         allowed[parts[0]] = parts[1]
@@ -112,7 +132,7 @@ def read_image_exceptions(path: Path) -> dict[tuple[str, str, str], str]:
         try:
             if len(parts) < 5:
                 raise ValueError
-            datetime.date.fromisoformat(parts[3])
+            last_day(parts[3])
         except ValueError:
             sys.exit(f"{path}:{number}: expected '<id> <image> <package> <YYYY-MM-DD> <reason>', got: {line}")
         allowed[(parts[0], parts[1], parts[2])] = parts[3]
@@ -185,7 +205,7 @@ def read_production_exceptions(path: Path) -> dict[tuple[str, str], str]:
         try:
             if len(parts) < 4 or not parts[0].startswith("GHSA-"):
                 raise ValueError
-            datetime.date.fromisoformat(parts[2])
+            last_day(parts[2])
         except ValueError:
             sys.exit(f"{path}:{number}: expected '<GHSA id> <package> <YYYY-MM-DD> <reason>', got: {line}")
         allowed[(parts[0], parts[1])] = parts[2]
@@ -249,6 +269,79 @@ def npm_production_main(args: argparse.Namespace) -> int:
     return 0
 
 
+def read_pip_exceptions(path: Path) -> dict[tuple[str, str], str]:
+    """Returns {(advisory id, package): last day}."""
+    allowed = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = line.split(maxsplit=3)
+        try:
+            if len(parts) < 4:
+                raise ValueError
+            last_day(parts[2])
+        except ValueError:
+            sys.exit(f"{path}:{number}: expected '<advisory id> <package> <YYYY-MM-DD> <reason>', got: {line}")
+        allowed[(parts[0], parts[1].lower())] = parts[2]
+    return allowed
+
+
+def pip(report: dict, allowed: dict[tuple[str, str], str], today: str) -> tuple[list[str], list[str], list[str]]:
+    """Returns (lines, failing advisory ids, warnings)."""
+    lines, bad, matched = [], [], set()
+    # The report's fields are read without defaults: a schema that changed must not read as "nothing found".
+    for package in sorted(report["dependencies"], key=lambda p: p["name"].lower()):
+        if "skip_reason" in package:
+            continue
+        name = package["name"].lower()
+        for vuln in sorted(package["vulns"], key=lambda v: v["id"]):
+            key = next(((i, name) for i in [vuln["id"], *vuln.get("aliases", [])] if (i, name) in allowed), None)
+            fixed = ", ".join(vuln["fix_versions"])
+            state = "FAILS"
+            if key:
+                matched.add(key)
+                if today > allowed[key]:
+                    state = f"FAILS: its exception ended {allowed[key]}"
+                elif fixed:
+                    state = "FAILS: excepted, but there is a fixed version"
+                else:
+                    state = f"excepted until {allowed[key]}, no fixed version"
+            if state.startswith("FAILS"):
+                bad.append(vuln["id"])
+            lines.append(f"{vuln['id']}: {name} {package['version']} (fixed in: {fixed or 'none'}): {state}")
+    unused = [f"pip exception {i} ({p}) matched no advisory: remove it" for i, p in sorted(set(allowed) - matched)]
+    return lines, bad, unused
+
+
+def pip_main(args: argparse.Namespace) -> int:
+    allowed = read_pip_exceptions(args.exceptions)
+    # pip-audit exits 1 both when it finds an advisory and when it fails, so its status is checked against the report.
+    if args.status not in (0, 1) or not args.report.is_file():
+        message = f"pip-audit gave no report (exit {args.status}); its log says why"
+        append(args.summary, [PIP_TITLE, "", message])
+        sys.exit(message)
+    report = json.loads(args.report.read_text(encoding="utf-8"))
+    if not report["dependencies"]:
+        sys.exit("pip-audit audited no package")
+    lines, bad, warnings = pip(report, allowed, args.today)
+    skips = {p["name"].lower(): p["skip_reason"] for p in report["dependencies"] if "skip_reason" in p}
+    skipped = [f"{name}: not audited, {reason}" for name, reason in sorted(skips.items())]
+    bad += sorted(set(skips) - NOT_ON_PYPI)
+    for line in lines + skipped:
+        print(line)
+    for warning in warnings:
+        print(f"::warning::{warning}")
+    append(
+        args.summary,
+        [PIP_TITLE, ""] + [f"- {x}" for x in (lines or ["No advisories."]) + skipped],
+    )
+    if bad:
+        sys.exit(f"{len(bad)} advisory(ies) without a current exception, or not audited: {', '.join(sorted(set(bad)))}")
+    if (args.status == 1) != bool(lines):
+        sys.exit(f"pip-audit exited {args.status}, but its report lists {len(lines)} advisory(ies)")
+    return 0
+
+
 def iso_date(value: str) -> str:
     return datetime.date.fromisoformat(value).isoformat()
 
@@ -277,6 +370,12 @@ def main(argv: list[str]) -> int:
     p_prod.add_argument("--exceptions", type=Path, default=DEFAULT_PRODUCTION_EXCEPTIONS)
     p_prod.add_argument("--today", type=iso_date, default=datetime.date.today().isoformat())
     p_prod.add_argument("--summary")
+    p_pip = sub.add_parser("pip", help="pip-audit --format json")
+    p_pip.add_argument("report", type=Path)
+    p_pip.add_argument("--status", type=int, required=True, help="pip-audit's exit code")
+    p_pip.add_argument("--exceptions", type=Path, default=DEFAULT_PIP_EXCEPTIONS)
+    p_pip.add_argument("--today", type=iso_date, default=datetime.date.today().isoformat())
+    p_pip.add_argument("--summary")
     p_grype = sub.add_parser("grype", help="grype -o json, one report per image")
     p_grype.add_argument("reports", nargs="+", metavar="IMAGE=REPORT")
     p_grype.add_argument("--exceptions", type=Path, default=DEFAULT_IMAGE_EXCEPTIONS)
@@ -288,6 +387,8 @@ def main(argv: list[str]) -> int:
         return grype_main(args)
     if args.ecosystem == "npm-production":
         return npm_production_main(args)
+    if args.ecosystem == "pip":
+        return pip_main(args)
     report = json.loads(args.report.read_text(encoding="utf-8"))
 
     if args.ecosystem == "dotnet":

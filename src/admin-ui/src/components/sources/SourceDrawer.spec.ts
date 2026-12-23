@@ -134,11 +134,21 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     input('#source-urls', ['a', 'b', 'c', 'd', 'e', 'f'].map((p) => `https://www.umea.se/${p}`).join('\n'))
     await flushPromises()
     expect(document.body.textContent).toContain('Only the first 5 addresses are previewed.')
+    expect(document.body.textContent).toContain('Nothing is saved. For a new website it also reads up to about 60 more of its pages')
+    // The unsaved sitemaps go with the preview, checked as the save checks them.
+    input('#source-sitemaps', 'www.umea.se/egen.xml')
+    click('preview')
+    await flushPromises()
+    expect(preview).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Each sitemap address must start with http:// or https://.')
+    input('#source-sitemaps', 'https://www.umea.se/egen.xml')
     click('preview')
     await flushPromises()
 
     expect(list).toHaveBeenCalledWith({ collectionId: 'c1', sourceType: 'crawl' })
-    expect(preview).toHaveBeenCalledWith('p-default', { collectionId: 'c1', urls: ['a', 'b', 'c', 'd', 'e'].map((p) => `https://www.umea.se/${p}`) })
+    expect(preview).toHaveBeenCalledWith('p-default', {
+      collectionId: 'c1', classification: 'public', urls: ['a', 'b', 'c', 'd', 'e'].map((p) => `https://www.umea.se/${p}`), sitemaps: ['https://www.umea.se/egen.xml'],
+    })
     expect(output).toHaveBeenCalledWith('pj', 0, 'before')
     expect(output).toHaveBeenCalledWith('pj', 0, 'after')
     const text = () => document.body.textContent!
@@ -166,6 +176,50 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     input('#source-urls', 'https://www.umea.se/annan')
     await flushPromises()
     expect(document.body.querySelector('[data-test=preview-result]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('previews at the level chosen for the source, and a changed level clears the preview', async () => {
+    vi.spyOn(api.pipelines, 'list').mockResolvedValue([
+      { id: 'p-default', name: 'crawl-default', templateId: 'crawl-default', departmentId: null, publishedVersionId: 'v1', isDefault: true },
+    ])
+    const preview = vi.spyOn(api.pipelines, 'preview').mockResolvedValue({ jobId: 'pj' })
+    const result: StagePreviewResult = { expiresAt: '2026-11-03T10:00:00Z', documents: [{ url: 'https://www.umea.se/', stages: [{ stage: 'fetch', state: 'succeeded' }] }] }
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ ...job({ state: 'pass', checks: [] }), id: 'pj', kind: 'stage-preview', result } as Job<unknown>)
+    const wrapper = mount(SourceDrawer, { props: { open: false, collection: { ...collection, classification: 'internal' } }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    input('#source-urls', 'https://www.umea.se/')
+    click('preview')
+    await flushPromises()
+    expect(preview).toHaveBeenLastCalledWith('p-default', expect.objectContaining({ classification: 'internal' }))
+    expect(document.body.querySelector('[data-test=preview-result]')).not.toBeNull()
+
+    const level = document.body.querySelector<HTMLSelectElement>('#source-level')!
+    level.value = 'public'
+    level.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=preview-result]')).toBeNull()
+    click('preview')
+    await flushPromises()
+    expect(preview).toHaveBeenLastCalledWith('p-default', expect.objectContaining({ classification: 'public' }))
+    wrapper.unmount()
+  })
+
+  it('sends no sitemaps with the preview of an address list, whose websites are not learned', async () => {
+    vi.spyOn(api.pipelines, 'list').mockResolvedValue([
+      { id: 'p-list', name: 'url-list', templateId: 'url-list', departmentId: null, publishedVersionId: 'v1', isDefault: true },
+    ])
+    const preview = vi.spyOn(api.pipelines, 'preview').mockResolvedValue({ jobId: 'pj' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue({ ...job({ state: 'pass', checks: [] }), state: 'failed' } as Job<unknown>)
+    const wrapper = await open()
+    document.body.querySelector<HTMLInputElement>('[data-test=type-url-list] input')!.click()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('it also reads up to about 60 more of its pages')
+    input('#source-urls', 'https://www.umea.se/taxa')
+    click('preview')
+    await flushPromises()
+    expect(preview).toHaveBeenCalledWith('p-list', { collectionId: 'c1', classification: 'public', urls: ['https://www.umea.se/taxa'] })
     wrapper.unmount()
   })
 
@@ -252,6 +306,29 @@ describe('Add source (admin design §5.4 steps 3, 4, 6)', () => {
     click('check')
     await flushPromises()
     expect(preflight).toHaveBeenLastCalledWith(expect.objectContaining({ settings: expect.objectContaining({ startUrls: ['https://app.example.se/'], fetchMode: 'browser' }) }))
+    wrapper.unmount()
+  })
+
+  it('says that a page is a sign-in page, names its host and blocks the save', async () => {
+    vi.spyOn(api.sources, 'preflight').mockResolvedValue({ jobId: 'j1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job({
+      state: 'fail',
+      checks: [
+        { check: 'reachability', state: 'fail', code: 'http.sign_in_page', target: 'https://www.example.se/', facts: { signInHost: 'id.example.se' } },
+        { check: 'robots', state: 'fail', code: 'robots.web_page', target: 'https://www.example.se' },
+      ],
+    }) as Job<unknown>)
+    const wrapper = await open()
+    input('#source-urls', 'https://www.example.se/')
+    click('check')
+    await flushPromises()
+
+    const checks = document.body.querySelector('[data-test=checks]')!.textContent!
+    expect(checks).toContain('Sign-in page found')
+    expect(document.body.querySelector('[data-test=sign-in-host]')!.textContent).toBe('The sign-in page is on id.example.se')
+    expect(checks).toContain('The website answers with a sign-in page')
+    expect(checks).not.toMatch(/http\.|robots\.web_page|The address answers/)
+    expect(document.body.querySelector('[data-test=save]')!.getAttribute('aria-disabled')).toBe('true')
     wrapper.unmount()
   })
 

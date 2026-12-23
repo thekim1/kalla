@@ -116,6 +116,7 @@ services:
       - {source: kalla-postgres-conf, target: /config/postgresql.conf}
       - {source: kalla-app-roles, target: /config/app-roles.sql}
       - {source: kalla-rename-roles, target: /config/0.9-rename-roles.sql}
+      - {source: kalla-update-extensions, target: /config/update-extensions.sql}
       - {source: kalla-proxy-conf-template, target: /config/nginx-proxy.conf.template}
       - {source: kalla-openwebui-setup-script, target: /config/feedback-key-setup.py}
       - {source: kalla-openwebui-start-script, target: /config/start-with-sign-in.py}
@@ -152,7 +153,7 @@ services:
 
   kalla-postgres:
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.15.0@sha256:8ba76f573035c48cb016520f1b0875487a98bfc20a6f70bb46ee7cc889d571af}
     user: "999:999"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -186,14 +187,15 @@ services:
   kalla-roles:
     # One-shot before every kalla-migrate: renames the database roles from before the rename to Källa (ume_rag_*, 0.8
     # and earlier) to kalla_* (deploy/upgrade/0.9-rename-roles.sql, from kalla-config), so a database copied from the old
-    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"). It changes nothing where the roles have the
-    # new names. The Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and
-    # no network.
+    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"), then updates ragdb's vector extension to the
+    # version in kalla-postgres's image (deploy/postgres/update-extensions.sql). It changes nothing where the roles have
+    # the new names and the extension is current. The Postgres superuser by peer over kalla-postgres's socket, as
+    # Postgres's own user: no password and no network.
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.15.0@sha256:8ba76f573035c48cb016520f1b0875487a98bfc20a6f70bb46ee7cc889d571af}
     user: "999:999"
     restart: "no"
-    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql]
+    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql, -f, /run/config/update-extensions.sql]
     cpus: 0.5
     mem_limit: 128m
     pids_limit: 32
@@ -206,7 +208,7 @@ services:
 
   kalla-migrate:
     <<: *hardened
-    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.14.1@sha256:e9da591ec6f0325fbedf479dc0096063007490ba109fe3a1c53d237528ca845c}
+    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.15.1@sha256:4bb2e2d593c8a25341329d1d8c0da54418c7e9a8321b28ce501b30ab383dc240}
     user: "1654:1654"
     restart: "no"
     cpus: 1.0
@@ -231,7 +233,7 @@ services:
 
   kalla-api:
     <<: *hardened
-    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.14.1@sha256:60470e9e0911f30ead2ec144630ee3393ec1ab8e2982851765cf92cbd504669b}
+    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.15.1@sha256:053b76f0034bbb83e2586979574d2a5663843e24471a7749d6a3171a8da78cf8}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -312,7 +314,7 @@ services:
 
   kalla-admin:
     <<: *hardened
-    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.14.1@sha256:bcd35017ea738c4e0b5c828f265df97cc0f7aabbd8c0a2e0e72766c316f24297}
+    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.15.1@sha256:acec2786fa865ea4ccfe20b9009f08cfb39adddb4b033e823049a018a0817e37}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -405,7 +407,7 @@ services:
 
   kalla-worker:
     <<: *hardened
-    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.14.1@sha256:74df65f30be6443d51de31c84b2e8e007de8a2cf278511c2dd3e01b5500b010c}
+    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.15.1@sha256:db54281289e4c392d5cd26c8041e3014363f515187089b9e0717c3f2107f9d87}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 120s
@@ -471,7 +473,7 @@ services:
 
   kalla-parser:
     <<: *hardened
-    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.14.1@sha256:861a78db043dca2ca6679030e985fafaa0b8a4a9ee04b2908ff5565005b9674d}
+    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.15.1@sha256:e6a9a5f836d79c9dc6ee3d1f29697c41b63dc22d548400c7d1606a0ce432fd4f}
     user: "10001:10001"
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]
@@ -496,7 +498,7 @@ services:
   kalla-clamav:
     <<: *hardened
     profiles: [clamav]
-    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.14.1@sha256:2b43370f5ebae2b59b635a4adb6790e0d445d48b5f9808e5db09692eeeb6d3fa}
+    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.15.1@sha256:7b180813d1404d7463214c30f3c43db9fa7e557b6dd54998db9db37fdacd882d}
     user: "1000:1000"
     restart: unless-stopped
     cpus: 1.0
@@ -516,7 +518,7 @@ services:
   kalla-renderer:
     <<: *hardened
     profiles: [render]
-    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.14.1@sha256:cfe77dccfd120fb6173fa6de0a7a71c656d80b59e1f1b8ed57fbc3f6b8c10bb7}
+    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.15.1@sha256:6a634b575515f59e9e49277b2aefefb469d7798a4116c72879e1def94ad2d0fa}
     user: "10002:10002"
     restart: unless-stopped
     security_opt: [no-new-privileges:true, seccomp=unconfined]
@@ -588,6 +590,15 @@ services:
       DEFAULT_MODEL_METADATA: '{"capabilities":{"builtin_tools":false}}'
       ENABLE_WEB_SEARCH: "false"
       ENABLE_CODE_EXECUTION: "false"
+      # kalla-api sends no model's thinking, so nothing in an answer is one: Open WebUI would rewrite the text around such tags.
+      DEFAULT_MODEL_PARAMS: '{"reasoning_tags":false}'
+      # The page loads nothing from other sites, whatever an answer or a cited document holds (a header on every response).
+      CONTENT_SECURITY_POLICY: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      # The preview of an answer's HTML code does not open by itself, runs no script and loads nothing, and a cited document's
+      # text is shown as text. A user can change the settings for themselves; IFRAME_CSP still holds in that preview. Open
+      # WebUI's embeds of tool calls follow neither: kalla-api's answers can't hold one, since their HTML is escaped.
+      IFRAME_CSP: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+      DEFAULT_INTERFACE_SETTINGS: '{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}'
       ENABLE_CODE_INTERPRETER: "false"
       ENABLE_IMAGE_GENERATION: "false"
       USER_PERMISSIONS_FEATURES_WEB_SEARCH: "false"
@@ -694,7 +705,7 @@ services:
     profiles: [mcp]
     # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
     # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.14.1@sha256:167ca9ee270fe567435998f942d826d3357d4dfc448909d051d45cfe5ccbdafe}
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.15.1@sha256:a56537e219d68e00e429d084fee3da5fe34dbdf0fab5000805afaff56b9d148b}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
@@ -750,6 +761,8 @@ configs:
     file: ./postgres/app-roles.sql
   kalla-rename-roles:
     file: ./upgrade/0.9-rename-roles.sql
+  kalla-update-extensions:
+    file: ./postgres/update-extensions.sql
   kalla-openwebui-setup-script:
     file: ./openwebui/feedback-key-setup.py
   kalla-openwebui-start-script:

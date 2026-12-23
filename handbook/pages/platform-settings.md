@@ -197,22 +197,51 @@ robots.txt needs a reason. Values above the deployment's limits are refused with
 *Site profiles*, under *Content*, lists how the pages of particular websites are read: which part of a page is content,
 what is noise and what identifies a page, with *Host*, *Preset*, *Version*, *Made by* (*Learned*, *Edited by hand* or
 *Preset*), *Applies since* and *Proposal*. A new profile's panel asks for *Host*, *Information class*, *Preset* and
-*Profile*, the profile as JSON. Saving a changed profile makes a new version, and *Restore to version* puts an earlier
-one back. A change affects the next fetch of every source on that website. A profile the admin API cannot read is
-refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
+*Profile*, the profile as JSON. Saving a changed profile makes a new version. A change affects the next fetch of every
+source on that website. A profile the admin API cannot read is refused with
+[site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
 Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages read
-worse than before, for example after the website is redesigned. A profile learned again is used at once only when no
-sample page loses more than 10 % of its text, no page ends up empty and the share of noise does not rise. Otherwise it
-waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
+worse than before, for example after the website is redesigned. Learning needs at least ten different pages of the
+website read within its time limit of two minutes; with fewer nothing is learned and the next try waits a week. A small
+website stays below that, and so does one whose robots.txt asks for a long wait between pages. It is then listed with
+"None yet: learning did not succeed" under *Made by*; set its profile by hand in the row's panel, which gives it its
+first version.
+
+A profile learned again is used at once only when no sample page loses more than 10 % of its text, no page ends up
+empty, the share of noise does not rise, the profile in use was not edited by hand, and pages are told apart as before.
+Otherwise it waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
 [site_profile_proposal](../reference/needs-attention.md#site_profile_proposal) to platform admins. The row's panel then
-shows the proposal, headed with its version number, with *Learned*, *Check*, *Most text a page loses*, *Pages that end
-empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the proposal has
-it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve proposal* asks
-"Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to use; *Reject
-proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them. A version
-that is no longer a proposal is refused with
+shows the proposal, headed with its version number, with *Learned*, *Why it waits*, *Check*, *Most text a page loses*,
+*Pages that end empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the
+proposal has it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve
+proposal* asks "Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to
+use; *Reject proposal* asks "Reject version 3? The version in use stays." A rejected profile is not proposed again when
+the website is learned again with the same result, as long as the version in use is the one it was checked against. Once
+another version is in use, it can be proposed again. To use a rejected profile after all, put it back by its number with
+*Restore to version*.
+A version that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
+
+### Site profile history
+
+*Restore the previous version*, in the panel of a site profile, puts back the version that was in use before the current
+one. It asks first and names both versions, such as "Restore version 2 for www.umea.se? It takes the place of version 3,
+and the host’s pages are processed again with it." Used twice it goes there and back again. A proposal that waits is
+withdrawn. The button is shown when the previous version is known; a profile that has not changed since the platform was
+upgraded to the release with the button does not have it. *Restore to version* puts back any version by its number.
+
+*History*, in the panel of a site profile, lists its versions, the newest first: *In use*, *Not in use*, *Proposal* or
+*Rejected*, how and when each was made and by whom, and when it was last put to use. A learned version also shows the
+run it was learned after, with a link while the run can still be opened, its check against the version then in use, and,
+when it was not used at once, why. The five newest are shown, and a button under them shows the rest.
+
+A change to a site profile is carried out by the worker, usually within seconds: the page says "The change has been
+sent", and then, with the website's name, when it has taken effect. If someone else changed the profile meanwhile,
+nothing is replaced and a message above the list says so; another says when the outcome is not known because the server
+did not answer. A panel that is open then shows the profile as it is now, or keeps what you have entered and says that
+the profile has changed. While one change of a profile is being carried out, another is refused with
+[site_profile_change_pending](../reference/error-codes.md#site_profile_change_pending).
 
 ### Processing
 
@@ -276,9 +305,10 @@ only: it changes no rule, and nothing on it can be edited. How a document is mar
 deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges older
 files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
 it for ever) is how long audit log entries are kept: older ones are removed each night. *Quarantined files kept (days)*
-(default 30 days) is how long a file held back by the malware scan is to be kept: it sets each file's removal date when
-the file is held back, so a change applies to files held back after it, and those already held keep their date. Files
-are not yet removed automatically when that date passes. The fields are listed in
+(default 30 days) is how long a file held back by the malware scan is kept: it sets each file's removal date when the
+file is held back, so a change applies to files held back after it, and those already held keep their date. The next
+nightly clean-up then takes the file off the list, and its stored copy waits *Deleted files kept (days)* before it is
+purged, as a deleted file does. The fields are listed in
 [Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard

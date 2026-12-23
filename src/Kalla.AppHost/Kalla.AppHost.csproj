@@ -13,6 +13,7 @@
     <PackageReference Include="Aspire.Hosting.Python" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" />
     <PackageReference Include="MessagePack" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <!-- Health endpoint paths, shared with the services without referencing ServiceDefaults (the type is internal on both sides). -->
@@ -29,6 +30,7 @@
     <ProjectReference Include="..\Kalla.AdminApi\Kalla.AdminApi.csproj" />
     <ProjectReference Include="..\Kalla.Api\Kalla.Api.csproj" />
     <ProjectReference Include="..\Kalla.FakeGateway\Kalla.FakeGateway.csproj" />
+    <ProjectReference Include="..\Kalla.Mcp.Evenemang\Kalla.Mcp.Evenemang.csproj" />
     <ProjectReference Include="..\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
     <ProjectReference Include="..\Kalla.MigrationService\Kalla.MigrationService.csproj" />
     <ProjectReference Include="..\Kalla.Worker\Kalla.Worker.csproj" />

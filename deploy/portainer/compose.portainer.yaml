@@ -46,6 +46,9 @@
 #   FORS_OTEL_ENDPOINT         OTLP collector for logs, traces and security events (off when empty)
 #   FORS_OTEL_TRACES_SAMPLER, FORS_OTEL_TRACES_SAMPLER_ARG  the gateway's trace sampling (parentbased_traceidratio, 0.1)
 #   FORS_SOURCE_ADDRESS        client address kept for refused keys: Truncated (default), Full or None
+#   FORS_ALERT_WEBHOOK_URL     receives alerts about budgets and provider accounts (docs/runbook.md, "Alerting"; none when
+#                             empty)
+#   FORS_ALERT_WEBHOOK_FORMAT  Teams or Slack for a message in a channel, or Json (default) (docs/alerts.md)
 #   (behind a reverse proxy, list it under Settings > Trusted proxies in the admin UI; FORS_FORWARDED_HEADERS is gone)
 #   COMPOSE_PROFILES=data     also start the read-only Data API (DATAAPI_IMAGE, FORS_DATA_PORT 10443, FORS_DATA_HOST,
 #                             FORS_DATA_AUTHORITY defaults to FORS_OIDC_AUTHORITY; see docs/data-access.md). It does not
@@ -59,9 +62,7 @@
 #                             secret is written to the <stack>_integration-secrets volume (docs/integrations.md)
 #
 # The data lives in the volumes <stack>_postgres-data, <stack>_fors-certs and <stack>_fors-secrets
-# (<stack>_fors-config holds static configuration and is rewritten on every start). A stack from before the rename to
-# Fors (0.11 or earlier) had <stack>_ume-certs and <stack>_ume-secrets: the bootstrap copies them once into the new
-# volumes (docs/upgrade-guide.md, "0.12.0"); remove them when the stack runs. In a new stack they stay empty.
+# (<stack>_fors-config holds static configuration and is rewritten on every start).
 # Do not delete them: a restored database is unusable without the key pepper and the Data
 # Protection certificate (back up fors-secrets/.pepper and fors-certs/data-protection.pfx). A client secret saved in the
 # setup wizard is encrypted with that certificate too.
@@ -73,7 +74,8 @@
 # kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render) and
 # kalla-mcp-kommun (mcp). Its one-shot kalla-bootstrap creates RAG's certificates and secrets in the volumes
 # <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot kalla-roles renames the database roles from
-# before 0.9 (ume_rag_*) before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
+# before 0.9 (ume_rag_*) and updates the vector extension after a new database image, before kalla-migrate. Keep the
+# stack name: the gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -250,15 +252,11 @@ services:
       - {source: postgres-init, target: /config/postgres-init.sql}
       - {source: postgres-hba, target: /config/pg_hba.conf}
       - {source: app-roles, target: /config/app-roles.sql}
-      - {source: rename-roles, target: /config/rename-roles.sql}
     volumes:
       - fors-certs:/certs
       - fors-secrets:/secrets
       - fors-config:/conf
       - integration-secrets:/integration-secrets
-      # The volumes from before the rename to Fors, read once by the bootstrap (until 0.13).
-      - ume-certs:/legacy-certs:ro
-      - ume-secrets:/legacy-secrets:ro
     networks: [data]
 
   postgres:
@@ -272,7 +270,7 @@ services:
     command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/certs/postgres.crt, -c, ssl_key_file=/run/certs/postgres.key, -c, ssl_ca_file=/run/certs/ca.pem, -c, hba_file=/run/config/pg_hba.conf, -c, log_statement=none]
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # The Unix socket, shared with the one-shot roles (a tmpfs volume, so empty on every start).
+      # The Unix socket (a tmpfs volume, so empty on every start).
       - postgres-socket:/var/run/postgresql
       - {<<: *conf-mount, target: /docker-entrypoint-initdb.d, volume: {subpath: postgres-init}}
       - {<<: *conf-mount, volume: {subpath: postgres}}
@@ -307,27 +305,9 @@ services:
       timeout: 5s
       retries: 12
 
-  # One-shot before the migrations: renames the database roles from before the rename to Fors (ume_* to fors_*,
-  # deploy/upgrade/0.12-rename-roles.sql), so a stack from 0.11 or earlier upgrades with "Update the stack" alone. It
-  # does nothing in a new stack and on every later start. It signs in as the Postgres superuser over the Unix socket
-  # (pg_hba.conf allows the superuser nowhere else) and has no network.
-  roles:
-    <<: *hardened
-    image: docker.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
-    user: "70:70"
-    restart: "no"
-    network_mode: none
-    entrypoint: [/bin/sh, -c, 'PGPASSWORD="$$(cat /run/postgres-secrets/bootstrap_password)" exec psql -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f /run/config/rename-roles.sql']
-    volumes:
-      - postgres-socket:/var/run/postgresql
-      - {<<: *conf-mount, volume: {subpath: postgres}}
-      - {<<: *secrets-mount, target: /run/postgres-secrets, volume: {subpath: postgres}}
-    depends_on:
-      postgres: {condition: service_healthy}
-
   migrations:
     <<: *hardened
-    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.15.1@sha256:10f91fdbc616aef8c207e459fd377449c02f8d8a73845e116ac7dc986b97ec5d}
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.16.0@sha256:1435a951aa2945976e7c0bf1c1c817efd89609dbe3e206c6d1915b233e1e27c2}
     user: "1654:1654"
     restart: "no"
     environment:
@@ -346,12 +326,11 @@ services:
       - integration-secrets:/run/integration-secrets
     depends_on:
       postgres: {condition: service_healthy}
-      roles: {condition: service_completed_successfully}
     networks: [data]
 
   gateway:
     <<: *hardened
-    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.15.1@sha256:911e60e451781579935514c012ddd5a5d7e6c6ebd45a2c1a06f2f00d2dcfeafa}
+    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.16.0@sha256:912ac0a374d79ee9a192b72a6902e1b2c86b562d699164c38da437e906a83038}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -364,6 +343,9 @@ services:
       Kestrel__Endpoints__Https__Certificate__Path: /run/certs/gateway.crt
       Kestrel__Endpoints__Https__Certificate__KeyPath: /run/certs/gateway.key
       Gateway__Security__SourceAddress: ${FORS_SOURCE_ADDRESS:-Truncated}
+      # Alerts about budgets and provider accounts (docs/runbook.md, "Alerting"). Empty = none.
+      Gateway__AlertWebhookUrl: ${FORS_ALERT_WEBHOOK_URL:-}
+      Gateway__AlertWebhookFormat: ${FORS_ALERT_WEBHOOK_FORMAT:-Json}
       # Integrations (docs/integrations.md): the admin console's address, for links in /v1/fors/context. Empty = none.
       Gateway__AdminUrl: ${FORS_ADMIN_PUBLIC_URL:-}
       # Rewritten by the RAG repository's build-stack.sh: adminapi's own address in this stack as the default, used
@@ -396,7 +378,7 @@ services:
 
   adminapi:
     <<: *hardened
-    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.15.1@sha256:b8d01b42a2ab6cc12c9f83f48e5a0b4e1abb5db6e2f092e2faeb3268bfe45567}
+    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.16.0@sha256:64a6e5a06cf2e7c1af571b8ab180344f02595d9a9ff47b74c206def668f01c53}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_ADMIN_BIND:-0.0.0.0}:${FORS_ADMIN_PORT:-9443}:8443"]
@@ -451,7 +433,7 @@ services:
   dataapi:
     <<: *hardened
     profiles: [data]
-    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.15.1@sha256:939ec587f5e9f060cd371d0a383b36560043b785fef1b7e935d1cfe72b72c7c6}
+    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.16.0@sha256:4ce2bef159f80715fb8ad88b0156aae48436a6ab828e94ce80c55fb0eac336b6}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_DATA_BIND:-0.0.0.0}:${FORS_DATA_PORT:-10443}:8443"]
@@ -538,6 +520,7 @@ services:
       - {source: kalla-postgres-conf, target: /config/postgresql.conf}
       - {source: kalla-app-roles, target: /config/app-roles.sql}
       - {source: kalla-rename-roles, target: /config/0.9-rename-roles.sql}
+      - {source: kalla-update-extensions, target: /config/update-extensions.sql}
       - {source: kalla-proxy-conf-template, target: /config/nginx-proxy.conf.template}
       - {source: kalla-openwebui-setup-script, target: /config/feedback-key-setup.py}
       - {source: kalla-openwebui-start-script, target: /config/start-with-sign-in.py}
@@ -566,7 +549,7 @@ services:
 
   kalla-postgres:
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.15.0@sha256:8ba76f573035c48cb016520f1b0875487a98bfc20a6f70bb46ee7cc889d571af}
     user: "999:999"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -600,14 +583,15 @@ services:
   kalla-roles:
     # One-shot before every kalla-migrate: renames the database roles from before the rename to Källa (ume_rag_*, 0.8
     # and earlier) to kalla_* (deploy/upgrade/0.9-rename-roles.sql, from kalla-config), so a database copied from the old
-    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"). It changes nothing where the roles have the
-    # new names. The Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and
-    # no network.
+    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"), then updates ragdb's vector extension to the
+    # version in kalla-postgres's image (deploy/postgres/update-extensions.sql). It changes nothing where the roles have
+    # the new names and the extension is current. The Postgres superuser by peer over kalla-postgres's socket, as
+    # Postgres's own user: no password and no network.
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.15.0@sha256:8ba76f573035c48cb016520f1b0875487a98bfc20a6f70bb46ee7cc889d571af}
     user: "999:999"
     restart: "no"
-    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql]
+    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql, -f, /run/config/update-extensions.sql]
     cpus: 0.5
     mem_limit: 128m
     pids_limit: 32
@@ -620,7 +604,7 @@ services:
 
   kalla-migrate:
     <<: *hardened
-    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.14.1@sha256:e9da591ec6f0325fbedf479dc0096063007490ba109fe3a1c53d237528ca845c}
+    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.15.1@sha256:4bb2e2d593c8a25341329d1d8c0da54418c7e9a8321b28ce501b30ab383dc240}
     user: "1654:1654"
     restart: "no"
     cpus: 1.0
@@ -645,7 +629,7 @@ services:
 
   kalla-api:
     <<: *hardened
-    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.14.1@sha256:60470e9e0911f30ead2ec144630ee3393ec1ab8e2982851765cf92cbd504669b}
+    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.15.1@sha256:053b76f0034bbb83e2586979574d2a5663843e24471a7749d6a3171a8da78cf8}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -724,7 +708,7 @@ services:
 
   kalla-admin:
     <<: *hardened
-    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.14.1@sha256:bcd35017ea738c4e0b5c828f265df97cc0f7aabbd8c0a2e0e72766c316f24297}
+    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.15.1@sha256:acec2786fa865ea4ccfe20b9009f08cfb39adddb4b033e823049a018a0817e37}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -815,7 +799,7 @@ services:
 
   kalla-worker:
     <<: *hardened
-    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.14.1@sha256:74df65f30be6443d51de31c84b2e8e007de8a2cf278511c2dd3e01b5500b010c}
+    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.15.1@sha256:db54281289e4c392d5cd26c8041e3014363f515187089b9e0717c3f2107f9d87}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 120s
@@ -879,7 +863,7 @@ services:
 
   kalla-parser:
     <<: *hardened
-    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.14.1@sha256:861a78db043dca2ca6679030e985fafaa0b8a4a9ee04b2908ff5565005b9674d}
+    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.15.1@sha256:e6a9a5f836d79c9dc6ee3d1f29697c41b63dc22d548400c7d1606a0ce432fd4f}
     user: "10001:10001"
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]
@@ -904,7 +888,7 @@ services:
   kalla-clamav:
     <<: *hardened
     profiles: [clamav]
-    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.14.1@sha256:2b43370f5ebae2b59b635a4adb6790e0d445d48b5f9808e5db09692eeeb6d3fa}
+    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.15.1@sha256:7b180813d1404d7463214c30f3c43db9fa7e557b6dd54998db9db37fdacd882d}
     user: "1000:1000"
     restart: unless-stopped
     cpus: 1.0
@@ -923,7 +907,7 @@ services:
   kalla-renderer:
     <<: *hardened
     profiles: [render]
-    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.14.1@sha256:cfe77dccfd120fb6173fa6de0a7a71c656d80b59e1f1b8ed57fbc3f6b8c10bb7}
+    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.15.1@sha256:6a634b575515f59e9e49277b2aefefb469d7798a4116c72879e1def94ad2d0fa}
     user: "10002:10002"
     restart: unless-stopped
     security_opt: [no-new-privileges:true, seccomp=unconfined]
@@ -995,6 +979,15 @@ services:
       DEFAULT_MODEL_METADATA: '{"capabilities":{"builtin_tools":false}}'
       ENABLE_WEB_SEARCH: "false"
       ENABLE_CODE_EXECUTION: "false"
+      # kalla-api sends no model's thinking, so nothing in an answer is one: Open WebUI would rewrite the text around such tags.
+      DEFAULT_MODEL_PARAMS: '{"reasoning_tags":false}'
+      # The page loads nothing from other sites, whatever an answer or a cited document holds (a header on every response).
+      CONTENT_SECURITY_POLICY: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      # The preview of an answer's HTML code does not open by itself, runs no script and loads nothing, and a cited document's
+      # text is shown as text. A user can change the settings for themselves; IFRAME_CSP still holds in that preview. Open
+      # WebUI's embeds of tool calls follow neither: kalla-api's answers can't hold one, since their HTML is escaped.
+      IFRAME_CSP: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+      DEFAULT_INTERFACE_SETTINGS: '{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}'
       ENABLE_CODE_INTERPRETER: "false"
       ENABLE_IMAGE_GENERATION: "false"
       USER_PERMISSIONS_FEATURES_WEB_SEARCH: "false"
@@ -1100,7 +1093,7 @@ services:
     profiles: [mcp]
     # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
     # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.14.1@sha256:167ca9ee270fe567435998f942d826d3357d4dfc448909d051d45cfe5ccbdafe}
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.15.1@sha256:a56537e219d68e00e429d084fee3da5fe34dbdf0fab5000805afaff56b9d148b}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
@@ -1160,14 +1153,6 @@ configs:
       : "$${FORS_GATEWAY_HOST:?Set FORS_DOMAIN or FORS_GATEWAY_HOST (public hostname of the gateway API)}"
       ADMIN_HOST="$${FORS_ADMIN_HOST:-$$FORS_GATEWAY_HOST}"
       DATA_HOST="$${FORS_DATA_HOST:-$$FORS_GATEWAY_HOST}"
-      # A stack from before the rename to Fors kept its certificates and secrets in the volumes ume-certs and ume-secrets:
-      # they are copied once, before anything is generated, so the key pepper and the Data Protection certificate carry over
-      # (a new pepper would invalidate every key). Until 0.13.
-      if [ ! -f "$$S/.pepper" ] && [ -f /legacy-secrets/.pepper ]; then
-        echo "bootstrap: copying the certificates and secrets from the volumes ume-certs and ume-secrets (upgrade to Fors 0.12)"
-        cp -a /legacy-certs/. "$$C/"
-        cp -a /legacy-secrets/. "$$S/"
-      fi
       for d in postgres redis gateway adminapi dataapi migrations; do mkdir -p "$$C/$$d" "$$S/$$d"; done
       rand() { openssl rand -hex 32; }
       quiet() { "$$@" >/dev/null 2>&1; }
@@ -1267,8 +1252,6 @@ configs:
       fi
       cp /config/postgres-init.sql "$$F/postgres-init/10-roles.sql"
       cp /config/pg_hba.conf "$$F/postgres/pg_hba.conf"
-      # The one-shot roles runs it before the migrations (renames the roles from before the rename to Fors; until 0.13).
-      cp /config/rename-roles.sql "$$F/postgres/rename-roles.sql"
       cp /config/redis.conf "$$F/redis/redis.conf"
       cp /config/app-roles.sql "$$F/migrations/app-roles.sql"
       chmod -R a+rX "$$F"
@@ -1379,8 +1362,8 @@ configs:
       -- the Data Protection key ring but does not add keys (it only decrypts; the admin API creates and rotates them).
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
-        "UsageRecords", "UsageMonthlyTotals", "AlertEvents", "AuthFailures", "DataProtectionKeys" TO fors_gateway;
-      GRANT INSERT ON "UsageRecords", "AlertEvents", "AuthFailures" TO fors_gateway;
+        "UsageRecords", "UsageMonthlyTotals", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys" TO fors_gateway;
+      GRANT INSERT ON "UsageRecords", "AlertEvents", "AuthFailures", "FailedAttempts" TO fors_gateway;
       GRANT UPDATE ("LastUsedAt") ON "VirtualKeys" TO fors_gateway;
       -- The organisation's name for integrations' context; never the logo.
       GRANT SELECT ("OrganisationName") ON "Branding" TO fors_gateway;
@@ -1391,7 +1374,7 @@ configs:
       -- entries, creates Data Protection keys. Settings column by column, without UsageRetainedFrom.
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "DataApiKeys", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
-        "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "DataProtectionKeys",
+        "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys",
         "Branding", "SignInSettings", "SetupSessions", "SetupTests", "__EFMigrationsHistory" TO fors_admin;
       GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts",
         "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",
@@ -1409,6 +1392,9 @@ configs:
       -- Data retention: old rows are removed only through this function (owner's rights, minimum 90 days); the admin role
       -- has no DELETE on usage, refused-credential, alert or audit rows.
       GRANT EXECUTE ON FUNCTION fors_retention_step(integer) TO fors_admin;
+      -- Fills in the cost of requests recorded without one (owner's rights). The admin role has no UPDATE on usage, and the
+      -- function never changes a cost that is not 0.
+      GRANT EXECUTE ON FUNCTION fors_fill_missing_costs(bigint[], numeric[]) TO fors_admin;
       -- Data API (optional): read-only, and column by column where a table holds secrets, so the role cannot
       -- read key hashes, encrypted key secrets or provider credentials even through a bug. Skipped while the
       -- role does not exist (it is created by init.sql on new installs; see docs/upgrade-guide.md for existing ones).
@@ -1432,29 +1418,6 @@ configs:
         END IF;
       END $$$$;
       COMMIT;
-  rename-roles:
-    content: |
-      -- Fors 0.12.0: renames the database roles from before the rename to Fors (ume_*) to fors_* (docs/upgrade-guide.md).
-      -- Runs as the Postgres superuser: the Compose forms' one-shot service `roles` runs it before `migrations` on every start
-      -- (from 0.12.2); Kubernetes and a manual fallback run it with psql. Idempotent: a role already renamed, or never created
-      -- (Data API, Keycloak), is skipped, so on a new installation and on every later start it does nothing.
-      -- The sessions of a role are ended before it is renamed, so a service of the old version still connected under the old
-      -- name does not keep working against the new schema; it cannot sign in again, because the name is gone.
-      -- SCRAM passwords survive the rename, so the services' passwords stay the same. Grants, ownership and the databases
-      -- follow the role; the retention function is renamed by the migration ForsRename.
-      DO $$$$
-      DECLARE
-        r text;
-      BEGIN
-        FOREACH r IN ARRAY ARRAY['migrator', 'gateway', 'admin', 'data', 'keycloak'] LOOP
-          IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'ume_' || r)
-             AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'fors_' || r) THEN
-            PERFORM pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ume_' || r;
-            EXECUTE format('ALTER ROLE %I RENAME TO %I', 'ume_' || r, 'fors_' || r);
-            RAISE NOTICE 'renamed role ume_% to fors_%', r, r;
-          END IF;
-        END LOOP;
-      END $$$$;
   kalla-bootstrap-script:
     content: |
       #!/bin/sh
@@ -1853,8 +1816,9 @@ configs:
         done
       fi
       cp "$$K"/app-roles.sql "$$F/migrations/app-roles.sql"
-      # kalla-roles' statements (the role rename of 0.9.0), read-only like the others.
+      # kalla-roles' statements (the role rename of 0.9.0, the vector extension's update), read-only like the others.
       cp "$$K"/0.9-rename-roles.sql "$$F/roles/0.9-rename-roles.sql"
+      cp "$$K"/update-extensions.sql "$$F/roles/update-extensions.sql"
       # ClamAV's confs, only where the deployment gives the image's (repo-and-deployment §5.5): the image's unprivileged
       # entrypoint takes a setting only from a mounted file. A 24 GB host (kalla-clamav's 3g) keeps the old engine during a
       # reload and test-loads updates before using them; a freshclam proxy is for a host whose egress goes through one.
@@ -2369,6 +2333,56 @@ configs:
       SET client_min_messages = warning;
       DROP FUNCTION IF EXISTS public.ume_rag_admit(text);
       DROP TABLE IF EXISTS public.ume_rag_service_fences;
+  kalla-update-extensions:
+    content: |
+      -- Brings the vector extension of an existing ragdb to the version the running image carries, as the Postgres superuser
+      -- (vector is not a trusted extension, so the DDL role can't). The one-shot kalla-roles runs it before every
+      -- kalla-migrate (Compose and the Portainer stack, deploy/compose.rag.yaml); rolling-update.sh --with-postgres and
+      -- deploy/kubernetes/deploy.sh run the statement themselves. On a database that has the version already it changes nothing.
+      --
+      -- The version comes from the server's files, not from this container's: where kalla-postgres still runs an earlier
+      -- image, "is current" would be wrong. The two are therefore compared first (kalla-roles runs the image kalla-postgres
+      -- is meant to run), and a difference stops here, before the migrations.
+      --
+      -- A database whose extension is newer than the server's (a rollback to an earlier image) is left as it is, with a
+      -- warning: there is no way back for an extension, and stopping would keep the services down.
+      \connect ragdb
+      -- Without the notice "version ... is already installed", which every run after the first would print.
+      SET client_min_messages = warning;
+      \set image_version `sed -n "s/^default_version = '\(.*\)'.*/\1/p" /usr/share/postgresql/*/extension/vector.control`
+      SELECT :'image_version' <> '' AS image_known \gset
+      \if :image_known
+      \else
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: this container has no /usr/share/postgresql/*/extension/vector.control to read its pgvector version from; kalla-roles needs the kalla/postgres image or one with the same layout'; END $$$$;
+      \endif
+      SELECT default_version AS server_version, default_version = :'image_version' AS same_image
+      FROM pg_available_extensions WHERE name = 'vector' \gset
+      \if :same_image
+      \else
+      \warn 'kalla-postgres runs an image with pgvector' :server_version 'and this container one with' :image_version
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: recreate kalla-postgres from its new image, then run kalla-roles again'; END $$$$;
+      \endif
+      -- '' without the extension: ALTER EXTENSION then says that it does not exist. The versions are compared number by number.
+      SELECT before, before IN ('', :'server_version') OR (before ~ '^\d{1,9}(\.\d{1,9})*$$' AND :'server_version' ~ '^\d{1,9}(\.\d{1,9})*$$') AS comparable
+      FROM (SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), '') AS before) v \gset
+      \if :comparable
+      \else
+      \warn 'ragdb has the vector extension' :before 'and this database server offers' :server_version
+      DO $$$$ BEGIN RAISE EXCEPTION 'the vector extension was not updated: a version that is not numbers and dots can''t be compared; update the extension by hand, then run kalla-roles again'; END $$$$;
+      \endif
+      SELECT CASE WHEN :'before' IN ('', :'server_version') THEN false
+                  ELSE string_to_array(:'before', '.')::int[] > string_to_array(:'server_version', '.')::int[] END AS newer \gset
+      \if :newer
+      \warn 'warning: the vector extension was not updated: ragdb has' :before 'and this database server offers the earlier' :server_version '(a rollback); left as it is'
+      \else
+      ALTER EXTENSION vector UPDATE;
+      SELECT extversion AS after, extversion = :'before' AS unchanged FROM pg_extension WHERE extname = 'vector' \gset
+      \if :unchanged
+      \echo 'vector extension' :after 'is current'
+      \else
+      \echo 'updated the vector extension from' :before 'to' :after
+      \endif
+      \endif
   kalla-openwebui-setup-script:
     content: |
       #!/usr/bin/env python3
@@ -2954,15 +2968,12 @@ networks:
 
 volumes:
   postgres-data:
-  # Postgres's socket directory, in memory like the tmpfs it was before, shared by postgres and roles.
+  # Postgres's socket directory, in memory.
   postgres-socket:
     driver_opts: {type: tmpfs, device: tmpfs, o: "uid=70,gid=70,mode=0700"}
   fors-certs:
   fors-secrets:
   fors-config:
-  # Before the rename to Fors (0.11 and earlier); copied once into fors-certs and fors-secrets, then unused (until 0.13).
-  ume-certs:
-  ume-secrets:
   # Credential key secrets from FORS_INTEGRATION_MANIFEST, for a platform's bootstrap in the same stack only.
   integration-secrets:
   kalla-postgres-data:

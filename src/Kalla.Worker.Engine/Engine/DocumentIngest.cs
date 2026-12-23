@@ -5,10 +5,10 @@ using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Infrastructure.Security;
 using Kalla.Worker.Connectors;
+using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
-using Kalla.Worker.Processing.Persistence;
 using Outcome = Kalla.Pipelines.Jobs.RunItemOutcome;
 
 namespace Kalla.Worker.Engine;
@@ -128,7 +128,8 @@ internal sealed partial class DocumentIngest(
                 return await TerminalAsync(fetch, known, Outcome.Failed, gone.Reason, Frontier(fetch, StatusOf(gone.Reason), null, null), cancellationToken);
 
             case FetchOutcome.Skipped skipped:
-                return await TerminalAsync(fetch, known, Outcome.Skipped, skipped.Reason, Frontier(fetch, null, null, null), cancellationToken);
+                return await TerminalAsync(fetch, known, Outcome.Skipped, skipped.Reason, Frontier(fetch, null, null, null), countsFailure: SignInWall.Is(skipped),
+                    cancellationToken);
 
             case FetchOutcome.Refused refused:
                 return await TerminalAsync(fetch, known, refused.Outcome switch
@@ -136,7 +137,7 @@ internal sealed partial class DocumentIngest(
                     RunItemOutcome.TooLarge => Outcome.TooLarge,
                     RunItemOutcome.Blocked => Outcome.Blocked,
                     _ => Outcome.Unsupported,
-                }, refused.Reason, Frontier(fetch, null, null, null), cancellationToken);
+                }, refused.Reason, Frontier(fetch, null, null, null, keepFacts: SignInWall.Is(refused)), countsFailure: SignInWall.Is(refused), cancellationToken);
 
             case FetchOutcome.Quarantined finding:
                 var context = new FetchContext(fetch.Source.SourceId, fetch.Source.Classification, fetch.Run.Id, fetch.Source.Settings, false);
@@ -159,8 +160,8 @@ internal sealed partial class DocumentIngest(
                 return new JobResult.TransientError(transient.Reason, transient.RetryAfter, transient.CountsAttempt);
 
             case FetchOutcome.Failed failed:
-                return await TerminalAsync(fetch, known, Outcome.Failed, failed.Reason, Frontier(fetch, StatusOf(failed.Reason), null, null), countsFailure: true,
-                    cancellationToken);
+                return await TerminalAsync(fetch, known, Outcome.Failed, failed.Reason, Frontier(fetch, StatusOf(failed.Reason), null, null, keepFacts: SignInWall.Is(failed)),
+                    countsFailure: true, cancellationToken);
 
             default:
                 throw new InvalidOperationException($"Unexpected fetch outcome {outcome.GetType().Name}.");
@@ -335,12 +336,11 @@ internal sealed partial class DocumentIngest(
                 {
                     case SegmentResult.Embed embed:
                         await commit.SetFactsAsync(document.Id, embed.Facts, cancellationToken);
-                        if (embed.Observed is { } observed)
+                        if (embed.Observation(document, time.GetUtcNow()) is { } observation)
                         {
-                            Uri.TryCreate(document.Url, UriKind.Absolute, out var url);
-                            await commit.AddObservationAsync(ParseObservations.Create(document.Id, document.Classification, url, document.DisplayName,
-                                embed.Facts.MediaType ?? "unknown", observed, time.GetUtcNow()), cancellationToken);
+                            await commit.AddObservationAsync(observation, cancellationToken);
                         }
+
                         if (embed.Attachments is { } attachments)
                         {
                             // An e-mail's attachments become its child documents in this fenced commit (connectors §10 step 2).
@@ -482,10 +482,14 @@ internal sealed partial class DocumentIngest(
             ContentHash = document.ContentHash,
         };
 
-    private FrontierCompletion? Frontier(FetchCase fetch, short? status, Validators? validators, byte[]? contentHash) =>
+    /// <summary>The frontier's completion; with <paramref name="keepFacts"/> (<see cref="SignInWall"/>) the last good answer's facts stay.</summary>
+    private FrontierCompletion? Frontier(FetchCase fetch, short? status, Validators? validators, byte[]? contentHash, bool keepFacts = false) =>
         fetch.Frontier ?? (fetch.FrontierUrlHash is { } urlHash
             ? new FrontierCompletion(fetch.Source.SourceId, fetch.Source.Classification, urlHash, fetch.Run.Id, time.GetUtcNow(), status,
                 validators?.ETag, validators?.LastModified, contentHash)
+            {
+                KeepFacts = keepFacts,
+            }
             : null);
 
     private static short? StatusOf(string reason) =>

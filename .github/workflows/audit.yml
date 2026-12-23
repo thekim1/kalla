@@ -3,11 +3,10 @@ name: Audit
 # dependencies only when a pull request changes code, so a new advisory against an unchanged main would go unnoticed
 # until the next such pull request; this workflow runs the same checks every morning and from the Actions tab
 # (workflow_dispatch). No push or pull request trigger. The checks are shared, not copied: scripts/audit/audit.py reads
-# the .NET and npm reports in both places, and the parser job repeats parser.yml's two pip-audit commands (pip-audit
-# itself decides; there is nothing to extract). The npm exceptions live in scripts/audit/npm-audit-exceptions.txt
-# (dated, dev-only) and npm-production-exceptions.txt (dated, only for a package the bundle doesn't contain), the image
-# scan's (dated, for code the image cannot reach) in
-# scripts/audit/image-scan-exceptions.txt; .NET and Python have none. Every job runs on the self-hosted runner (labels
+# the .NET, npm and pip-audit reports in both places. The npm exceptions live in scripts/audit/npm-audit-exceptions.txt
+# (dated, dev-only) and npm-production-exceptions.txt (dated, only for a package the bundle doesn't contain), the parser's
+# (dated, only without a fixed version and for code it cannot reach) in pip-audit-exceptions.txt, the image scan's (dated,
+# for code the image cannot reach) in image-scan-exceptions.txt; .NET has none. Every job runs on the self-hosted runner (labels
 # self-hosted, linux, x64) and writes what it audited and what it found to the run summary. The images job scans the
 # last release's images for known vulnerabilities (Grype).
 on:
@@ -98,7 +97,7 @@ jobs:
       - name: Install uv from the image the Dockerfile pins
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
-          cid="$(docker create ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 x)"
+          cid="$(docker create ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f x)"
           docker cp "$cid:/uv" "$RUNNER_TEMP/bin/uv"
           docker rm "$cid"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
@@ -107,16 +106,10 @@ jobs:
       - name: pip-audit against the locked export
         run: |
           uv export --frozen --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
-          if uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
-            > "$RUNNER_TEMP/pip-audit.txt" 2>&1; then
-            status=0
-          else
-            status=$?
-          fi
-          cat "$RUNNER_TEMP/pip-audit.txt"
-          { echo "### pip-audit, src/parser locked export"; echo; echo '```'; cat "$RUNNER_TEMP/pip-audit.txt"; echo '```'; } \
-            >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+          rm -f "$RUNNER_TEMP/pip-audit.json"; status=0
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off \
+            --format json -o "$RUNNER_TEMP/pip-audit.json" || status=$?
+          python3 -I ../../scripts/audit/audit.py pip "$RUNNER_TEMP/pip-audit.json" --status "$status" --summary "$GITHUB_STEP_SUMMARY"
 
   images:
     # The last release's images on ghcr.io (nine from 0.13.0, with kalla-mcp-kommun), scanned for known vulnerabilities in their OS and language packages

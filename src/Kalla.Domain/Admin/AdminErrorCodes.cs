@@ -101,6 +101,12 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode CrawlSettingsInvalid { get; } = new("crawl_settings_invalid", 400, "The crawl setting {field} is invalid: {problem}");
 
+    /// <summary>
+    /// A command that must run (<see cref="Ports.JobRequest.MustRun"/>: a document's personal-data clear or reject) while an earlier one of the
+    /// same object is queued or running: nothing is saved or audited.
+    /// </summary>
+    public static AdminErrorCode DecisionPending { get; } = new("decision_pending", 409, "An earlier decision is still being applied. Try again in a moment.");
+
     /// <summary>V28: the run is no longer waiting for a decision, or its proposal is not the one the user saw (connectors §13.3).</summary>
     public static AdminErrorCode DeletionSuperseded { get; } = new("deletion_superseded", 409, "This deletion proposal is no longer current. Open the source's latest run.");
 
@@ -366,8 +372,19 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode SignInNotConfigured { get; } = new("sign_in_not_configured", 409, "Sign-in is not set up yet.");
 
+    /// <summary>
+    /// A change to a site profile while the command of an earlier one still waits or runs: the queue holds one per profile, so the
+    /// second would never run.
+    /// </summary>
+    public static AdminErrorCode SiteProfileChangePending { get; } = new("site_profile_change_pending", 409,
+        "An earlier change to this site profile has not finished yet. Try again in a moment.");
+
     /// <summary>The site profile breaks <c>contracts/site-profiles/v1</c> at <c>{field}</c>: <c>{problem}</c>.</summary>
     public static AdminErrorCode SiteProfileInvalid { get; } = new("site_profile_invalid", 400, "The site profile field {field} is invalid: {problem}");
+
+    /// <summary>A rollback without a version on a profile with no recorded previous version (connectors design §5.6).</summary>
+    public static AdminErrorCode SiteProfileNoPreviousVersion { get; } = new("site_profile_no_previous_version", 409,
+        "The site profile has no recorded previous version to go back to. Name the version to restore.");
 
     /// <summary>An approve or reject of a site-profile version that is not <c>proposed</c> (connectors design §5.6; B-101).</summary>
     public static AdminErrorCode SiteProfileNotProposed { get; } = new("site_profile_not_proposed", 409, "Only a proposed version can be approved or rejected.");
@@ -568,6 +585,7 @@ public static class AdminErrorCodes
         ConversationRequired,
         CrawlPolitenessInvalid,
         CrawlSettingsInvalid,
+        DecisionPending,
         DeletionSuperseded,
         DraftBaseChanged,
         DraftIsOnlyVersion,
@@ -641,7 +659,9 @@ public static class AdminErrorCodes
         SetupTestRefused,
         SetupTestRequired,
         SignInNotConfigured,
+        SiteProfileChangePending,
         SiteProfileInvalid,
+        SiteProfileNoPreviousVersion,
         SiteProfileNotProposed,
         SiteProfileVersionApplied,
         SkillBelowLink,

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -22,6 +23,21 @@ public static class DocumentEndpoints
 
     /// <summary>How far back a document's run items go (admin design §4.5).</summary>
     public static readonly TimeSpan RunItemWindow = TimeSpan.FromDays(90);
+
+    /// <summary>The document's parse observations returned: the latest ones (processing design §3.5).</summary>
+    public const int MaxObservations = 5;
+
+    /// <summary>
+    /// The searchable documents of <paramref name="documents"/>: not deleted, and the set <c>LiveChunkSetId</c> points to is
+    /// <c>live</c>. The pointer alone is not enough: a set held for personal data, or of a rejected document, keeps it
+    /// (processing design §9.5), and its chunks are not in the search. The one rule of every count and badge the admin UI
+    /// calls searchable.
+    /// </summary>
+    public static IQueryable<Document> Searchable(IQueryable<Document> documents, IQueryable<ChunkSet> sets)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        return documents.Where(d => d.DeletedAt == null && sets.Any(cs => cs.Id == d.LiveChunkSetId && cs.State == ChunkSetStates.Live));
+    }
 
     public static RouteGroupBuilder MapDocuments(this RouteGroupBuilder api)
     {
@@ -77,7 +93,7 @@ public static class DocumentEndpoints
                             && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == d.LiveChunkSetId))),
                         d.PiiClearedAt != null,
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
-                        d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
+                        d.HeldAt != null, admin.Db.ChunkSets.Any(cs => cs.Id == d.LiveChunkSetId && cs.State == ChunkSetStates.Live), d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
                         d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault(),
                         d.PiiDecision, d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .ToListAsync(ct);
@@ -95,6 +111,10 @@ public static class DocumentEndpoints
                     .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Take(Keyset.MaxLimit)
                     .Select(i => new DocumentRunItem(i.RunId, i.Id, i.CreatedAt, i.Outcome, i.Reason, i.Strategy, i.DurationMs))
                     .ToListAsync(ct);
+                var observations = await admin.Db.ParseObservations.AsNoTracking().Where(o => o.DocumentId == id)
+                    .OrderByDescending(o => o.ObservedAt).ThenByDescending(o => o.Id).Take(MaxObservations)
+                    .Select(o => new { o.ObservedAt, o.Strategy, o.ParseRule, o.ParserBuild, o.Score, o.Metrics })
+                    .ToListAsync(ct);
                 var live = sets.FirstOrDefault(cs => cs.Id == document.LiveChunkSetId);
                 var parentTitle = document.ParentDocumentId is { } parent
                     ? await admin.Db.Documents.AsNoTracking().Where(p => p.Id == parent && p.SourceId == document.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefaultAsync(ct)
@@ -107,10 +127,12 @@ public static class DocumentEndpoints
                     live is null ? null : PiiState.Of(live), document.PiiClearedAt, document.PiiClearedBy, document.HeldAt, document.HeldBy,
                     document.SourceModifiedAt, document.FetchedAt, document.FirstSeenAt, document.LastSeenAt,
                     [.. sets.Select(ChunkSetDto.Of)], items, document.ParentDocumentId, parentTitle, document.AttachmentOrdinal, document.Depth, attachments,
-                    document.PiiDecision, document.PiiDecidedAt, document.PiiDecidedBy, document.PiiFalsePositiveTypes);
+                    document.PiiDecision, document.PiiDecidedAt, document.PiiDecidedBy, document.PiiFalsePositiveTypes,
+                    [.. observations.Select(o => new DocumentParseObservation(o.ObservedAt, o.Strategy, o.ParseRule, o.ParserBuild, o.Score,
+                        DocumentParseObservation.Numbers(o.Metrics)))]);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetDocument")
-            .WithSummary("A document: its chunk sets (pipeline and site-profile version), PII state, run items of 90 days, its e-mail and its attachments");
+            .WithSummary("A document: its chunk sets (pipeline and site-profile version), PII state, run items of 90 days, its e-mail and its attachments, its latest parse observations");
 
         documents.MapGet("/{id:guid}/chunks", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
@@ -325,6 +347,7 @@ public sealed record DocumentRunItem(Guid RunId, long ItemId, DateTimeOffset At,
 /// A document's page. For an e-mail's attachment (connectors design §10) also its e-mail (<see cref="ParentDocumentId"/>,
 /// <see cref="ParentTitle"/>), its place in it and its depth; for an e-mail its <see cref="Attachments"/>, in their order.
 /// The review's decision (processing §9.5): <see cref="PiiDecision"/> with who and when, and a false positive's wrong types.
+/// <see cref="ParseObservations"/>: how its latest parses went, newest first (processing §3.5).
 /// </summary>
 public sealed record DocumentDetail(
     Guid Id, Guid SourceId, string Classification, string IdentityKind, string CanonicalIdentity, string? Title, string? Url, string? DisplayName,
@@ -333,7 +356,37 @@ public sealed record DocumentDetail(
     DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt,
     IReadOnlyList<ChunkSetDto> ChunkSets, IReadOnlyList<DocumentRunItem> RunItems, Guid? ParentDocumentId, string? ParentTitle, short? AttachmentOrdinal,
     short Depth, IReadOnlyList<DocumentAttachment> Attachments, string? PiiDecision, DateTimeOffset? PiiDecidedAt, string? PiiDecidedBy,
-    IReadOnlyList<string>? PiiFalsePositiveTypes);
+    IReadOnlyList<string>? PiiFalsePositiveTypes, IReadOnlyList<DocumentParseObservation> ParseObservations);
+
+/// <summary>
+/// One parse of a document (processing design §3.5): the strategy most pages took, the applied parse rule and the parser's
+/// build (null off the parser route), the score in [0, 1], and the metrics (the quality facts, <c>tables</c> and each
+/// strategy's share of the pages as <c>strategy.&lt;name&gt;</c>). Numbers only: no text of the document.
+/// </summary>
+public sealed record DocumentParseObservation(
+    DateTimeOffset ObservedAt, string? Strategy, string? ParseRule, string? ParserBuild, decimal Score, IReadOnlyDictionary<string, double> Metrics)
+{
+    /// <summary>The numbers of a row's <c>Metrics</c>; anything else in it is left out.</summary>
+    internal static IReadOnlyDictionary<string, double> Numbers(string? metrics)
+    {
+        var numbers = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        if (metrics is null)
+        {
+            return numbers;
+        }
+
+        using var json = JsonDocument.Parse(metrics);
+        if (json.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var metric in json.RootElement.EnumerateObject().Where(m => m.Value.ValueKind == JsonValueKind.Number))
+            {
+                numbers[metric.Name] = metric.Value.GetDouble();
+            }
+        }
+
+        return numbers;
+    }
+}
 
 /// <summary>
 /// An e-mail's attachment as its e-mail's page and the Files list show it (connectors design §10): the child document, its
@@ -374,7 +427,7 @@ public static class DocumentAttachments
                 Ordinal = c.AttachmentOrdinal ?? 0,
                 c.DisplayName,
                 c.MediaType,
-                Live = c.LiveChunkSetId != null,
+                Live = admin.Db.ChunkSets.Any(cs => cs.Id == c.LiveChunkSetId && cs.State == ChunkSetStates.Live),
                 Last = admin.Db.RunItems.Where(i => i.DocumentId == c.Id).OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
                     .Select(i => new { i.Outcome, i.Reason, i.CreatedAt }).FirstOrDefault(),
             })

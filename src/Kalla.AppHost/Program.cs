@@ -12,8 +12,8 @@ const string DatabaseResourceName = "ragdb";
 // The stock pgvector image kalla/postgres is built from (§5.2; pgBackRest is not needed in dev). Same pin as
 // Kalla.TestKit.TestPostgres.Image; update both together.
 const string PostgresImage = "pgvector/pgvector";
-const string PostgresTag = "0.8.7-pg17-trixie";
-const string PostgresDigest = "89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7";
+const string PostgresTag = "1.0.0-pg17-trixie";
+const string PostgresDigest = "5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061";
 
 // The shared Keycloak's version (the gateway's deploy/keycloak/Dockerfile, identity design §11.2), pinned by digest.
 // Same pin as Kalla.AdminApi.Tests.KeycloakFixture.Image; update both together.
@@ -488,11 +488,19 @@ if (builder.ExecutionContext.IsRunMode)
 {
     var mcpKommun = builder.AddProject<Projects.Kalla_Mcp_Kommun>("mcp-kommun", o => o.LaunchProfileName = "https")
         .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https");
+    // kalla-mcp-evenemang, the holiday calendar's server (tools design §8.6), on the tests' page of invented events with its
+    // clock set to the page's first day: nothing here asks the real site.
+    var mcpEvenemang = builder.AddProject<Projects.Kalla_Mcp_Evenemang>("mcp-evenemang", o => o.LaunchProfileName = "https")
+        .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https")
+        .WithEnvironment("Events__SourceFile", Path.GetFullPath(Path.Combine(
+            builder.AppHostDirectory, "..", "..", "tests", "Kalla.Mcp.Evenemang.Tests", "Fixtures", "events-page.html")))
+        .WithEnvironment("Events__Now", "2026-12-22T08:00");
     if (keycloak is not null)
     {
         mcpKommun.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
+        mcpEvenemang.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
         // The in-process tool hub of api and adminapi (tools design §4.6): the client secret of kalla-tools and the local
-        // realm. mcp-kommun runs on localhost here, so loopback stands for the mcp network (Tools:HostedNetworks).
+        // realm. The hosted servers run on localhost here, so loopback stands for the mcp network (Tools:HostedNetworks).
         foreach (var hub in new[] { api, adminApi })
         {
             hub.WithEnvironment("Tools__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"))
@@ -504,6 +512,7 @@ if (builder.ExecutionContext.IsRunMode)
     else if (externalOidc)
     {
         mcpKommun.WithEnvironment("Mcp__Authority", builder.Configuration["Oidc:Authority"]);
+        mcpEvenemang.WithEnvironment("Mcp__Authority", builder.Configuration["Oidc:Authority"]);
     }
 }
 
@@ -585,6 +594,12 @@ if (builder.ExecutionContext.IsRunMode && builder.Configuration.GetValue("OpenWe
         .WithEnvironment("ENABLE_CONTEXT_COMPACTION", "false")
         .WithEnvironment("ENABLE_WEB_SEARCH", "false")
         .WithEnvironment("ENABLE_CODE_EXECUTION", "false")
+        // As kalla-openwebui in deploy/compose.rag.yaml: the page loads nothing from other sites, an answer's code is shown and
+        // never run, a cited document's text is text, and nothing in an answer is taken for a model's thinking.
+        .WithEnvironment("DEFAULT_MODEL_PARAMS", """{"reasoning_tags":false}""")
+        .WithEnvironment("CONTENT_SECURITY_POLICY", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
+        .WithEnvironment("IFRAME_CSP", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'")
+        .WithEnvironment("DEFAULT_INTERFACE_SETTINGS", """{"detectArtifacts":false,"renderMarkdownInPreviews":false,"iframeSandboxAllowScripts":false,"iframeSandboxAllowForms":false,"iframeSandboxAllowDownloads":false,"iframeSandboxAllowSameOrigin":false}""")
         .WithEnvironment("ENABLE_CODE_INTERPRETER", "false")
         .WithEnvironment("ENABLE_IMAGE_GENERATION", "false")
         .WithEnvironment("USER_PERMISSIONS_CHAT_FILE_UPLOAD", "false")

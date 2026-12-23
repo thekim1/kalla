@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Access;
 
@@ -315,6 +316,7 @@ public sealed class AgentRunTools : IAgentToolSet
                 SkillVersionId = binding.SkillVersionId,
                 DurationMs = outcome.DurationMs,
                 ResultBytes = outcome.ResultBytes,
+                Links = outcome.Outcome == ToolCallOutcomes.Ok ? ToolLinks.In(outcome.Structured, outcome.ModelText) : [],
             };
         }
     }

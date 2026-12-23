@@ -10,7 +10,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import { formatDateTime } from '@/utils/format'
 import { DOCUMENT, FILES } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
-import { baseName, groupByFolder, restorable, sizeText, stateTone } from './files'
+import { baseName, groupByFolder, restorable, sizeText, stateLabel, stateTone } from './files'
 
 // The rows of the Files list (admin design §5.5.7): grouped under folder headers when sorted by name (files without a
 // folder first, under no header), else one list with each file's whole path. A row's name opens its details. An e-mail's
@@ -71,7 +71,7 @@ function toggle(id: string, on: boolean): void {
             </span>
             <span v-if="f.reason" class="block text-small text-danger">{{ jobMessage(f.reason) }}</span>
           </span>
-          <UiBadge :tone="stateTone(f.state)" :label="FILES.states[f.state] ?? f.state" />
+          <UiBadge :tone="stateTone(f)" :label="stateLabel(f)" />
           <!-- A row's actions in its ⋯ menu (admin design §5.5.7 point 4, §5.12 rule 5): said once, not on every row. -->
           <MenuButton
             v-if="selectable" size="sm" :label="FILES.rowMenu(f.fileName)" :items="rowMenu" :data-test="`row-menu-${f.id}`"

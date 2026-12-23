@@ -7,7 +7,7 @@ import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { formatDateTime, formatMs, formatUsdCost } from '@/utils/format'
-import { PREVIEW } from '@/utils/labels'
+import { PREVIEW, SOURCE } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
 import { isApiError } from '@/api/client'
 import { problemMessage } from '@/utils/problem'
@@ -39,7 +39,13 @@ const profileLine = computed(() => {
   const p = document.value?.siteProfile
   if (!p) return null
   if (p.origin === 'manual') return PREVIEW.profileManual(p.host)
+  if (p.origin === 'learned') return p.notStored ? PREVIEW.profileLearnedNow(p.host, p.sampledPages ?? 0) : PREVIEW.profileLearned(p.host)
   return p.presetId ? PREVIEW.profilePreset(p.host, p.presetId) : PREVIEW.profileGeneric(p.host)
+})
+/** Why the website shows a preset although the preview would have learned its profile. */
+const fallbackLine = computed(() => {
+  const reason = document.value?.siteProfile?.fallback
+  return reason ? (PREVIEW.profileFallbacks[reason] ?? PREVIEW.profileFallbacks.error) : null
 })
 
 function shortName(d: PreviewDocument, i: number): string {
@@ -96,6 +102,8 @@ const piiCounts = computed(() =>
 )
 const bodyBlocks = (p: PreviewParsed | null | undefined) => (p?.blocks ?? []).filter((b) => (b.layer ?? 'body') === 'body' && b.text.trim())
 const fetchMode = (s: PreviewStageResult) => (s.stage === 'fetch' && typeof s.facts?.fetchMode === 'string' ? s.facts.fetchMode : null)
+/** The host whose page asked for a sign-in, when the fetch failed on one. */
+const signInHost = (s: PreviewStageResult) => (typeof s.facts?.signInHost === 'string' ? s.facts.signInHost : null)
 const stateTone = (state: string) => (state === 'succeeded' ? 'ok' : state === 'failed' ? 'danger' : 'neutral')
 </script>
 
@@ -116,9 +124,11 @@ const stateTone = (state: string) => (state === 'succeeded' ? 'ok' : state === '
           <span v-if="s.cacheHit" class="ml-1 text-fg-3">· {{ PREVIEW.reused }}</span>
           <span v-if="s.costUsd ?? s.estimatedCostUsd" class="ml-1 text-fg-3">· {{ formatUsdCost(s.costUsd ?? s.estimatedCostUsd) }}</span>
           <span v-if="s.error" class="block text-danger">{{ jobMessage(s.error) }}</span>
+          <span v-if="signInHost(s)" class="block break-all" data-test="sign-in-host">{{ SOURCE.signInHost(signInHost(s)!) }}</span>
         </li>
       </ol>
       <p v-if="profileLine" class="text-small" data-test="site-profile">{{ profileLine }}</p>
+      <p v-if="fallbackLine" class="text-small text-fg-2" data-test="site-profile-fallback">{{ fallbackLine }}</p>
 
       <SegmentedControl v-if="views.length > 1" v-model="view" :options="views" :label="PREVIEW.view" />
 

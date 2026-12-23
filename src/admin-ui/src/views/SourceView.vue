@@ -31,6 +31,7 @@ import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
 import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
 import { runProgressText, runStateTone } from '@/utils/runs'
+import { needsPiiDecision, piiActionsFor } from '@/utils/pii'
 import { problemMessage } from '@/utils/problem'
 import { isApiError } from '@/api/client'
 import PiiActions from '@/components/documents/PiiActions.vue'
@@ -83,10 +84,9 @@ const piiTypeList = (types: string[]) => types.map(piiType).join(', ')
 const piiCountList = (counts: Record<string, number>) =>
   Object.entries(counts).map(([type, count]) => SOURCE_PAGE.piiCount(piiType(type), formatNumber(count))).join(', ')
 type PiiDocument = PiiReport['documents'][number]
-/** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
-const piiNotReviewed = (d: PiiDocument) => d.flagged && !d.piiDecision
-/** The personal-data actions apply: not reviewed, or rejected and a clear is its undo (processing §9.5). */
-const piiActionable = (d: PiiDocument) => piiNotReviewed(d) || d.piiDecision === 'rejected'
+const piiNotReviewed = (d: PiiDocument) => needsPiiDecision(d.flagged, d.piiDecision)
+/** The personal-data actions the row offers this user; none without Manage. */
+const piiActions = (d: PiiDocument) => (canManage.value ? piiActionsFor(d.flagged, d.piiDecision) : [])
 /** The report as a table, not reviewed documents first (admin design §5.5.3); otherwise in the report's order. */
 const piiRows = computed(() => {
   const documents = pii.value?.documents ?? []
@@ -366,7 +366,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
           </template>
           <template #cell-actions="{ row }">
             <PiiActions
-              v-if="canManage && piiActionable(row)" :document-id="row.documentId" :title="row.title ?? row.displayName ?? row.url ?? row.documentId"
+              v-if="piiActions(row).length" :actions="piiActions(row)" :document-id="row.documentId" :title="row.title ?? row.displayName ?? row.url ?? row.documentId"
               :types-fired="row.piiDecision === 'rejected' ? undefined : row.typesFired" :rejected="row.piiDecision === 'rejected'"
               :exclude="canEdit && source.data.value.type === 'crawl' && (row.canonicalUrl || row.url) ? { sourceId: source.data.value.id, urls: [row.canonicalUrl, row.url].filter((u): u is string => !!u) } : null"
               :upload="source.data.value.type === 'upload'" @cleared="reloadPii" @rejected="reloadPii"

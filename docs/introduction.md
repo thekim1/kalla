@@ -58,7 +58,7 @@ containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernete
 | `kalla-admin` | The admin UI and its API, with Help and the admin assistant |
 | `kalla-worker` | Ingestion: crawls, URL lists, uploads, embedding, publishing and evaluation runs |
 | `kalla-parser` | Turns documents into text (Docling, OCR) for the worker |
-| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the database roles' names, the schema migrations |
+| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the database roles' names and the vector extension, the schema migrations |
 | `kalla-clamav` | The malware scan of uploads (profile `clamav`) |
 | `kalla-renderer` | The headless browser for pages built with JavaScript (profile `render`) |
 | `kalla-openwebui` | Open WebUI, a chat interface, with its one-shot `kalla-openwebui-setup` (profile `openwebui`) |
@@ -75,7 +75,7 @@ A **profile** is a group of services a deployment switches on or leaves out
 
 ## Where the project stands
 
-The pilot is built and released: the latest release is 0.14.1 (2026-12-13), on Fors 0.15.0. The releases
+The pilot is built and released: the latest release is 0.15.1 (2026-12-23), on Fors 0.16.0. The releases
 before it brought skills and tools, `/mcp`, the admin assistant and Help, e-mail ingestion and site-profile
 learning. Running the pilot against the real
 gateway, the shared sign-in, the umea.se crawl and its test questions is ahead. Every release is in the changelog

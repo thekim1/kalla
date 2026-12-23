@@ -216,7 +216,7 @@ internal sealed class TestSite : IAsyncDisposable
         var egress = new FixedEgressPolicy(Port, SecurePort);
         egress.Blocked.UnionWith(blockedHosts ?? []);
         var guard = ConnectorTestKit.Guard(dns ?? Resolver(), Meters.Connector, egress, allowedPrivateRanges);
-        var client = new CrawlHttpClient(guard, (_, certificate, _, _) => certificate?.GetCertHashString() == _certificate.GetCertHashString());
+        var client = new CrawlHttpClient(guard, TrustsOnlyThisSite);
         var fetcher = new HttpFetcher(client, guard, policy, TimeProvider.System);
         var blobRoot = Directory.CreateTempSubdirectory("kalla-connector-blobs-");
         var blobs = new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = blobRoot.FullName }), TimeProvider.System);
@@ -225,11 +225,15 @@ internal sealed class TestSite : IAsyncDisposable
         var renderOptions = Options.Create(render ?? new RenderOptions());
         var fetchers = new RenderFetchers(client, guard, policy, budget, new RenderAssetCache(renderOptions), new RenderBlocklist(renderOptions),
             renderClock ?? TimeProvider.System);
-        var pages = new PageFetcher(fetcher, scanner ?? new ScriptedScanner(ScanResult.Clean), renderer ?? new FakeRenderer(), fetchers, policy, Meters.Render, renderOptions,
+        var pages = new PageFetcher(fetcher, scanner ?? new ScriptedScanner(ScanResult.Clean), renderer ?? new FakeRenderer(), fetchers, budget, policy, Meters.Render, renderOptions,
             pageClock ?? TimeProvider.System, NullLogger<PageFetcher>.Instance);
         var connector = new UrlListConnector(pages, robots, blobs);
         return new FetchPath(client, fetcher, robots, pages, connector, blobs, blobRoot, budget, new RenderSlots(renderOptions, policy, Meters.Render), fetchers);
     }
+
+    /// <summary>The certificate check of a client in the tests: this site's self-signed certificate and no other.</summary>
+    public bool TrustsOnlyThisSite(object sender, X509Certificate? certificate, X509Chain? chain, System.Net.Security.SslPolicyErrors errors) =>
+        certificate?.GetCertHashString() == _certificate.GetCertHashString();
 
     public async ValueTask DisposeAsync()
     {

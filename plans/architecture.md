@@ -1,6 +1,6 @@
 # Architecture diagrams
 
-Mermaid views of Källa **as built at v0.13.0**. They summarise; [`decisions.md`](decisions.md) and the design
+Mermaid views of Källa **as built at v0.15.1**. They summarise; [`decisions.md`](decisions.md) and the design
 documents bind, and where a diagram differs from them, they win and the diagram is a bug to report. Sources: services,
 networks and profiles [`platform/repo-and-deployment.md`](platform/repo-and-deployment.md) §3, §6 and
 [`../deploy/compose.rag.yaml`](../deploy/compose.rag.yaml); data ownership
@@ -59,7 +59,7 @@ flowchart LR
         redis[("Redis (later: P2, multi-host only)")]
     end
 
-    backup[("Backup target (compose.backup.yaml)<br/>pgBackRest WAL archive + PITR,<br/>upload copy, keys escrowed offline")]
+    backup[("Backup target<br/>Compose (compose.backup.yaml): pgBackRest WAL archive<br/>+ PITR, upload copy<br/>Portainer (backup-stack.sh): pg_dump, upload copy<br/>keys escrowed offline")]
 
     gateway["Fors, the LLM gateway<br/>(separate repo and database)<br/>credential key per service,<br/>acting as an assigned key,<br/>context, models, Integration API"]
     idp["Sign-in provider<br/>(Keycloak realm fors in the pilot)"]
@@ -88,8 +88,8 @@ flowchart LR
 
     pg -. "LISTEN/NOTIFY: config version" .-> api
     pg -. "LISTEN/NOTIFY: jobs" .-> worker
-    pg -- "pgBackRest archive-push, backups" --> backup
-    blobs -- "upload copy within 15 min" --> backup
+    pg -- "pgBackRest archive-push, backups (Compose);<br/>pg_dump (Portainer)" --> backup
+    blobs -- "upload copy: within 15 min (Compose),<br/>at each backup (Portainer)" --> backup
 
     worker -- "network kalla-parser: parse, /v1/inspect, gated /v1/ner" --> parser
     worker -- "network kalla-render: browser sources,<br/>the worker fetches every request" --> renderer
@@ -127,6 +127,11 @@ the service's credential key.
 `config."ServiceInstances"` at start and every 30 s with the results of their readiness checks; the worker's include
 the parser, the renderer and ClamAV, which only it reaches. `kalla-admin` reads every row for *Platform → Health* and
 Home's item (admin design §5.10; data-model §2.1); it polls no service across a network.
+
+**Backups.** The Compose install archives WAL with pgBackRest and copies the uploads through the overlay
+`compose.backup.yaml`. The Portainer stack has no pgBackRest: `deploy/backup-stack.sh`, run on the Docker host by the
+operator's scheduler, dumps `ragdb` and the gateway's `gatewaydb` with `pg_dump` and copies the uploads into a host
+directory, and `deploy/restore-stack.sh` restores them with the escrow set (repo-and-deployment §7.4).
 
 **Later** (roadmap): the multi-host topology (P2: Redis, an S3-compatible object store in place of the `kalla-blobs`
 volume, a Postgres standby, Compose per host role; repo-and-deployment §6.4), Entra ID with Källa's own registrations
@@ -285,4 +290,4 @@ The admin assistant (admin design §18; tools design §17) runs a second loop, `
 from the same parts but without the hub, skills or citations: its tools are an in-process registry of thirteen reads on
 the admin's own queries, run as the signed-in user under each route's policy, with `search_handbook` the thirteenth. A
 write tool never runs in the loop: it ends the turn with a card, and the change runs only when the user confirms it.
-The writes switch (`Settings.AdminAssistant.Writes`) ships off, as does the handbook search.
+The writes switch (`Settings.AdminAssistant.Writes`) ships off; the handbook search is on by default since `v0.14.0`.

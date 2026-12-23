@@ -190,6 +190,10 @@ jobs:
       - name: The handbook check's tests
         if: ${{ !cancelled() }}
         run: python3 -I -m unittest discover -s scripts/handbook
+      - name: The dependency audit's tests
+        # scripts/audit/audit.py decides the .NET, npm and Python audits and the image scan.
+        if: ${{ !cancelled() }}
+        run: python3 -I -m unittest discover -s scripts/audit
       - name: Every action is pinned by commit SHA
         # A tag can be moved to other code; the runners hold the release's and Azure's secrets (#506). The version is the
         # comment after the SHA. Local reusable workflows (./.github/...) are this repository's own.

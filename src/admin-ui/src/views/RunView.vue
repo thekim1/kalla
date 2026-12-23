@@ -5,6 +5,7 @@ import { api } from '@/api'
 import type { FailureReasonEntry, Run } from '@/api/types'
 import CancelRunButton from '@/components/runs/CancelRunButton.vue'
 import ContinueRunButton from '@/components/runs/ContinueRunButton.vue'
+import SiteProfileCard from '@/components/runs/SiteProfileCard.vue'
 import DeletionDecision from '@/components/sources/DeletionDecision.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import CheckField from '@/components/ui/CheckField.vue'
@@ -32,8 +33,8 @@ import { runProgressText } from '@/utils/runs'
 // report (completeness and its reasons, the verdict, the websites fetched with their own politeness, connectors design
 // §6.6, and for a browser source the rendered pages, those with no main text, render failures and pages kept from their
 // last good content, §8.6), the cards of the stored report sections (§5.5, K-40: failures by reason with their examples
-// and a link that filters the items to the reason, broken links apart, traps, and deletions per reason and decision; the
-// lastmod skips on the report card), the deletion decision when the guard held deletions back, and the run's documents with
+// and a link that filters the items to the reason, broken links apart, traps, deletions per reason and decision, and the
+// websites compared with their site profile; the lastmod skips on the report card), the deletion decision when the guard held deletions back, and the run's documents with
 // their outcome and reason. Cancel run while it is running or waiting for the deletion decision (#488 part 3). Continue on the
 // latest crawl run that left pages open or failed (#804), which opens the source page with the new run; a continue run
 // says which run it went on from and what it took over.
@@ -105,6 +106,7 @@ const deletions = computed(() =>
     reason, waiting: c.pending, removed: c.applied + c.confirmed, kept: c.rejected, dropped: c.dropped, superseded: c.superseded,
   })),
 )
+const siteProfiles = computed(() => run.data.value?.report?.siteProfiles ?? [])
 const verdictReasons = computed(() =>
   [run.data.value?.report?.verdict?.runFailure, run.data.value?.report?.verdict?.runDegradation].filter((r): r is string => !!r),
 )
@@ -280,6 +282,7 @@ onMounted(load)
           <template #cell-superseded="{ row }"><span :class="quietZero(row.superseded)">{{ formatNumber(row.superseded) }}</span></template>
         </DataTable>
       </UiCard>
+      <SiteProfileCard v-if="siteProfiles.length" :entries="siteProfiles" :profile-ids="run.data.value.siteProfileIds ?? {}" class="mb-6" />
       <UiCard v-if="render" class="mb-6" data-test="render">
         <h2 class="mb-2 font-medium">{{ RUN_PAGE.render }}</h2>
         <dl class="m-0">

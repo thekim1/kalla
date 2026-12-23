@@ -703,6 +703,8 @@ export interface UploadFile {
   deletedAt: IsoDateTime | null
   /** When its current bytes passed a malware scan; null when they were not scanned (the scan is off, #535). */
   scannedAt?: IsoDateTime | null
+  /** Its document is in the search; false for an `indexed` file whose document is held or rejected (processing §9.5). */
+  live: boolean
   /** An e-mail's attachments (connectors design §10), shown under its row; empty for other files and deleted ones. */
   attachments?: DocumentAttachment[]
 }
@@ -782,10 +784,14 @@ export interface Job<TResult = unknown> {
 
 export type CheckState = 'pass' | 'warn' | 'fail'
 
-/** A preflight entry's facts; a `render` entry has the page's main-text words as fetched and as rendered (connectors design §8.1). */
+/**
+ * A preflight entry's facts; a `render` entry has the page's main-text words as fetched and as rendered (connectors design
+ * §8.1), an `http.sign_in_page` entry the host whose page asks for the sign-in.
+ */
 export interface PreflightFacts {
   rawWords?: number
   renderedWords?: number
+  signInHost?: string
   [fact: string]: unknown
 }
 
@@ -1003,6 +1009,20 @@ export interface DocumentDetail {
   piiDecidedAt: IsoDateTime | null
   piiDecidedBy: string | null
   piiFalsePositiveTypes: string[] | null
+  /** How its latest parses went (processing §3.5), newest first, at most five; empty before the first one. */
+  parseObservations: ParseObservation[]
+}
+
+/** One parse of a document: `parseRule` and `parserBuild` are null off the parser route (web pages, text files). */
+export interface ParseObservation {
+  observedAt: IsoDateTime
+  strategy: string | null
+  parseRule: string | null
+  parserBuild: string | null
+  /** 0 to 1. */
+  score: number
+  /** Numbers only: the quality facts, `tables`, and each strategy's share of the pages as `strategy.<name>`. */
+  metrics: Record<string, number>
 }
 
 /** `GET /api/documents/{id}/chunks`: the live chunk set's chunks (at most 1000; `truncated` when there are more). */
@@ -1084,11 +1104,18 @@ export interface PreviewStageResult {
   truncated?: boolean
 }
 
+export type PreviewProfileFallback = 'off' | 'time' | 'pages' | 'listing' | 'other-host' | 'error'
+
 export interface PreviewSiteProfile {
   host: string
-  origin: 'manual' | 'preset'
+  origin: 'manual' | 'preset' | 'learned'
   siteProfileVersionId?: string | null
   presetId?: string | null
+  /** The preview learned the profile, from `sampledPages` pages, and stored it nowhere. */
+  notStored?: boolean
+  sampledPages?: number | null
+  /** Why a crawl host without a profile shows a preset. */
+  fallback?: PreviewProfileFallback | null
   before: string
   after: string
 }
@@ -1234,6 +1261,54 @@ export interface DeletionDecisionCounts {
   superseded: number
 }
 
+/** A site profile's measure of a host's pages before the run (under the profile then in use) and in it. */
+export interface MeasurePair {
+  baseline: number
+  run: number
+}
+
+/**
+ * A host the run compared with its site profile (worker `SiteProfileRelearnTriggers`; connectors design §5.6). `relearn`
+ * says what the run asked for; `outcome` and `version` are there once the learning it asked for has ended, and stay
+ * absent when another run had already asked for the host.
+ */
+export interface SiteProfileReportEntry {
+  host: string
+  pages: number
+  baselinePages: number
+  emptyRootRate: MeasurePair
+  boilerplateShare: MeasurePair
+  /** The median characters of main text per page. */
+  textYield: MeasurePair
+  /** `emptyRoot`, `boilerplateShare`, `textYield`; empty when the pages read as before. */
+  drop: string[]
+  relearn: 'none' | 'enqueued' | 'scheduled' | string
+  /** With `scheduled`: the earliest time. */
+  relearnAfter?: IsoDateTime
+  outcome?: 'applied' | 'proposed' | 'unchanged' | 'rejectedBefore' | 'failed' | string
+  /** The new version's number, the one in use then (`unchanged`, `failed`) or the rejected one (`rejectedBefore`); null when there was none. */
+  version?: number | null
+}
+
+/** `GET /api/site-profiles/{id}/versions`: one version of a site profile's history. */
+export interface SiteProfileVersion {
+  number: number
+  origin: 'learned' | 'manual' | 'preset' | string
+  state: 'proposed' | 'applied' | 'superseded' | 'rejected' | string
+  createdBy: string
+  createdByName: string | null
+  createdAt: IsoDateTime
+  appliedAt: IsoDateTime | null
+  appliedBy: string | null
+  appliedByName: string | null
+  check: { passed: boolean; againstVersion: number; largestLoss: number; emptyPages: number; boilerplateBefore: number; boilerplateAfter: number } | null
+  /** Why a learned version was not used at once: `check`, `manual`, `identity`. */
+  reasons: string[]
+  learnedFromRunId: string | null
+  /** Null when the run can no longer be opened. */
+  learnedFromRunStartedAt: IsoDateTime | null
+}
+
 /**
  * A crawl run's report (worker `CrawlSourceRunner`): completeness, the verdict, removal checks, demote counts, non-default
  * politeness, for a `browser` source the renderer counts, and the failures by reason, traps and summary (connectors design
@@ -1256,6 +1331,8 @@ export interface CrawlReport {
   summary?: { lastmodSkipped: number }
   /** By deletion reason: the run's proposals per decision; only when the run has proposals. */
   deletions?: Record<string, DeletionDecisionCounts>
+  /** The hosts compared with their site profile; only when the run compared one. */
+  siteProfiles?: SiteProfileReportEntry[]
   [section: string]: unknown
 }
 
@@ -1269,6 +1346,8 @@ export interface Run {
   continuesRunId: string | null
   /** The latest crawl run that ended with pages left or failed can be continued (#804). */
   canContinue: boolean
+  /** The site profiles of `report.siteProfiles`' hosts, by host; empty for anyone but a platform admin, who alone can open them. */
+  siteProfileIds?: Record<string, string>
 }
 
 export interface RunItem {

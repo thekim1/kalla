@@ -107,18 +107,16 @@ internal static class SiteProfileRows
     public const string UnknownCode = "site_profile.unknown";
 
     private const string ByIdSql = """
-        SELECT p."Id", p."Classification", p."Host", p."AppliedVersionId", v."Number"
-        FROM content."SiteProfiles" p LEFT JOIN content."SiteProfileVersions" v ON v."Id" = p."AppliedVersionId"
-        WHERE p."Id" = $1
-        FOR UPDATE OF p
+        SELECT "Id", "Classification", "Host", "AppliedVersionId" FROM content."SiteProfiles" WHERE "Id" = $1 FOR UPDATE
         """;
 
     private const string ByHostSql = """
-        SELECT p."Id", p."Classification", p."Host", p."AppliedVersionId", v."Number"
-        FROM content."SiteProfiles" p LEFT JOIN content."SiteProfileVersions" v ON v."Id" = p."AppliedVersionId"
-        WHERE p."Classification" = $1 AND p."Host" = $2
-        FOR UPDATE OF p
+        SELECT "Id", "Classification", "Host", "AppliedVersionId" FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2 FOR UPDATE
         """;
+
+    // After the lock, in its own statement: a join in the locking one keeps the version it read before it waited, so a writer
+    // that waited for another would see the new AppliedVersionId without a number, as a host without a version.
+    private const string NumberSql = """SELECT "Number" FROM content."SiteProfileVersions" WHERE "Id" = $1""";
 
     private const string SupersedeSql = """
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "Id" = $1 AND "State" = 'applied'
@@ -129,8 +127,12 @@ internal static class SiteProfileRows
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "SiteProfileId" = $1 AND "State" = 'proposed' AND "Id" <> $2
         """;
 
+    // The version it replaces is what the one-click rollback goes back to. Both come from the row as this statement updates it.
     private const string PointerSql = """
-        UPDATE content."SiteProfiles" SET "AppliedVersionId" = $2, "PresetId" = coalesce($3, "PresetId"), "UpdatedAt" = $4 WHERE "Id" = $1
+        UPDATE content."SiteProfiles"
+           SET "PreviousVersionId" = CASE WHEN "AppliedVersionId" IS DISTINCT FROM $2 THEN "AppliedVersionId" ELSE "PreviousVersionId" END,
+               "AppliedVersionId" = $2, "PresetId" = coalesce($3, "PresetId"), "UpdatedAt" = $4
+         WHERE "Id" = $1
         """;
 
     public static Task<LockedProfile?> LockAsync(EngineCommit commit, Guid siteProfileId, CancellationToken cancellationToken) =>
@@ -140,8 +142,9 @@ internal static class SiteProfileRows
         ReadAsync(commit, ByHostSql, cancellationToken, Db.P(classification), Db.P(host));
 
     /// <summary>
-    /// The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded, and so is any open proposal
-    /// of the host (it was checked against a version no longer applied).
+    /// The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded and becomes the host's previous
+    /// version (<c>PreviousVersionId</c>), and any open proposal of the host is superseded too (it was checked against a version no
+    /// longer applied). Every way of applying a version ends here: learning, approval, edit and rollback.
     /// </summary>
     public static async Task ApplyAsync(EngineCommit commit, LockedProfile profile, Guid versionId, string? presetId, DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -157,12 +160,22 @@ internal static class SiteProfileRows
 
     private static async Task<LockedProfile?> ReadAsync(EngineCommit commit, string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)
     {
-        await using var command = new NpgsqlCommand(sql, commit.Connection, commit.Transaction);
-        command.Parameters.AddRange(parameters);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken)
-            ? new LockedProfile(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), Db.Nullable<Guid>(reader, 3), Db.Nullable<int>(reader, 4))
-            : null;
+        LockedProfile profile;
+        await using (var command = new NpgsqlCommand(sql, commit.Connection, commit.Transaction))
+        {
+            command.Parameters.AddRange(parameters);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            profile = new LockedProfile(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), Db.Nullable<Guid>(reader, 3), null);
+        }
+
+        return profile.AppliedVersionId is { } applied
+            ? profile with { AppliedNumber = (int?)await CommandCommit.ScalarAsync(commit, NumberSql, cancellationToken, Db.P(applied)) }
+            : profile;
     }
 }
 
@@ -259,7 +272,9 @@ internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue que
 /// <summary>
 /// <c>rollback-site-profile</c> (connectors design §5.6): an earlier version of the profile is applied again (one click);
 /// the version it replaces is superseded and the host's reprocess syncs are enqueued, all with the job. A version that is
-/// already applied is the result as it is, with nothing enqueued. Result <see cref="SiteProfileCommandResult"/>.
+/// already applied is the result as it is, with nothing enqueued. With <c>baseVersion</c> (the one-click rollback), another
+/// version applied meanwhile fails it with <c>site_profile.version_conflict</c>, as an edit's. Result
+/// <see cref="SiteProfileCommandResult"/>.
 /// </summary>
 internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
@@ -288,6 +303,11 @@ internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue
         if (await SiteProfileRows.LockAsync(commit, rollback.SiteProfileId, cancellationToken) is not { } profile)
         {
             return new JobResult.FatalError(SiteProfileRows.UnknownCode);
+        }
+
+        if (rollback.BaseVersion is { } seen && seen != profile.AppliedNumber)
+        {
+            return new JobResult.FatalError(SiteProfileRows.ConflictCode);
         }
 
         if (await CommandCommit.ScalarAsync(commit, VersionSql, cancellationToken, Db.P(profile.Id), Db.P(rollback.ToVersion)) is not Guid versionId)
@@ -348,7 +368,7 @@ internal static class SiteProfileProposals
 
 /// <summary>
 /// <c>approve-site-profile</c> (connectors design §5.6 <i>Applied automatically</i>): a platform admin applies a re-learned
-/// version that failed its check and was stored <c>proposed</c>. It becomes <c>applied</c> (<c>AppliedBy</c> the deciding admin),
+/// version that was stored <c>proposed</c> (its sample says why). It becomes <c>applied</c> (<c>AppliedBy</c> the deciding admin),
 /// the version it replaces is superseded, and the host's follow-up syncs are enqueued as for any new version
 /// (<see cref="SiteProfileFollowUp"/>: a reprocess per source with live HTML on the host, or a sync when scope or identity
 /// change), all with the job. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c> and writes

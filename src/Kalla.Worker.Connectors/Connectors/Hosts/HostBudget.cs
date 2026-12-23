@@ -130,6 +130,13 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
     public async Task<CrawlHostState> EnsureHostAsync(string host, CancellationToken cancellationToken) =>
         (await EnsureAsync(host, cancellationToken)).State;
 
+    /// <summary>The time between two requests the host allows now (<see cref="HostBudgetPolicy.Interval"/>): its rate, <c>Crawl-delay</c>, latency and back-off.</summary>
+    public async Task<TimeSpan> IntervalAsync(string host, CancellationToken cancellationToken)
+    {
+        var (state, profile) = await EnsureAsync(host, cancellationToken);
+        return HostBudgetPolicy.Interval(state, profile);
+    }
+
     /// <summary>
     /// Keeps the host's robots.txt facts on its row: <c>Crawl-delay</c> feeds the interval (§5.1). The row is created first:
     /// robots.txt is read before a host's first slot, so on a new host it does not exist yet.

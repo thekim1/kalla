@@ -1,6 +1,6 @@
-# Deploying and upgrading with Portainer (0.14.x)
+# Deploying and upgrading with Portainer (0.15.x)
 
-How to run Källa with Fors `v0.15.1` as one Portainer stack: a first deploy on a new VM, and each upgrade.
+How to run Källa with Fors `v0.16.0` as one Portainer stack: a first deploy on a new VM, and each upgrade.
 
 **For:** the operator of a host where `init-deployment.sh` can't run, because there is no shell access: the stack is
 configured only through environment variables.
@@ -10,15 +10,15 @@ The full variable list is in the header of `deploy/portainer/compose.portainer.y
 Compose host is under *What the stack is*. The optional parts (the renderer, telemetry and the others) are switched on
 as [optional components](optional-components.md) says; sign-in for every provider is on [sign-in](keycloak.md).
 
-> **Each release has its own stack file.** An upgrade from `0.5.x` or later takes only the new release's file, in one
-> update (*Upgrade*); releases in between need not be installed.
+> **Each release has its own stack file.** An upgrade from `0.9.1` or later takes only the new release's file, in one
+> update (*Upgrade*); releases in between need not be installed. From an older one, go to `v0.14.1` first.
 
 ## Which file
 
-Use the **`compose.portainer.yaml` asset of the `v0.14.1` release** (or later). The repository's copy,
+Use the **`compose.portainer.yaml` asset of the `v0.15.1` release** (or later). The repository's copy,
 `deploy/portainer/compose.portainer.yaml`, gets a release's image pins only after its tag, so at the tag itself it
-still names the release before: take the asset. It pins the gateway's images (`v0.15.1` in the
-assets after `v0.14.1`; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and
+still names the release before: take the asset. It pins the gateway's images (`v0.16.0` in the
+`v0.15.1` and `v0.15.0` assets; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and
 `v0.10.0` assets;
 `v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0`
 assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset) and Källa's by digest, so no image variable is
@@ -352,12 +352,15 @@ Before a restore, remove `KALLA_SETUP_REOPEN` and `FORS_SETUP_REOPEN` (*Opening 
 
 ## Upgrade
 
-**From 0.9.x or later** the update is short. Releases in between need not be installed; the upgrade guide's sections
+**From 0.9.1 or later** the update is short. Releases in between need not be installed; the upgrade guide's sections
 say what each one adds to do by hand.
 
 1. Read this release's section of the [upgrade guide](upgrade-guide.md), and those of the releases in between.
 2. Paste the release's `compose.portainer.yaml` asset over the stack's file, and keep your variables.
 3. *Update the stack* with *Re-pull image and redeploy*.
+   A release whose notes say *Database image: new* restarts `kalla-postgres` here, a short outage of every service. The
+   one-shot `kalla-roles` then updates the database's vector extension (pgvector) before the migrations: no console and no
+   SQL. The last line of its log names the version.
 4. With the profile `proxy`, restart `kalla-proxy` (*Containers*, select it, *Restart*): it reads the configuration
    `kalla-bootstrap` rewrites only at start.
 
@@ -365,10 +368,15 @@ say what each one adds to do by hand.
 that this version no longer reads (*Internal certificates*, above), and *Models* in Källa's admin shows the gateway's
 version and a recent organisation sync.
 
-**From 0.5.x to 0.8.x**, before the rename to Källa and Fors, the upgrade is also one update, with the stack's
-variables renamed first and more to check before and after. Those steps are on
-[this page at `v0.12.0`, *Upgrade*](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade): follow
-them with this release's `compose.portainer.yaml` in place of that release's.
+**From 0.5.x to 0.9.0** it takes two updates: first to `v0.14.1`, then to this release. This release's gateway (Fors
+0.16.0) no longer converts a stack from before the rename to Källa and Fors; the one in `v0.14.1` does.
+
+1. Update to `v0.14.1` with that release's `compose.portainer.yaml`. From 0.9.0, as above. From 0.5.x to 0.8.x, rename
+   the stack's variables first, as [this page at `v0.12.0`, *Upgrade*](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade)
+   says, with `v0.14.1`'s file in place of that release's.
+2. Check that Källa answers, and replace the gateway keys from before the rename as the
+   [upgrade guide](upgrade-guide.md) says: they stop working in the next step.
+3. Update to this release, as above.
 
 ## Upgrade from before 0.5.0
 
@@ -395,8 +403,8 @@ the gateway's.
 |---|---|
 | The stack won't deploy: `pull access denied` for `ghcr.io/thekim1/...` | the image names (`kalla/*` and `fors/*` are public); an expired login on the host (`docker logout ghcr.io`) |
 | `kalla-bootstrap` exits non-zero | its log; `the gateway's CA is missing` means the gateway's `bootstrap` didn't run first (keep the stack name) |
-| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It renames database roles from before the rename to Källa and renames nothing on a later update; on an upgrade from 0.8.x or earlier, [this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade), *If `kalla-roles` fails* |
-| Källa's services log `gateway_key_missing` or the gateway answers `401` | the three `KALLA_*_GATEWAY_KEY` variables and `kalla-bootstrap`'s checklist; update the stack |
+| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It renames database roles from before the rename to Källa (nothing on a later update) and updates the vector extension. *kalla-postgres runs an image with pgvector …*: `kalla-postgres` was not recreated from the new image; update the stack again with *Re-pull image and redeploy*. On an upgrade from 0.8.x or earlier, [this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade), *If `kalla-roles` fails* |
+| Källa's services log `gateway_key_missing` or the gateway answers `401` | the three `KALLA_*_GATEWAY_KEY` variables and `kalla-bootstrap`'s checklist; update the stack. A key that begins with `ume-sk-` no longer works: rotate it (*First deploy* step 7) |
 | The gateway answers `403` to Källa | the credential key's address list (the `llm` subnet) and its integration role *Credential* |
 | *Models* shows `degraded` or `scope_missing` | `organisation.read` (and `usage.read` for the read-back) on the admin's credential key |
 | Uploads wait with `clamav.unavailable` | `clamav` in `COMPOSE_PROFILES`, `kalla-clamav` healthy (its first signature download takes minutes) |

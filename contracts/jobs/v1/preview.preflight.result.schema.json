@@ -44,7 +44,7 @@
             "maxLength": 2048
           },
           "facts": {
-            "description": "Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered); never page content.",
+            "description": "Small facts for the text (counts, status codes; a render entry's rawWords and renderedWords: the main-text words of the page as fetched and as rendered; an http.sign_in_page entry's signInHost: the host whose page asks for the sign-in); never page content.",
             "type": [
               "object",
               "null"

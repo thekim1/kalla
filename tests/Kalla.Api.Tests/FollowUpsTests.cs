@@ -30,6 +30,8 @@ public sealed class FollowUpsTests
     [InlineData("Står det något på HTTP-sidan?")]
     [InlineData("Finns det mer på www.umea.se?")]
     [InlineData("Kan jag mejla anna@example.se om det?")]
+    [InlineData("Vill du läsa mer om [bygglov](/x)?")]
+    [InlineData("Finns det mer på //exempel om det?")]
     [InlineData("Gäller det för 19800101-1234?")]
     [InlineData("Kan jag ringa 090-16 10 00 om altanen?")]
     [InlineData("Vad gäller för ärende 123456?")]

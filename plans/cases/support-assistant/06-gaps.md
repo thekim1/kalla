@@ -9,11 +9,12 @@ The sketches are proposals. Each one that changes a contract or a rule needs the
 design (and, where marked, a Decisions row) before a stream builds it. Under "No backward compatibility before
 production" (Decisions) none needs a compatibility step.
 
-SA-1, SA-2, SA-3, SA-4, SA-6 and SA-7 are **done** on `main` (2026-11-06): each has a **Done** line below naming its PR
-and the code, and the design sections it names are the contract
+SA-1, SA-2, SA-3, SA-4, SA-6 and SA-7 are **done** on `main` (2026-11-06): each has a **Done** line below naming its
+PR and the code, and the design sections it names are the contract
 ([`../../archive/work/to-v0.5.0.md`](../../archive/work/to-v0.5.0.md) M-5 to M-8; issue #424). SA-15 (#552) and SA-13
-(#1537, K-38) are done too. SA-5, SA-8 to SA-12 and SA-14 are in no queue: each waits for a reason the case gives, or
-for the user to queue it. Their sections keep only what was asked and what was built.
+(#1537, K-38) are done too. **SA-8 is needed** (user, 2026-12-22) and has a proposal; its items follow the user's
+answers. SA-5, SA-9 to SA-12 and SA-14 are in no queue: each waits for a reason the case gives, or for the user to
+queue it. Their sections keep only what was asked and what was built.
 
 ## Summary
 
@@ -26,7 +27,7 @@ for the user to queue it. Their sections keep only what was asked and what was b
 | SA-5 | Per-user identity for a non-Open WebUI client (delegated tokens) | L | b + main | no: a shared key is accepted for the pilot (user, 2026-11-06) |
 | SA-6 | A rate limit that fits a shared application key | S | main session, M-5 | **done**, #430 |
 | SA-7 | Key IP allow-list not enforced in kalla-api (#424) | S | main session, #424 | **done**, #432 |
-| SA-8 | Crawling an intranet that needs a login | L | a + main | no: the intranet is readable without a login (user, 2026-11-06) |
+| SA-8 | Crawling an intranet that needs a login | L | design session | **yes, for the intranet crawl**: it needs a sign-in (user, 2026-12-22); proposal [`signed-in-sources.md`](../../proposals/signed-in-sources.md). A pilot on uploads does not wait |
 | SA-9 | Scripted upload API (service credential on the upload routes) | M | b | no |
 | SA-10 | Git/Markdown or file-share connector | M–L | a + main | no: **after the pilot**, when the Markdown moves to a Git repository (user, 2026-11-06) |
 | SA-11 | Replace an upload by file name | S | b | no, but the **main risk for an upload-only pilot** (below); queued as B-83 |
@@ -108,11 +109,11 @@ for the user to queue it. Their sections keep only what was asked and what was b
 - **Missing.** The crawler sends no cookies or credentials (`CrawlHttpClient` in
   `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
   `src/Kalla.Worker.Connectors/Connectors/Http/HttpFetcher.cs`).
-- **Why.** Requirement 1, if the intranet requires a login.
-- **Sketch.** A per-source credential reference (a secret file named in deployment config, never in the settings
-  JSON), sent only to the source's scope hosts through the egress guard (basic, bearer or NTLM per host), audited;
-  preflight checks it. If the intranet is SharePoint, the P2 SharePoint connector (connectors §14) is the better route.
-- **Size L.** Security design by main first.
+- **Why.** Requirement 1: the intranet needs a sign-in (user, 2026-12-22).
+- **Proposal.** [`../../proposals/signed-in-sources.md`](../../proposals/signed-in-sources.md) (#1658) replaces the
+  earlier sketch: access rules for closed sources, a door the site's owner opens for the robot, the credential's
+  storage, and what the test chatbot does until then. It waits for the user's answers.
+- **Size L**, in phases.
 
 ## SA-9 Scripted upload API
 

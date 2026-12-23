@@ -1350,9 +1350,10 @@ Suggested from umea.se                                                          
 A department the knowledge base is shared with opens it read-only: Overview (owner, contact, level, document count)
 and Topics (the tags with counts only: no rules, no suggestions, no source names), nothing else.
 
-The document count (the list, the Overview and the sources table's *Documents*) is one number: **live** documents, not
-deleted and with a live chunk set, so a source in its first fetch shows 0 until its documents are indexed. The
-*Documents* tab lists every document that is not deleted, marked *Searchable* or *Not searchable*. *Used by* lists
+The document count (the list, the Overview and the sources table's *Documents*) is one number: **searchable** documents, not
+deleted and whose current chunk set is `live` (a held or rejected document's is not), so a source in its first fetch shows 0 until its documents are indexed. The
+*Documents* tab lists every document that is not deleted, marked *Searchable* or *Not searchable* by the same rule, as the files and the
+document drawer do. *Used by* lists
 archived assistants too, marked *Archived* (they still block deletion and can be unarchived, #374); a deleted
 assistant is not listed and does not block.
 
@@ -1417,7 +1418,7 @@ when; an upload source has none), *Processing* (`PipelineCard`), *Runs*, *Files*
 and *Held and quarantined*. **Edit** opens a drawer with the source's fields (name, information class, addresses,
 *Fetch pages with*, the schedule and, for a website, sitemaps, *Only include*, *Skip*, *Demote*, the page limit and the
 depth; the personal-data choice on a public knowledge base); a change of scope asks first with its impact (V25: "Of
-the source's 840 searchable documents, those outside are removed at the next fetch", the affected assistants, **Save
+the source's 840 documents, those outside are removed at the next fetch", the affected assistants, **Save
 anyway**). The
 page shows no site profile and has no *Preview*: the add drawer previews a new source (§6.4), and the site profiles
 are a list under Settings (§5.8, §5.10). **The deletion decision is taken on the run page**: a run awaiting it shows
@@ -1436,8 +1437,7 @@ menu. The page reads top-down: what
 the source fetches (addresses, schedule, processing), its runs, its files (an upload source; the same card as the
 knowledge base's *Content*, without repeating the upload help), then **Held and quarantined** (the kept documents,
 the quarantine and the personal-data holds). Each section's title is inside its card. In the personal-data report
-(§9.3) a held row, or a live flagged row not cleared, offers *Show highlights* and *Clear* to Manage holders as the
-knowledge base's *Documents* tab does (§5.5.2); *Cleared* shows only on a row that is not held.
+(§9.3) each row offers Manage holders the actions of its state, as the knowledge base's *Documents* tab does (§5.5.2).
 
 **JavaScript pages** (connectors design §8; Decisions "JavaScript rendering"): the URL-list and crawl forms have *Fetch
 pages with* *HTTP* (default) / *A browser (JavaScript)* (`fetchMode`) and, for the browser, an optional *Content is

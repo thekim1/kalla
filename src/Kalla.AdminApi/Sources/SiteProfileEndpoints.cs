@@ -51,9 +51,12 @@ public static class SiteProfileEndpoints
                 var rows = await (from p in query
                                   join v in admin.Db.SiteProfileVersions.AsNoTracking() on p.AppliedVersionId equals v.Id into applied
                                   from v in applied.DefaultIfEmpty()
+                                  join b in admin.Db.SiteProfileVersions.AsNoTracking() on p.PreviousVersionId equals b.Id into before
+                                  from b in before.DefaultIfEmpty()
                                   orderby p.Host, p.Classification
                                   select new { p.Id, p.Classification, p.Host, p.PresetId, Number = v == null ? (int?)null : v.Number, Origin = v == null ? null : v.Origin,
-                                      AppliedAt = v == null ? (DateTimeOffset?)null : v.AppliedAt, AppliedProfile = v == null ? null : v.Profile, p.UpdatedAt })
+                                      AppliedAt = v == null ? (DateTimeOffset?)null : v.AppliedAt, AppliedProfile = v == null ? null : v.Profile, p.UpdatedAt,
+                                      Previous = b == null ? (int?)null : b.Number })
                     .ToListAsync(ct);
                 var ids = rows.Select(r => r.Id).ToList();
                 // The open proposal of each profile (connectors design §5.6): its newest proposed version, if any.
@@ -63,19 +66,16 @@ public static class SiteProfileEndpoints
                     .GroupBy(v => v.SiteProfileId).ToDictionary(g => g.Key, g => g.MaxBy(v => v.Number)!);
                 return rows.Select(r => new SiteProfileSummary(r.Id, r.Classification, r.Host, r.PresetId, r.Number, r.Origin, r.AppliedAt, r.UpdatedAt,
                         proposals.TryGetValue(r.Id, out var p)
-                            ? new SiteProfileProposal(p.Number, p.CreatedAt, CheckOf(p.Sample), FieldChanges(r.AppliedProfile, p.Profile))
-                            : null))
+                            ? Proposal(p.Number, p.CreatedAt, p.Sample, FieldChanges(r.AppliedProfile, p.Profile))
+                            : null,
+                        r.Previous))
                     .ToList();
             })
             .RequireAuthorization(AdminPolicies.Admin).WithName("ListSiteProfiles").WithSummary("The hosts' site profiles with their applied version");
 
-        profiles.MapGet("/{id:guid}/versions", async (Guid id, AdminContext admin, CancellationToken ct) =>
-            {
-                _ = await admin.Db.SiteProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                return await admin.Db.SiteProfileVersions.AsNoTracking().Where(v => v.SiteProfileId == id).OrderByDescending(v => v.Number)
-                    .Select(v => new SiteProfileVersionSummary(v.Number, v.Origin, v.State, v.CreatedBy, v.CreatedAt, v.AppliedAt, v.AppliedBy)).ToListAsync(ct);
-            })
-            .RequireAuthorization(AdminPolicies.Admin).WithName("ListSiteProfileVersions").WithSummary("A site profile's versions, newest first");
+        profiles.MapGet("/{id:guid}/versions", (Guid id, AdminContext admin, CancellationToken ct) => VersionsAsync(admin, id, ct))
+            .RequireAuthorization(AdminPolicies.Admin).WithName("ListSiteProfileVersions")
+            .WithSummary("A site profile's versions, newest first, each with who, its check, its reasons and the run it was learned after");
 
         profiles.MapGet("/{id:guid}/versions/{number}", async (Guid id, string number, AdminContext admin, CancellationToken ct) =>
             {
@@ -95,22 +95,21 @@ public static class SiteProfileEndpoints
                 var host = request.Host.Trim().ToLowerInvariant();
                 return Results.Accepted(value: await admin.WriteAsync(async attempt =>
                 {
-                    if (await admin.Db.SiteProfiles.AsNoTracking().AnyAsync(p => p.Classification == request.Level && p.Host == host, attempt))
+                    // A row without an applied version is a host whose first learning failed: this is its first version.
+                    if (await admin.Db.SiteProfiles.AsNoTracking().AnyAsync(p => p.Classification == request.Level && p.Host == host && p.AppliedVersionId != null, attempt))
                     {
                         throw AdminFaults.Field("host", AdminErrorCodes.AlreadyExists);
                     }
 
                     var command = new EditSiteProfileCommand { Host = host, PresetId = request.PresetId, Profile = profile, DecidedBy = admin.Actor };
                     var dedup = JobDedupKeys.SiteProfileHost(request.Level, host);
-                    // A second create before the first command ran is deduplicated: answer the queued job, not one never written.
-                    var queued = await admin.Db.Jobs.AsNoTracking().Where(j => j.DedupKey == dedup && (j.State == JobStates.Queued || j.State == JobStates.Running))
-                        .Select(j => (Guid?)j.Id).FirstOrDefaultAsync(attempt);
+                    await RequireNoPendingChangeAsync(admin, dedup, attempt);
                     var job = new JobRequest(JobClasses.Command, await DepartmentForAsync(admin, host, attempt), request.Level, ContractJson.Serialize(command))
                     {
                         DedupKey = dedup,
                     };
-                    return new AdminChange<SiteProfileJob>(new SiteProfileJob(queued ?? job.Id, null), "site-profile.create", AuditEntityTypes.SiteProfile, $"{request.Level}:{host}",
-                        null, new { request.Level, host, request.PresetId, profile }) { Classification = request.Level, Jobs = queued is null ? [job] : [] };
+                    return new AdminChange<SiteProfileJob>(new SiteProfileJob(job.Id, null), "site-profile.create", AuditEntityTypes.SiteProfile, $"{request.Level}:{host}",
+                        null, new { request.Level, host, request.PresetId, profile }) { Classification = request.Level, Jobs = [job] };
                 }, ct));
             })
             .RequireAuthorization(AdminPolicies.Admin).WithName("CreateSiteProfile").WithSummary("A host's first profile (command edit-site-profile)");
@@ -127,6 +126,7 @@ public static class SiteProfileEndpoints
                         throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange, extensions: new Dictionary<string, object?> { ["version"] = applied?.Number });
                     }
 
+                    await RequireNoPendingChangeAsync(admin, id, attempt);
                     var command = new EditSiteProfileCommand
                     {
                         SiteProfileId = current.Id, Host = current.Host, BaseVersion = applied?.Number, PresetId = request.PresetId ?? current.PresetId, Profile = profile,
@@ -149,25 +149,37 @@ public static class SiteProfileEndpoints
                 Results.Accepted(value: await admin.WriteAsync(async attempt =>
                 {
                     var (current, applied) = await LoadAsync(admin, id, attempt);
-                    if (!await admin.Db.SiteProfileVersions.AsNoTracking().AnyAsync(v => v.SiteProfileId == id && v.Number == request.ToVersion, attempt))
+                    if (request.Version is { } seen && applied?.Number != seen)
+                    {
+                        throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange, extensions: new Dictionary<string, object?> { ["version"] = applied?.Number });
+                    }
+
+                    var toVersion = request.ToVersion ?? await PreviousNumberAsync(admin, current, attempt) ?? throw AdminFaults.Of(AdminErrorCodes.SiteProfileNoPreviousVersion);
+                    if (!await admin.Db.SiteProfileVersions.AsNoTracking().AnyAsync(v => v.SiteProfileId == id && v.Number == toVersion, attempt))
                     {
                         throw AdminFaults.Field("toVersion", AdminErrorCodes.InvalidValue);
                     }
 
-                    if (applied?.Number == request.ToVersion)
+                    if (applied?.Number == toVersion)
                     {
                         throw AdminFaults.Field("toVersion", AdminErrorCodes.SiteProfileVersionApplied);
                     }
 
-                    var command = new RollbackSiteProfileCommand { SiteProfileId = id, ToVersion = request.ToVersion, DecidedBy = admin.Actor };
+                    await RequireNoPendingChangeAsync(admin, id, attempt);
+                    // "The previous version" is the one before the version applied now, so the worker refuses it on another one.
+                    var command = new RollbackSiteProfileCommand
+                    {
+                        SiteProfileId = id, ToVersion = toVersion, BaseVersion = request.ToVersion is null ? applied?.Number : request.Version, DecidedBy = admin.Actor,
+                    };
                     var job = new JobRequest(JobClasses.Command, await DepartmentForAsync(admin, current.Host, attempt), current.Classification, ContractJson.Serialize(command))
                     {
                         DedupKey = JobDedupKeys.SiteProfile(id),
                     };
                     return new AdminChange<SiteProfileJob>(new SiteProfileJob(job.Id, id), "site-profile.rollback", AuditEntityTypes.SiteProfile, id,
-                        new { version = applied?.Number }, new { toVersion = request.ToVersion }) { Classification = current.Classification, Jobs = [job] };
+                        new { version = applied?.Number }, new { toVersion }) { Classification = current.Classification, Jobs = [job] };
                 }, ct)))
-            .RequireAuthorization(AdminPolicies.Admin).WithName("RollbackSiteProfile").WithSummary("Apply an earlier version again (command rollback-site-profile)");
+            .RequireAuthorization(AdminPolicies.Admin).WithName("RollbackSiteProfile")
+            .WithSummary("Apply an earlier version again: toVersion, or without it whichever version was applied before the current one when the request arrives; send toVersion to restore the version you saw (command rollback-site-profile)");
 
         profiles.MapPost("/{id:guid}/versions/{number}/approve", (Guid id, string number, AdminContext admin, CancellationToken ct) =>
                 DecideAsync(admin, id, number, approve: true, ct))
@@ -200,6 +212,7 @@ public static class SiteProfileEndpoints
                 throw AdminFaults.Of(AdminErrorCodes.SiteProfileNotProposed, extensions: new Dictionary<string, object?> { ["state"] = version.State });
             }
 
+            await RequireNoPendingChangeAsync(admin, id, attempt);
             string payload = approve
                 ? ContractJson.Serialize(new ApproveSiteProfileCommand { SiteProfileId = id, Version = n, DecidedBy = admin.Actor })
                 : ContractJson.Serialize(new RejectSiteProfileCommand { SiteProfileId = id, Version = n, DecidedBy = admin.Actor });
@@ -212,16 +225,70 @@ public static class SiteProfileEndpoints
         }, ct));
     }
 
-    /// <summary>A learned version's check against the version applied when it was learned; null without one (a host's first version).</summary>
-    private static SiteProfileCheck? CheckOf(string? sample)
+    /// <summary>
+    /// The profile's versions, newest first by number (never by time: a rollback applies an older version later). A version's check
+    /// is its figures only: the sampled pages' addresses stay in <c>GET …/versions/{number}</c>. The run a version was learned after
+    /// has its start time only while the caller can open it (it is not purged, and its source is not deleted).
+    /// </summary>
+    private static async Task<List<SiteProfileVersionSummary>> VersionsAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var profile = await admin.Db.SiteProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        var versions = await admin.Db.SiteProfileVersions.AsNoTracking().Where(v => v.SiteProfileId == id).OrderByDescending(v => v.Number)
+            .Select(v => new { v.Number, v.Origin, v.State, v.CreatedBy, v.CreatedAt, v.AppliedAt, v.AppliedBy, v.Sample, v.LearnedFromRunId }).ToListAsync(ct);
+        var runIds = versions.Where(v => v.LearnedFromRunId is not null).Select(v => v.LearnedFromRunId!.Value).Distinct().ToList();
+        var sources = SourceEndpoints.Readable(admin).Select(s => s.Id);
+        var runs = runIds.Count == 0 ? []
+            : await admin.Db.Runs.AsNoTracking().Where(r => runIds.Contains(r.Id) && sources.Contains(r.SourceId)).ToDictionaryAsync(r => r.Id, r => r.StartedAt, ct);
+        var names = await ActorNames.OfAsync(admin, AuditEntityTypes.SiteProfile, [id.ToString(), $"{profile.Classification}:{profile.Host}"], ct);
+        return versions.Select(v =>
+        {
+            var (check, reasons) = Learned(v.Sample);
+            return new SiteProfileVersionSummary(v.Number, v.Origin, v.State, v.CreatedBy, names.Name(v.CreatedBy), v.CreatedAt, v.AppliedAt, v.AppliedBy,
+                names.Name(v.AppliedBy),
+                check is null ? null : new SiteProfileCheckSummary(check.Passed, check.AgainstVersion, check.LargestLoss, check.EmptyPages, check.BoilerplateBefore, check.BoilerplateAfter),
+                reasons, v.LearnedFromRunId, v.LearnedFromRunId is { } run && runs.TryGetValue(run, out var startedAt) ? startedAt : null);
+        }).ToList();
+    }
+
+    /// <summary>The number of the version applied before the current one; null when none is recorded or it is gone.</summary>
+    private static async Task<int?> PreviousNumberAsync(AdminContext admin, SiteProfile profile, CancellationToken ct) =>
+        profile.PreviousVersionId is { } previous
+            ? await admin.Db.SiteProfileVersions.AsNoTracking().Where(v => v.Id == previous && v.SiteProfileId == profile.Id).Select(v => (int?)v.Number).SingleOrDefaultAsync(ct)
+            : null;
+
+    /// <summary>
+    /// 409 <c>site_profile_change_pending</c> while a command of the profile (or a host's first one) waits or runs: its dedup key holds one, so another
+    /// would be dropped without a word, and the admin told it was saved.
+    /// </summary>
+    private static Task RequireNoPendingChangeAsync(AdminContext admin, Guid id, CancellationToken ct) =>
+        RequireNoPendingChangeAsync(admin, JobDedupKeys.SiteProfile(id), ct);
+
+    private static async Task RequireNoPendingChangeAsync(AdminContext admin, string dedup, CancellationToken ct)
+    {
+        if (await admin.Db.Jobs.AsNoTracking().AnyAsync(j => j.DedupKey == dedup && (j.State == JobStates.Queued || j.State == JobStates.Running), ct))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.SiteProfileChangePending);
+        }
+    }
+
+    /// <summary>A proposal with its sample's check against the applied version and the reasons it was not applied.</summary>
+    private static SiteProfileProposal Proposal(int number, DateTimeOffset createdAt, string? sample, IReadOnlyList<SiteProfileFieldChange> changes)
+    {
+        var (check, reasons) = Learned(sample);
+        return new SiteProfileProposal(number, createdAt, check, reasons, changes);
+    }
+
+    /// <summary>A learned version's check and the reasons it was only proposed, from its stored sample; none for any other version.</summary>
+    private static (SiteProfileCheck? Check, IReadOnlyList<string> Reasons) Learned(string? sample)
     {
         if (sample is null)
         {
-            return null;
+            return (null, []);
         }
 
         using var document = JsonDocument.Parse(sample);
-        return ContractJson.Deserialize<SiteProfileSample>(document.RootElement).Check;
+        var stored = ContractJson.Deserialize<SiteProfileSample>(document.RootElement);
+        return (stored.Check, stored.Reasons ?? []);
     }
 
     /// <summary>The profile's top-level fields that differ between the applied version and the proposal, each as compact JSON (null when absent).</summary>
@@ -298,21 +365,36 @@ public static class SiteProfileEndpoints
     }
 }
 
-/// <summary>A host's profile with its applied version and its open <see cref="Proposal"/> (admin design §4.5: "open proposal").</summary>
+/// <summary>
+/// A host's profile with its applied version and its open <see cref="Proposal"/> (admin design §4.5: "open proposal"). No applied
+/// version (<see cref="AppliedVersion"/>, <see cref="Origin"/>, <see cref="AppliedAt"/> null): the host's first learning failed.
+/// <see cref="PreviousVersion"/> is what a rollback without a version goes to; null when none is recorded.
+/// </summary>
 public sealed record SiteProfileSummary(Guid Id, string Level, string Host, string? PresetId, int? AppliedVersion, string? Origin, DateTimeOffset? AppliedAt,
-    DateTimeOffset UpdatedAt, SiteProfileProposal? Proposal);
+    DateTimeOffset UpdatedAt, SiteProfileProposal? Proposal, int? PreviousVersion);
 
 /// <summary>
-/// A re-learned version stored <c>proposed</c> because its check failed (connectors design §5.6): its number, when it was
-/// learned, the check (words lost per sample page, empty pages, boilerplate share) and the fields it changes.
+/// A re-learned version stored <c>proposed</c> (connectors design §5.6): its number, when it was learned, the check (words lost
+/// per sample page, empty pages, boilerplate share), why it was not applied (<c>check</c>, <c>manual</c>, <c>identity</c>) and
+/// the fields it changes.
 /// </summary>
-public sealed record SiteProfileProposal(int Number, DateTimeOffset CreatedAt, SiteProfileCheck? Check, IReadOnlyList<SiteProfileFieldChange> Changes);
+public sealed record SiteProfileProposal(int Number, DateTimeOffset CreatedAt, SiteProfileCheck? Check, IReadOnlyList<string> Reasons,
+    IReadOnlyList<SiteProfileFieldChange> Changes);
 
 /// <summary>A top-level profile field as compact JSON under the applied version and the proposal (null where the field is absent).</summary>
 public sealed record SiteProfileFieldChange(string Field, string? Before, string? After);
 
-public sealed record SiteProfileVersionSummary(int Number, string Origin, string State, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset? AppliedAt,
-    string? AppliedBy);
+/// <summary>
+/// One version in the profile's history: who created and applied it, a learned one's <see cref="Check"/> and, when it was only
+/// proposed, its <see cref="Reasons"/>, and the run it was learned after. <see cref="LearnedFromRunStartedAt"/> is null when the
+/// caller can no longer open that run.
+/// </summary>
+public sealed record SiteProfileVersionSummary(int Number, string Origin, string State, string CreatedBy, string? CreatedByName, DateTimeOffset CreatedAt,
+    DateTimeOffset? AppliedAt, string? AppliedBy, string? AppliedByName, SiteProfileCheckSummary? Check, IReadOnlyList<string> Reasons,
+    Guid? LearnedFromRunId, DateTimeOffset? LearnedFromRunStartedAt);
+
+/// <summary>A re-learned version's check without its pages (<see cref="SiteProfileCheck"/>).</summary>
+public sealed record SiteProfileCheckSummary(bool Passed, int AgainstVersion, double LargestLoss, int EmptyPages, double BoilerplateBefore, double BoilerplateAfter);
 
 /// <summary>One version; <see cref="Sample"/> is a learned version's sample with its check (<c>contracts/site-profiles/v1</c>), null for a manual one.</summary>
 public sealed record SiteProfileVersionDto(int Number, string Origin, string State, JsonElement Profile, string CreatedBy, DateTimeOffset CreatedAt,
@@ -362,6 +444,14 @@ public sealed record SiteProfileEditRequest : AdminRequest
 
 public sealed record SiteProfileRollbackRequest : AdminRequest
 {
+    /// <summary>
+    /// The version to apply again; absent: the one applied before the current one when the request arrives, which another change can
+    /// have made another than the caller saw. The page always names it.
+    /// </summary>
     [Range(1, int.MaxValue)]
-    public int ToVersion { get; init; }
+    public int? ToVersion { get; init; }
+
+    /// <summary>The applied version's number the caller saw; another one applied since is 409 <c>concurrent_change</c>. Absent: not checked.</summary>
+    [Range(1, int.MaxValue)]
+    public int? Version { get; init; }
 }

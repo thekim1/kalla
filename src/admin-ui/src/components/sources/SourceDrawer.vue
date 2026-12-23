@@ -82,6 +82,8 @@ const needsJavaScript = computed(() => fetchMode.value === 'http' && !!result.va
 const previewResult = computed(() => (preview.job.value?.state === 'succeeded' ? preview.job.value.result : null))
 const previewProblem = computed(() => previewError.value ?? (preview.error.value ? problemMessage(preview.error.value) : null))
 const previewCapped = computed(() => lines(urls.value).length > PREVIEW_URLS)
+const previewHints = computed(() =>
+  [SOURCE.previewHint, type.value === 'crawl' && SOURCE.previewCrawlHint, previewCapped.value && SOURCE.previewFirst].filter(Boolean).join(' '))
 const checkProblem = computed(() => {
   const e = preflight.error.value ?? checkError.value
   return e ? problemMessage(e) : null
@@ -112,12 +114,12 @@ watch(
     form.clear()
   },
 )
-// A changed address or scope makes the last check stale; a changed address or type the last preview.
+// A changed address or scope makes the last check stale; a changed address, sitemap, type or level the last preview.
 watch([type, urls, sitemaps, include, exclude, maxPages, maxDepth], () => {
   preflight.stop()
   preflight.job.value = null
 })
-watch([type, urls], resetPreview)
+watch([type, urls, sitemaps, level], resetPreview)
 
 function resetPreview(): void {
   preview.stop()
@@ -181,7 +183,11 @@ async function runPreview(): Promise<void> {
       previewError.value = SOURCE.noPipeline
       return
     }
-    const started = await api.pipelines.preview(pipeline.id, { collectionId: props.collection.id, urls: lines(urls.value).slice(0, PREVIEW_URLS) })
+    // The level chosen here decides whose site profile applies. A crawl's sitemaps, also none: the preview learns the site profile of a new website from the pages they list.
+    const started = await api.pipelines.preview(pipeline.id, {
+      collectionId: props.collection.id, classification: level.value, urls: lines(urls.value).slice(0, PREVIEW_URLS),
+      ...(type.value === 'crawl' ? { sitemaps: lines(sitemaps.value) } : {}),
+    })
     preview.start(started.jobId)
   } catch (e) {
     previewError.value = problemMessage(e)
@@ -281,6 +287,7 @@ async function save(): Promise<void> {
                 <span v-if="c.facts?.rawWords != null && c.facts?.renderedWords != null" class="block" data-test="render-words">
                   {{ SOURCE.renderWords(formatNumber(c.facts.rawWords), formatNumber(c.facts.renderedWords)) }}
                 </span>
+                <span v-if="c.facts?.signInHost" class="block break-all" data-test="sign-in-host">{{ SOURCE.signInHost(c.facts.signInHost) }}</span>
                 <span v-if="c.target" class="block text-fg-3">{{ c.target }}</span>
               </span>
             </div>
@@ -294,7 +301,7 @@ async function save(): Promise<void> {
 
         <section :aria-label="SOURCE.previewResult" aria-live="polite">
           <UiButton icon="preview" :loading="previewStarting || preview.polling.value" data-test="preview" @click="runPreview">{{ SOURCE.preview }}</UiButton>
-          <p class="mt-2 text-small text-fg-2">{{ SOURCE.previewHint }}<template v-if="previewCapped"> {{ SOURCE.previewFirst }}</template></p>
+          <p class="mt-2 text-small text-fg-2">{{ previewHints }}</p>
           <p v-if="preview.polling.value" class="mt-2 text-small text-fg-2">{{ SOURCE.previewing }}</p>
           <InlineError v-if="previewProblem" :message="previewProblem" class="mt-2" />
           <InlineError

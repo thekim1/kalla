@@ -117,7 +117,7 @@
       "properties": {
         "passed": {
           "type": "boolean",
-          "description": "True when the version was applied automatically: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise."
+          "description": "True when the version passed: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise."
         },
         "againstVersion": {
           "type": "integer",
@@ -209,6 +209,19 @@
       ],
       "additionalProperties": false,
       "description": "A re-learned version's check against the version applied when it was learned (connectors design §5.6 Applied automatically): absent for a host's first version."
+    },
+    "reasons": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "pattern": "^(check|manual|identity)$"
+      },
+      "description": "Why a re-learned version was stored proposed instead of applied: check (its check failed), manual (the applied version was edited by hand), identity (it changes identityRule, ignoreQueryParams or excludedTypes, so documents would change identity or scope). Absent for a version that applied itself.",
+      "minItems": 1,
+      "maxItems": 3
     }
   },
   "required": [

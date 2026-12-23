@@ -12,8 +12,9 @@ and root on the host. A first install next to a gateway on the same host takes t
 Källa runs as the Compose project `kalla` from `deploy/compose.rag.yaml`: six long-running containers (`kalla-postgres`,
 with pgBackRest inside when backups are on, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser` and, with the
 profile `clamav`, the default, `kalla-clamav`), the [optional components](optional-components.md) and the hosted MCP
-server ([tools](tools.md)), each with its profile, and the one-shots `kalla-bootstrap`, `kalla-roles` (renames database
-roles from before the rename to Källa, a no-op after that) and `kalla-migrate`. `kalla-bootstrap` creates the
+server ([tools](tools.md)), each with its profile, and the one-shots `kalla-bootstrap`, `kalla-roles` (updates the
+database's vector extension after a new database image, and renames database roles from before the rename to Källa; a
+no-op otherwise) and `kalla-migrate`. `kalla-bootstrap` creates the
 certificates and secrets in the volumes `kalla-certs` and `kalla-secrets` and copies the static configuration into
 `kalla-config`. The same Compose file is Källa's part of the Portainer stack.
 

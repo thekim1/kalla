@@ -17,8 +17,9 @@ public sealed class RobotsTxt
     private readonly IReadOnlyList<Rule> _rules;
     private readonly bool _disallowAll;
 
-    private RobotsTxt(IReadOnlyList<Rule> rules, bool disallowAll, double? crawlDelaySeconds, IReadOnlyList<string> sitemaps)
+    private RobotsTxt(IReadOnlyList<Rule> rules, bool disallowAll, double? crawlDelaySeconds, IReadOnlyList<string> sitemaps, bool isWebPage = false)
     {
+        IsWebPage = isWebPage;
         _rules = rules;
         _disallowAll = disallowAll;
         CrawlDelaySeconds = crawlDelaySeconds;
@@ -33,6 +34,12 @@ public sealed class RobotsTxt
 
     /// <summary>The <c>Crawl-delay</c> of the applying group, if any (honoured only when it lowers the rate, §5.1).</summary>
     public double? CrawlDelaySeconds { get; }
+
+    /// <summary>
+    /// The content is a web page (it starts with a tag) without one <c>User-agent</c> or <c>Sitemap</c> line, whatever type it was
+    /// sent as: no rules, and unreachable when it is a sign-in page (<see cref="RobotsCache"/>).
+    /// </summary>
+    public bool IsWebPage { get; }
 
     /// <summary>Every <c>Sitemap:</c> line, whatever its group.</summary>
     public IReadOnlyList<string> Sitemaps { get; }
@@ -123,7 +130,8 @@ public sealed class RobotsTxt
             [.. applying.SelectMany(g => g.Rules)],
             false,
             applying.Select(g => g.CrawlDelay).FirstOrDefault(d => d is not null),
-            sitemaps);
+            sitemaps,
+            isWebPage: groups.Count == 0 && sitemaps.Count == 0 && text.AsSpan().TrimStart().StartsWith("<"));
     }
 
     /// <summary>Whether <paramref name="url"/>'s path and query may be fetched; <c>/robots.txt</c> always may.</summary>

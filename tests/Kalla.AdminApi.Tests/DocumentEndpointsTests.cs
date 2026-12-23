@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -201,6 +204,51 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
     }
 
     [Fact]
+    public async Task A_document_shows_its_latest_five_parse_observations_newest_first()
+    {
+        var seed = await SeedAsync();
+        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        async Task<JsonElement[]> ObservationsAsync(Guid document) =>
+            [.. (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{document}", Ct)).GetProperty("parseObservations").EnumerateArray()];
+
+        (await ObservationsAsync(seed.Clean)).ShouldBeEmpty();
+
+        var now = DateTimeOffset.UtcNow;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            ParseObservation Observation(Guid document, int hoursAgo) => new()
+            {
+                DocumentId = document, Classification = Classification.Public, Domain = "www.umea.se", PathPattern = "/*", DocumentType = "application/pdf",
+                Strategy = "text-layer", ParseRule = $"protokoll@{hoursAgo}", ParserBuild = "sha256:b", Score = 0.8125m, ObservedAt = now.AddHours(-hoursAgo),
+                Metrics = """{"strategy.text-layer":0.75,"strategy.docling-ocr":0.25,"tables":3,"note":"ordet ur texten"}""",
+            };
+            db.AddRange(new[] { 3, 1, 6, 2, 5, 4 }.Select(h => Observation(seed.Clean, h)));
+            db.Add(Observation(seed.Flagged, 0));
+            db.Add(new ParseObservation
+            {
+                DocumentId = seed.Held, Classification = Classification.Public, Domain = "www.umea.se", PathPattern = "/*", DocumentType = "text/html",
+                Strategy = "parse=html(profile=www.umea.se@3)", Score = 1, ObservedAt = now,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var latest = await ObservationsAsync(seed.Clean);
+        latest.Select(o => o.GetProperty("parseRule").GetString()).ShouldBe(["protokoll@1", "protokoll@2", "protokoll@3", "protokoll@4", "protokoll@5"]);
+        var first = latest[0];
+        first.EnumerateObject().Select(p => p.Name).ShouldBe(["observedAt", "strategy", "parseRule", "parserBuild", "score", "metrics"]);
+        first.GetProperty("observedAt").GetDateTimeOffset().ShouldBe(now.AddHours(-1), TimeSpan.FromMilliseconds(1));
+        (first.GetProperty("strategy").GetString(), first.GetProperty("parserBuild").GetString(), first.GetProperty("score").GetDecimal())
+            .ShouldBe(("text-layer", "sha256:b", 0.8125m));
+        first.GetProperty("metrics").EnumerateObject().Select(m => (m.Name, m.Value.GetDouble()))
+            .ShouldBe([("strategy.docling-ocr", 0.25), ("strategy.text-layer", 0.75), ("tables", 3)]); // numbers only, no text of the document
+
+        var html = (await ObservationsAsync(seed.Held)).ShouldHaveSingleItem();
+        html.GetProperty("strategy").GetString().ShouldBe("parse=html(profile=www.umea.se@3)");
+        html.GetProperty("parseRule").ValueKind.ShouldBe(JsonValueKind.Null);
+        html.GetProperty("metrics").EnumerateObject().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Clearing_pii_needs_manage_a_reason_of_ten_and_a_flagged_document_and_enqueues_clear_pii_flag()
     {
         var seed = await SeedAsync();
@@ -242,6 +290,102 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         payload.RootElement.GetProperty("decidedBy").GetString().ShouldBe(audit.Actor);
         payload.RootElement.GetProperty("verdict").GetString().ShouldBe("approved");
         payload.RootElement.TryGetProperty("falsePositiveTypes", out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(JobStates.Queued)]
+    [InlineData(JobStates.Running)]
+    public async Task A_second_clear_while_the_first_is_not_applied_is_refused_and_leaves_no_trace(string state)
+    {
+        var seed = await SeedAsync();
+        var logs = new FakeLogCollector();
+        await using var factory = host.Factory.WithWebHostBuilder(web => web.ConfigureServices(services =>
+            services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)))));
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var approve = new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" };
+        var falsePositive = new { reason = "Adressen är kommunens funktionsbrevlåda.", verdict = "false_positive", falsePositiveTypes = new[] { "emailExternal" } };
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", approve, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var first = await JobAsync($"pii-clear:{seed.Flagged}");
+        await SetJobAsync(first.Id, state);
+
+        using (var second = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct))
+        {
+            second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await Json(second)).GetProperty("code").GetString().ShouldBe("decision_pending");
+        }
+
+        (await JobAsync($"pii-clear:{seed.Flagged}")).Id.ShouldBe(first.Id);
+        (await VerdictsAsync()).ShouldBe(["approved"], "a refused decision is not in the audit log");
+        SecurityEvents().ShouldBe(1, "nor a security event 6001");
+
+        // Once the first has run, the same decision is taken.
+        await SetJobAsync(first.Id, JobStates.Succeeded);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", falsePositive, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await VerdictsAsync()).ShouldBe(["approved", "false_positive"]);
+        SecurityEvents().ShouldBe(2);
+
+        int SecurityEvents() => SetupHosts.Events(logs, 6001).Count(e => e.Message.Contains(seed.Flagged.ToString(), StringComparison.Ordinal));
+
+        async Task<string?[]> VerdictsAsync()
+        {
+            var entries = await db.AuditLog.AsNoTracking().Where(a => a.EntityId == seed.Flagged.ToString() && a.Action == "pii.clear")
+                .OrderBy(a => a.Id).Select(a => a.Details!).ToListAsync(Ct);
+            return [.. entries.Select(details =>
+            {
+                using var json = JsonDocument.Parse(details);
+                return json.RootElement.GetProperty("after").GetProperty("verdict").GetString();
+            })];
+        }
+
+        Task SetJobAsync(Guid id, string to) =>
+            db.Jobs.Where(j => j.Id == id).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, to), Ct);
+    }
+
+    [Theory]
+    [InlineData(JobStates.Queued)]
+    [InlineData(JobStates.Running)]
+    public async Task A_second_reject_while_the_first_is_not_applied_is_refused_also_after_an_approval_between_them(string state)
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        var reject = new { reason = "Sidan visar en privatpersons uppgifter." };
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var first = await JobAsync($"pii-reject:{seed.Flagged}");
+        await SetJobAsync(state);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear",
+            new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using (var second = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct))
+        {
+            second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await Json(second)).GetProperty("code").GetString().ShouldBe("decision_pending");
+        }
+
+        (await JobAsync($"pii-reject:{seed.Flagged}")).Id.ShouldBe(first.Id);
+        (await ActionsAsync()).ShouldBe(["pii.reject", "pii.clear"], "the audit log ends with the decision that wins");
+
+        await SetJobAsync(JobStates.Succeeded);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ActionsAsync()).ShouldBe(["pii.reject", "pii.clear", "pii.reject"]);
+
+        Task<List<string>> ActionsAsync() => db.AuditLog.AsNoTracking().Where(a => a.EntityId == seed.Flagged.ToString())
+            .OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct);
+
+        Task SetJobAsync(string to) => db.Jobs.Where(j => j.Id == first.Id).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, to), Ct);
+    }
+
+    [Fact]
+    public async Task A_second_reprocess_while_the_first_is_queued_is_answered_as_before()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/reprocess", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/reprocess", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await JobAsync($"reprocess:{seed.Clean}");
     }
 
     [Theory]
@@ -375,7 +519,7 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         var row = (await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}", Ct)).GetProperty("items").EnumerateArray()
             .Single(d => d.GetProperty("id").GetGuid() == seed.Clean);
         (row.GetProperty("piiCleared").GetBoolean(), row.GetProperty("piiDecision").GetString(), row.GetProperty("live").GetBoolean())
-            .ShouldBe((false, "rejected", true));
+            .ShouldBe((false, "rejected", false), "the held set keeps the pointer, and is not in the search");
         (row.GetProperty("canonicalUrl").GetString(), row.GetProperty("url").GetString()).ShouldBe((canonical, canonical + "/?utm_source=nyhetsbrev"));
         var page = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Clean}", Ct);
         page.GetProperty("piiClearedAt").ValueKind.ShouldBe(JsonValueKind.Null, "no Cleared for public");
@@ -393,6 +537,63 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         using var cleared = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-clear", new { reason = "Uppgifterna är kommunens egna.", verdict = "approved" }, Ct);
         cleared.StatusCode.ShouldBe(HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync(Ct));
         Valid<ClearPiiFlagCommand>(await JobAsync($"pii-clear:{seed.Clean}"));
+    }
+
+    /// <summary>
+    /// The state of the document's current set, as the worker leaves it (PiiRejectCommandTests, PiiClearCommandTests): a held
+    /// set keeps <c>LiveChunkSetId</c>, since the clear releases it.
+    /// </summary>
+    private async Task SetStateAsync(Guid document, string state, bool flagged, string? decision)
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.ChunkSets.Where(cs => cs.DocumentId == document).ExecuteUpdateAsync(u => u.SetProperty(cs => cs.State, state).SetProperty(cs => cs.PiiFlagged, flagged), Ct);
+        await db.Documents.Where(d => d.Id == document).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, decision), Ct);
+    }
+
+    [Theory]
+    [InlineData(PiiDecisions.Rejected, false)]
+    [InlineData(null, true)]
+    public async Task A_held_document_is_not_searchable_in_the_lists_the_attachments_and_the_counts_until_a_clear(string? decision, bool flagged)
+    {
+        var seed = await SeedAsync();
+        var mail = await SeedMailAsync(seed);
+        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var collection = await db.Sources.Where(s => s.Id == seed.Source).Select(s => s.CollectionId).SingleAsync(Ct);
+
+        db.Uploads.Add(new Upload
+        {
+            SourceId = seed.Source, Classification = Classification.Public, BatchId = Guid.CreateVersion7(), FileName = "taxa.pdf", Bytes = 1, State = UploadStates.Indexed,
+            Sha256 = RandomNumberGenerator.GetBytes(32), DocumentId = seed.Clean, UploadedBy = "anna", UploadedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync(Ct);
+
+        async Task<(bool Clean, bool Pdf, bool Attachment, bool File, int Source, int Collection, int Listed)> SeenAsync()
+        {
+            var rows = (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&limit=200", Ct)).GetProperty("items").EnumerateArray()
+                .ToDictionary(d => d.GetProperty("id").GetGuid(), d => d.GetProperty("live").GetBoolean());
+            var attachment = (await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{mail.Email}", Ct)).GetProperty("attachments").EnumerateArray()
+                .Single(a => a.GetProperty("id").GetGuid() == mail.Pdf);
+            var file = (await viewer.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.Source}/files", Ct)).GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
+            var source = (await viewer.GetFromJsonAsync<JsonElement[]>($"/api/collections/{collection}/sources", Ct))!.ShouldHaveSingleItem();
+            var detail = await viewer.GetFromJsonAsync<JsonElement>($"/api/collections/{collection}", Ct);
+            var listed = (await viewer.GetFromJsonAsync<JsonElement>("/api/collections?pageSize=200", Ct)).GetProperty("items").EnumerateArray()
+                .Single(c => c.GetProperty("id").GetGuid() == collection);
+            return (rows[seed.Clean], rows[mail.Pdf], attachment.GetProperty("live").GetBoolean(), file.GetProperty("live").GetBoolean(),
+                source.GetProperty("documents").GetInt32(),
+                detail.GetProperty("documentCount").GetInt32(), listed.GetProperty("documentCount").GetInt32());
+        }
+
+        (await SeenAsync()).ShouldBe((true, true, true, true, 3, 3, 3)); // the flagged live one is the third
+
+        await SetStateAsync(seed.Clean, ChunkSetStates.Held, flagged, decision);
+        await SetStateAsync(mail.Pdf, ChunkSetStates.Held, flagged, decision);
+        (await SeenAsync()).ShouldBe((false, false, false, false, 1, 1, 1));
+
+        // The clear releases the held set (PiiClearCommandTests).
+        await SetStateAsync(seed.Clean, ChunkSetStates.Live, flagged, PiiDecisions.Approved);
+        await SetStateAsync(mail.Pdf, ChunkSetStates.Live, flagged, PiiDecisions.Approved);
+        (await SeenAsync()).ShouldBe((true, true, true, true, 3, 3, 3));
     }
 
     [Fact]

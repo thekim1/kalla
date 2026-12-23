@@ -753,9 +753,9 @@ WebUI use EU or on-prem models.
 | Topic | Rule |
 |---|---|
 | HttpClient | named `gateway-chat`, standard resilience handler **removed** (`RemoveStandardResilienceHandler()`, as knowledge §5.3 and the gateway, `src/Fors.ServiceDefaults/Extensions.cs:51-68`); `SocketsHttpHandler` with `PooledConnectionLifetime` 5 min, no automatic decompression |
-| Headers timeout | `Chat:GatewayHeadersTimeout` **15 s** (proposed): a stuck model gives an error, not a long spinner; a long prompt on a large on-prem model must still reach its first event within it (*to verify*, §22). The check's "full 16k-token prompt" is **15,360 prompt tokens + `max_tokens` 1,024**: `ContextTokens` 16,384 minus the answer reserve (§6.3); `scripts/capacity/capacity.py answer-ttft` measures it (`--prompt-tokens` changes it); settled at the P0 integration sync point |
+| Headers timeout | `Chat:GatewayHeadersTimeoutSeconds` **60 s**, the idle timeout: from Fors 0.16.0 the gateway sends a stream's headers with the model's first event, so this is the wait for that event. A stuck model gives an error, not a long spinner; a long prompt on a large on-prem model must still reach its first event within it (*to verify*, §22). The check's "full 16k-token prompt" is **15,360 prompt tokens + `max_tokens` 1,024**: `ContextTokens` 16,384 minus the answer reserve (§6.3); `scripts/capacity/capacity.py answer-ttft` measures it (`--prompt-tokens` changes it); settled at the P0 integration sync point |
 | Idle timeout | `Chat:StreamIdleTimeout` **60 s** between events: the gateway relays a stream as long as the client is connected and has no idle limit (`OpenAICompatibleAdapter.cs:44`), so we impose one |
-| Total | `Chat:MaxAnswerDuration` **240 s** (below Open WebUI's default 300 s client timeout, `ow/env.py:614-618`) |
+| Total | `Chat:MaxAnswerDuration` **240 s** from when the call is sent, the wait for the headers included (below Open WebUI's default 300 s client timeout, `ow/env.py:614-618`) |
 | Retries | one 502/504 retry with the same ceiling and key after `Gateway:RetryDelay` (250 ms) (`GatewayRetryHandler`; Decisions "Gateway release 1 and shared Keycloak as built"): the gateway answers 502/504 only before the first byte, after its own fallbacks; never a wider ceiling, never after the first byte; 403, 404 and 503 are not retried. One retry for a **connection failure** (no response) within 300 ms (B-17) |
 | Client disconnect | `HttpContext.RequestAborted` cancels the gateway read and disposes the response; the gateway accounts it as `ClientCancelled` 499 (`GatewayRequestHandler.cs:418-422`); the partial answer is recorded with `Outcome = cancelled` (§12), with the user's message, the turn's usage of §8.3 (the aborted answer at its prompt estimate) and `AssistantDailyTotals.Cancelled` counted in the same transaction (not built yet: B-48) |
 | Usage and cost | **Every model call of a turn** (condense, long-question condense, query embedding, rerank, answer, follow-ups; cost-attribution §5 C1) yields one usage record: its step (the `x-fors-step` it sent: `condense`, `condense-long`, `query-embed`, `rerank`, `chat-answer`, `follow-ups`), model, input, cached input (`usage.prompt_tokens_details.cached_tokens`, 0 when absent) and output tokens from the final chunk's `usage` (stream) or the JSON body (an embedding's `usage.prompt_tokens`, no output), and its cost, taken in this order: (1) `x-fors-cost-usd` on a complete JSON answer (`GatewayHeaders.cs:20-21`); (2) on a stream, which is always sent with `x-fors-stream-cost: 1` (gateway phase 2; an older gateway ignores it), the SSE comment `: fors-cost-usd=<usd>` (six decimals) the gateway writes just before the closing `data: [DONE]`: `SseReader` reads it as the call's cost and **never forwards it** to kalla-api's clients (§9.1); (3) otherwise an **estimate** from the model mirror's prices (`GatewayModels`, per million tokens: (input − cached) × `InputPerMillionUsd` + cached × `CachedInputPerMillionUsd` (the input price when that is null) + output × `OutputPerMillionUsd`; 0 for a model without prices), marked as estimated. Gateway and estimated cost are stored apart (data-model §2.3 `AssistantDailyUsage`), so a report always says how much of a figure is estimated. A query embedding served from the cache makes no call and records nothing; a call answered with an error status records nothing (the gateway charges no failed request), while a `2xx` answer whose body then can't be used (rerank output that doesn't parse, a condense or follow-up body that fails its check) keeps its usage, since the gateway charged it; a non-streamed call that times out (condense, follow-ups) records nothing, as no usage reaches Källa (the read-back by run id covers it, cost-attribution §6 B7); an aborted stream (client disconnect, idle or total timeout) has neither usage nor cost comment and is recorded with the prompt estimate of §6.3 as input, no output, at an estimated cost (gateway phase 3's read-back by run id, cost-attribution §6 B7, can replace such estimates; §12.4). **Reporting only**: no figure stops a turn; the gateway is the record for charging (it also counts fallbacks and retries Källa does not see), and the split per step joins its usage on `x-fors-run-id` (the message id) and `x-fors-step` (gateway-changes §7.1) |
@@ -817,26 +817,48 @@ both would duplicate sources: the client kind decides, never both.
 | `metadata[i].name` | label: title, heading-path tail, "s. 12–13", modified date (knowledge §10.4) | shown as the citation name |
 | `metadata[i].external` | `true` | without it an `http(s)` source is renamed to its URL (`Citations.svelte:127`) |
 | `metadata[i].page` | 0-based page of that chunk (Open WebUI shows `page + 1`) | – |
-| `document[i]` | the cited chunk text, ≤ 1,000 characters (the text of the document's first chunk in the sources block, §7.2; several cited chunks of one document share one entry, since Open WebUI dedups by `metadata.source`) | the snippet panel; it is stored in Open WebUI's database, governed by the client's data-handling profile |
+| `document[i]` | the cited chunk text, ≤ 1,000 characters, through the output filter with the document's own address allowed (§9.4; the label too) (the text of the document's first chunk in the sources block, §7.2; several cited chunks of one document share one entry, since Open WebUI dedups by `metadata.source`) | the snippet panel; it is stored in Open WebUI's database, governed by the client's data-handling profile |
 | `distances` | omitted | our scores are rank-based; no relevance bar |
 
 Annotation `title` for OpenAI clients = the same label; `url` = the same link. The label's dates follow knowledge §10.4
 (Decisions "Source dates on citations"): `modified`, then `checked` for a crawled page, the word in the turn's language
 (§10.3): "VPN – Fel 809 (2026-03-02, kontrollerad 2026-11-18)", "(checked 2026-11-18)" for an English turn.
 
-### 9.4 Output filter (`AnswerFilter`, exfiltration channels)
+### 9.4 Output filter (`AnswerTransducer`, `AnswerAddresses`; exfiltration channels)
 
-A streaming transducer over `TextDelta`s with **bounded look-ahead** (≤ 2,048 characters held; a construct still
-open at the limit is flushed as plain text with its opener escaped):
+An answer is text, whatever a document, a tool or the model puts in it. One filter serves **every** answer (RAG and
+agent, streamed or not, the test panel), and the passages and titles of documents that a client shows (§9.3). It takes
+the text one character at a time in four steps, and each decides from the characters before it, never from where a delta
+ends, so an answer comes out the same however it is cut. Only what may still change is held, at most 2,048 characters.
+
+**The rule** (design session, 2026-12-23, K-57): default deny. An *address candidate* is a word (no white space)
+that holds `://`, `www.` or `@host.tld`. The word is judged whole, after everything the filter removes is gone, and stays
+only when it is
+
+- `http`, `https` or `www.` with an authority that is exactly a host of *Hosts answers may link to*
+  (`Settings.Chat.allowedLinkHosts`, default `umea.se`, `*.umea.se`) and at most a port, or an e-mail address at such a
+  host;
+- exactly the address of a document found for the question (its address, not its whole host); or
+- exactly an address a tool of this run returned (tools design §6.8).
+
+Every other candidate is **broken** with a backslash before the character that makes it an address (`https\://`, `www\.`,
+`a\@b`), in code as well: no code span is tracked for it, since a difference between our idea of one and the client's
+would be the hole.
 
 | Construct | Action |
 |---|---|
-| Markdown image `![alt](url)`, reference images, HTML `<img`, `<picture`, `<svg`, `<iframe`, `<object`, `<embed`, `<script`, `<style`, `<link`, `<meta`, `<video`, `<audio`, `<source`, `<form`, `<a` | removed (alt text of an image kept in brackets) |
-| Markdown link `[text](url)` / autolink `<https://…>` | kept if the host is a cited source host or on `Settings.Chat.AllowedLinkHosts` (default `umea.se`, `*.umea.se`); else `text` (link removed); `javascript:`, `data:` and `vbscript:` always removed |
-| Bare URL `https://…` | kept for allowed hosts; others wrapped in inline code so renderers do not auto-link them |
-| `[n]` markers | §9.2 |
+| Markdown link | kept only with such a target and a plain text (letters, digits, ordinary punctuation) that names no other address; a title is dropped; else its text stays |
+| Image, active HTML | the image's text in brackets; the tag removed. Every other `<` is an entity, but before a digit, `=` or a space; `<br>` within a line stays |
+| Reference definition, `](` that is no kept link | broken with a backslash |
+| Code block in a language a client may draw or run (html, svg, xml, css, js, mermaid, vega, python …) | its language becomes `text` |
+| What Open WebUI replaces or deletes after us (`◁think▷`, `{{…}}`) | written so that it no longer does; what a client that deletes citations would join is set apart |
+| `[n]` markers | §9.2; a number is ASCII digits |
 
 Counted in `rag.chat.filtered{kind}`. The admin test panel shows the unfiltered model text next to the delivered one.
+The bundled Open WebUI is the second barrier (§4.3): its page loads nothing from other sites (`CONTENT_SECURITY_POLICY`),
+its preview of code does not open by itself, runs nothing and loads nothing (`IFRAME_CSP`, `DEFAULT_INTERFACE_SETTINGS`), a
+citation's text is plain text, and nothing is taken for a model's thinking (`DEFAULT_MODEL_PARAMS`). Check both again when
+Open WebUI's image is bumped: the filter relies on what that version does to the text after it.
 
 ### 9.5 After the answer
 
@@ -962,7 +984,7 @@ asked for, and a request without them gets today's answer byte for byte.
 |---|---|
 | Why | nothing reaches the client before the answer model has started (§4.1), so a streaming client can only show "searching" through condense, retrieval and the model's wait for its first token, which is long for a reasoning model. A client that knows the search is done can say so, and can show the sources while the text is still coming. The step times tell a slow condense from a slow model |
 | Progress chunk | with `kalla.progress: true` and `stream: true`, a turn that gets a model answer starts its stream with one chunk in the `kalla` chunk's shape (§3.8): `{"id":…,"object":"chat.completion.chunk","created":…,"model":…,"choices":[],"kalla":{"progress":"writing"}}`. It is written and flushed **after step 13's checks have passed** (§4.1: the gateway has accepted the answer call, and its status, residency and delegation echo are checked) and before the role chunk |
-| Why there | every refusal still comes as an HTTP error before the first byte (§3.6): a spent budget or an unusable key refuses the answer call itself, at step 13. Written before the call was opened, the chunk would turn those refusals into error chunks inside a `200` stream. The gateway starts its own response when the provider has accepted the call, before the first event, so the chunk still comes ahead of a reasoning model's wait |
+| Why there | every refusal still comes as an HTTP error before the first byte (§3.6): a spent budget or an unusable key refuses the answer call itself, at step 13. Written before the call was opened, the chunk would turn those refusals into error chunks inside a `200` stream. From Fors 0.16.0 the gateway starts its own response with the model's first event (so that a stream that fails at once falls back), so the chunk comes ahead of a reasoning model's text only where the provider sends an event before it. Whether to write it earlier is open (#1675) |
 | Sources in it | when the request also asked for `kalla.related_documents` with 1 or more, the progress chunk carries that list (§9.7) without `cited` and `number`, which are not known yet. The first `kalla` chunk after the text carries the list again, complete. Without `related_documents` the progress chunk has `progress` only |
 | No chunk | a fixed text (not found, unavailable; §10) and a refused turn have no progress chunk; a conversational message that gets a model answer has one, without sources (`related_documents: []` when that list was asked for). A non-streamed request ignores `progress` |
 | Order | progress chunk → role chunk → content → final chunk → `kalla` chunk(s) → usage → `[DONE]`. An error after it is §9.6's error chunk, as after any first byte |
@@ -1631,7 +1653,7 @@ Moved to [`../archive/design-history/chat-api.md`](../archive/design-history/cha
 - That the gateway's usage-only final chunk keeps `choices: []` for every provider adapter (Anthropic and Responses
   bridge translations, `ResponsesBridge.cs:371`), so our parser does not mistake it for content.
 - BGE-M3 exact cosine over ≤ 2,000 decrypted attachment chunks within 5 ms (P2).
-- Gateway headers timeout 15 s (§8.3): TTFT p99 of the slowest pilot answer model for a full 16k-token prompt
+- Gateway headers timeout 60 s (§8.3): TTFT p99 of the slowest pilot answer model for a full 16k-token prompt
   (15,360 prompt tokens + `max_tokens` 1,024) stays below it; `capacity.py answer-ttft` is ready, the run waits for the
   pilot models (H8).
 - Condense: share of follow-ups the §5 heuristic skips and the retrieval recall of skipped vs condensed follow-ups on

@@ -18,6 +18,15 @@
       "minimum": 1,
       "maximum": 2147483647
     },
+    "baseVersion": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The applied version's number the rollback was asked for on: another one applied meanwhile fails the command (site_profile.version_conflict). Absent = whatever is applied is replaced.",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
     "decidedBy": {
       "type": [
         "string",

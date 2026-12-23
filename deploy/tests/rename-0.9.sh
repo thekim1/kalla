@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The variables of a Portainer stack from before 0.9.0, renamed the way 0.9.0's upgrade note (and Fors 0.12's guide,
-# "Portainer") tells an operator to, for the upgrade tests (portainer-upgrade.sh, portainer-upgrade-boot.sh):
+# "Portainer") tells an operator to, for the upgrade test portainer-upgrade.sh:
 #
 #   - UME_RAG_* becomes KALLA_*, RAG_*_IMAGE becomes KALLA_*_IMAGE, then UME_* becomes FORS_* (in that order, so that
 #     none becomes FORS_RAG_*), as deploy/upgrade/upgrade-to-0.9.sh does to a Compose .env;

@@ -115,7 +115,7 @@ bundled Keycloak's realm, `https://localhost:7411/realms/fors`, and the AppHost 
 client secret; the client ID `kalla-admin` is set by the AppHost and shows as locked. Remove both settings to go back.
 
 Service ports (launch profiles): api `https://localhost:7401`, worker `7403`, admin API `7402`, fake gateway `7404`, the
-hosted MCP server `mcp-kommun` `7405`. The admin UI is on `https://localhost:5174`, beside the gateway's 5173, so both
+hosted MCP servers `mcp-kommun` `7405` and `mcp-evenemang` `7406`. The admin UI is on `https://localhost:5174`, beside the gateway's 5173, so both
 stacks can run side by side. Container ports are fixed too: Open WebUI `http://localhost:7410`, Keycloak
 `https://localhost:7411`, Postgres `7412`, parser `7413`, ClamAV `7414`, Redis `7415` (when `Redis:Enabled`), renderer
 `7417` (WebSocket, the path is secret), and with `E2E:Enabled` the browser tests' static website `fixture-site` on
@@ -127,6 +127,34 @@ as the realm's `kalla-tools` client (its secret is the `tools-client-secret` par
 audience `kalla-mcp-kommun`; loopback stands for the deployment's `mcp` network (`Tools:HostedNetworks`). With
 `Oidc:Authority` set, the server takes tokens of that provider. Deployments run it as `kalla-mcp-kommun`, the `mcp`
 profile of `deploy/compose.rag.yaml`.
+
+**The holiday calendar's server.** `mcp-evenemang` (`kalla-mcp-evenemang`) runs beside it in the same way, with the
+client, role and client scope `kalla-mcp-evenemang` in the realm. Its one tool, `search_events`, answers from a file here
+and never from the municipality's site: `Events:SourceFile` is `tests/Kalla.Mcp.Evenemang.Tests/Fixtures/events-page.html`,
+whose events are invented, and `Events:Now` starts the server's clock at 2026-12-22 08:00, since the events end on
+2027-01-10. The clock runs on from there, so after six hours the answers say that the calendar is old and after three days
+the tool answers with an error: restart `mcp-evenemang` in the dashboard. Both settings are refused outside Development.
+To try the tool, register the server under *Tool servers* with `https://localhost:7406/mcp`, the scope
+`kalla-mcp-evenemang` and *returns text written by others*, then approve the tool and give a department access.
+
+A deployment has neither setting: the server then fetches the page at `Events:SourceUrl` (default: the municipality's
+calendar) when it starts and every `Events:RefreshMinutes` (60, from 15 to 300), and keeps the last good copy in memory.
+**The AppHost, both launch profiles and the tests never do**: the first two use the file, and the tests have a web site of
+their own in the test process. `dotnet run --no-launch-profile`, the built program started by itself and an image run by
+hand do fetch the real page, at once: give them an `Events:SourceUrl` of your own. To see the server read the real page, once and by hand,
+start it alone and empty the two settings:
+
+```bash
+dotnet run --project src/Kalla.Mcp.Evenemang --launch-profile http -- \
+  --Events:SourceFile= --Events:Now= --Mcp:Authority=http://localhost/none
+```
+
+That is one request at the start and one an hour for as long as it runs, and after a failure sooner (5, 15 and 30
+minutes), so stop it when you have seen the log:
+*Read the calendar from its page*, with the number of rows, or *The calendar's page was not taken* with what was missing.
+`http://localhost:5406/health/ready` says *Healthy* or *Degraded* accordingly. The address given as the sign-in provider
+answers nothing, so the tool itself cannot be called this way. `--Events:SourceUrl=http://localhost:<port>/<page>` reads a
+page you serve yourself; plain `http` is accepted in Development only.
 
 ## Keycloak test realm
 
@@ -147,9 +175,9 @@ design §11). Every test user has the same password, the `dev-user-password` par
 
 Clients: `kalla-admin` (the admin BFF, code + PKCE), `kalla-api-dev` (client credentials, roles `Knowledge.Read.All` and
 `Chat.Invoke.All`), `kalla-chat-dev` (public, PKCE, loopback redirect, scopes `Chat.Use`, `Knowledge.Read`, `Mcp.Use`),
-`open-webui-dev`, `kalla-tools` (client credentials: the tool hub's identity, with the optional scope
-`kalla-mcp-kommun`) and `kalla-mcp-kommun` (the hosted MCP server's audience, with no secret of its own). The
-confidential clients' secrets are AppHost parameters as well.
+`open-webui-dev`, `kalla-tools` (client credentials: the tool hub's identity, with the optional scopes
+`kalla-mcp-kommun` and `kalla-mcp-evenemang`), and those two (the hosted MCP servers' audiences, with no secret of their
+own). The confidential clients' secrets are AppHost parameters as well.
 
 ## Fake gateway
 

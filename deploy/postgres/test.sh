@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Image test for kalla/postgres (repo-and-deployment §5.2; CI job `images` in .github/workflows/verify.yml).
 # Runs the image hardened as in Compose (uid 999, read-only root file system, tmpfs /tmp and /var/run/postgresql, no
-# capabilities) with deploy/postgres/postgresql.conf, then checks pgvector, an HNSW build on 1024-dim vectors,
-# pg_stat_statements, wal_compression=lz4, TLS, WAL archiving with pgBackRest from inside the container (stanza-create,
-# check), a full backup through `docker exec`, and a restore in a one-off container of the same image.
+# capabilities) with deploy/postgres/postgresql.conf, then checks pgvector and its update in an existing database
+# (update-extensions.sql), an HNSW build on 1024-dim vectors, pg_stat_statements, wal_compression=lz4, TLS, WAL
+# archiving with pgBackRest from inside the container (stanza-create, check), a full backup through `docker exec`, and a
+# restore in a one-off container of the same image.
 # init.sql and pg_hba.conf are stream B's (P0 #6), so the test uses the bootstrap superuser and writes its own minimal
 # pg_hba.conf.
 #
@@ -11,7 +12,7 @@
 set -euo pipefail
 
 image="${1:-kalla/postgres:latest}"
-expected_vector=0.8.7
+expected_vector=1.0.0
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 id="kalla-pgtest-$$"
 work="$(mktemp -d)"
@@ -111,6 +112,36 @@ sql "$main" -c 'CREATE EXTENSION IF NOT EXISTS vector' >/dev/null
 v="$(sql "$main" -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'")"
 [ "$v" = "$expected_vector" ] || fail "vector extversion is '$v', expected $expected_vector"
 ok "vector $v"
+
+# The extension's update as kalla-roles runs it (deploy/postgres/update-extensions.sql). The image has no script that
+# installs an older version, so the database is first put back to 0.8.7: 1.0.0 added one function. A new pgvector
+# replaces this step by what its own update script adds.
+update_extensions() { sql "$main" -f - < "$here/update-extensions.sql"; }
+sql "$main" <<'EOF' || fail "could not put the extension back to 0.8.7"
+ALTER EXTENSION vector DROP FUNCTION vector_dims(sparsevec);
+DROP FUNCTION vector_dims(sparsevec);
+UPDATE pg_extension SET extversion = '0.8.7' WHERE extname = 'vector';
+EOF
+u="$(update_extensions)" || fail "update-extensions.sql failed on a database at 0.8.7"
+[ "$u" = "updated the vector extension from 0.8.7 to $expected_vector" ] || fail "update-extensions.sql printed '$u'"
+u="$(update_extensions)" || fail "update-extensions.sql failed on a current database"
+[ "$u" = "vector extension $expected_vector is current" ] || fail "update-extensions.sql printed '$u' the second time"
+[ "$(sql "$main" -c "SELECT vector_dims('{1:1}/3'::sparsevec)")" = 3 ] || fail "the update did not add 1.0.0's function"
+ok "update-extensions.sql updates 0.8.7 to $expected_vector, and changes nothing the second time"
+# set_vector VERSION: only the recorded version, as a database of another release has it.
+set_vector() { sql "$main" -c "UPDATE pg_extension SET extversion = '$1' WHERE extname = 'vector'"; }
+# A rollback: ragdb's extension is newer than the server's. A warning, and no failure.
+newer="${expected_vector%%.*}.10.0"
+set_vector "$newer"
+u="$(update_extensions 2>&1)" || fail "update-extensions.sql failed on an extension newer than the server's: $u"
+grep -q "ragdb has $newer and this database server offers the earlier $expected_vector" <<< "$u" || fail "update-extensions.sql printed '$u' on a newer extension"
+[ "$(sql "$main" -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'")" = "$newer" ] || fail "a newer extension was changed"
+# A version that can't be compared stops, with a message.
+set_vector 2-dev
+if u="$(update_extensions 2>&1)"; then fail "update-extensions.sql accepted the version 2-dev: $u"; fi
+grep -q "not numbers and dots" <<< "$u" || fail "update-extensions.sql printed '$u' on the version 2-dev"
+set_vector "$expected_vector"
+ok "update-extensions.sql leaves a newer extension with a warning, and stops at a version it can't compare"
 
 # HNSW on 1024-dim vectors (the BGE-M3 dimension). The reference to i makes each row's vector its own random draw.
 sql "$main" <<'EOF' || fail "HNSW build failed"

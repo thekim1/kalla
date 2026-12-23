@@ -31,6 +31,8 @@ truth.
 | `v0.13.0` (2026-12-03) | **P2 waves 3 to 6**: skills, hosted MCP tool servers with approvals, grants and drift, and the agent loop (B-84 to B-107, A-56); `/mcp` with *Access over MCP* on the Sharing tab (B-95, #1190); the admin assistant with thirteen read tools and its *Writes* switch shipped off (B-108 to B-115, A-57 to A-59); the handbook and Help, its search off by default, recall@5 86.5% (A-60 to A-62, B-116 to B-118); e-mail with attachments as child documents (A-48, B-104), site-profile learning (A-45), publish plans as a table (A-52, B-102), the worker split (#511); on Fors `v0.14.0` |
 | `v0.14.0` (2026-12-11) | **Ingestion breadth and the security updates**: one crawl frontier and one request per page for every source (A-50), a rendered page as one visit (A-54), embedding concurrency that adapts to the gateway (A-53), legacy and macro-enabled Office files (A-47, A-49), site profiles learned again after a redesign with proposals to approve or reject (A-46, B-101); the handbook search on by default, recall@5 83.3% (K-12); the docs by reader (K-7 to K-11); the flaky-test fixes (K-13 to K-19); .NET 10.0.16 and the images' Debian, ClamAV and glibc fixes; on Fors `v0.15.0` |
 | `v0.14.1` (2026-12-13) | **One crawl releaser, the database image kept, and the image-scan fixes**: one releaser paces every host for all the sources that crawl it, one fetch per page (A-51, with #1423's `Crawl-delay` from the first request); a release reuses the previous `kalla/postgres` image when nothing it is built from changed, so this update leaves the database running (K-20, #1469); the parser on Debian's snapshot of 2026-12-09 with LibreOffice 26.8.3 (#1454), the renderer's Ubuntu fixes and Node 26.15.0 (#1463); rolling from 0.14.0; on Fors `v0.15.0` |
+| `v0.15.0` (2026-12-23) | **Personal-data decisions, the self-learning crawl and Fors 0.16.0**: approve, false positive and reject in the personal-data review (K-33 to K-35, K-53), a website learned again with its changes shown, one-click restore and rejected proposals that stay rejected (K-45 to K-48, K-67), content kept when a website starts to need a sign-in (K-59), *Platform → Health* (K-1), backup and restore of the Portainer stack (K-32), telemetry variables and alerts of its own (K-31), audit and quarantine retention (K-43), pgvector 1.0.0 updated by the deployment (K-52); on Fors `v0.16.0` |
+| `v0.15.1` (2026-12-23) | **A security release**: one strict rule for what an answer may link to (K-57), the bundled Open WebUI loads nothing from other sites and runs no code from an answer (#1692), and the events server reads the page every hour, not deployed yet (K-55); on Fors `v0.16.0` |
 
 What is left before go-live is live work, and every step of it waits on an input from people. **P2 code is built
 beside it since `v0.9.0`** (user, 2026-11-20; Decisions "P2 starts before go-live"): *P2 Broaden* below.
@@ -47,7 +49,7 @@ T2–T6; they fix what the team reports and answer questions.
 | # | Step | Input it waits on | Owner | Status |
 |---|---|---|---|---|
 | T0 | The gateway with Källa's integration and its three credential keys (`rag-api`; `rag-admin` with `organisation.read`, `usage.read`; `rag-worker` capped at `OnPrem`+`Eu`), the EU chat and embedding models, DoIT's department and team, and an assigned key for the assistant and the knowledge base (`docs/production-setup.md` *Gateway credential keys*) | the gateway deploy | user | **done** with the 0.5.0 deployment (user, 2026-11-21) |
-| T1 | Källa `v0.5.0` deployed as one Portainer stack with the gateway (`docs/portainer.md`; Keycloak realm, Open WebUI, ClamAV on), checked with its read-backs. It moves to `v0.9.1` on Fors `v0.12.2` in one update, with no SQL by hand (`docs/portainer.md`, *Upgrade*); `thekim1` does the upgrade (user, 2026-11-21; #920) | T0 | user | **deployed** (user, 2026-11-13: "0.5.0 deployed fine", with the Portainer stack and the `openwebui` and `clamav` profiles); read-backs to confirm |
+| T1 | Källa `v0.5.0` deployed as one Portainer stack with the gateway (`docs/portainer.md`; Keycloak realm, Open WebUI, ClamAV on), checked with its read-backs. It moves to `v0.9.1` on Fors `v0.12.2` in one update, with no SQL by hand (`docs/portainer.md`, *Upgrade*); `thekim1` does the upgrade (user, 2026-11-21; #920). Every stack is past `0.11.0` (user, 2026-12-22); the next update is `v0.15.0`, its old gateway keys replaced first | T0 | user | **deployed** (user, 2026-11-13: "0.5.0 deployed fine", with the Portainer stack and the `openwebui` and `clamav` profiles); read-backs to confirm |
 | T2 | The test group's accounts (Keycloak or the gateway's sign-in) and their Open WebUI access; DoIT's admin in the admin UI | T1 | user | open |
 | T3 | DoIT's documents: the source inventory, then an upload knowledge base `support` (`internal`) with preview, first sync, run reports and the personal-data report (`02-knowledge-base.md` §5) | DoIT's files | user | open |
 | T4 | Assistant `support`: the instructions of `04-assistant.md` §3, the knowledge base's key (V39), general knowledge `fallback`, a not-found text with the real escalation links; checked in the test panel with about twenty anonymised or invented tickets | T3 | user | open |
@@ -82,34 +84,20 @@ table says "user".
 
 ## Meanwhile: work that needs no input
 
-The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broaden* below): waves 1 to 6 are released,
-`v0.14.0` shipped K-2 to K-19 and wave 3's A-46, A-47, A-49, A-50, A-53, A-54 and B-101, and `v0.14.1` A-51 and K-20;
-the rest of wave 3's ingestion items (A-55) is held. **Flaky tests** (user, 2026-12-06;
-[`proposals/flaky-tests.md`](proposals/flaky-tests.md)): K-13 to K-19 are done (the repeat commands, the measurement and
-the fixes by cause). **Postgres image reused** (user, 2026-12-12; #1469): K-20 is done (`v0.14.1`), a release keeps the
-previous `kalla/postgres` image when nothing it is built from changed, so a stack update no longer restarts the database
-for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-29, of which K-21 is still ready
-and K-26 is done, the faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's
-given-up page, the assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling
-update of the profile services, the releaser's query cost, the docling evaluation, and the job lease number (K-30, its
-design lines in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31, done), the
-Portainer stack's tested backup and restore (K-32, done), the personal-data review's steps 2 to 4 (K-33 to K-35,
-done), the adaptive embedding limit's baseline per batch size (K-36), crawled pages counting towards
-persistent-failure (K-37, after K-30), `.markdown` uploads (K-38), a stale execution's failure-count reset and abandon
-fenced (K-39); the three admin-page points joined K-26. **Crawl run report** (user, 2026-12-14): the report's failures
-by reason, traps, `lastmod` skips and deletions, from what the run already stores, on the run page (K-40, done;
-connectors §5.5); exclusions, duplicates, short pages and noise stay later. **Issue triage** (user, 2026-12-15): the
-admin assistant's page context sends the page's default tab too (K-41, done). **Issue triage** (user, 2026-12-18):
-`search_handbook` puts the open tab's file first (K-42, done, #1551). **Issue triage** (user, 2026-12-20): the audit
-log's and quarantined files' retention applied, the preview budget off the page (K-43, done, #1601), and the admin follow-ups
-of K-26 (K-44, done). **User, 2026-12-21:** pgvector 1.0.0, with the extension updated by the deployment itself (K-52,
-#1626), and *Reject* offered on a document already approved or marked a false positive (K-53, #1639). **Self-learning crawl** (user, 2026-12-20;
-[`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)): a re-learning that proposes instead of
-replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45), the source
-preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47), what
-learning did on the run page and in the profile's history (K-48), a parse-rule page with a preview of an unsaved rule
-(K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51). Beside them,
-what is open without an input:
+The code work is the item queue ([`work/items/`](work/items/README.md)): each item file holds its own status, and
+`python3 -I scripts/plan-entries.py queue --all` lists them. What each release shipped is in *Done* above; what `main`
+has built since `v0.15.1` is in [`changes/`](../changes/README.md) (`python3 -I scripts/unreleased.py show`). Open, by
+theme:
+
+| Theme | Open items |
+|---|---|
+| **Sources that need a sign-in** (user, 2026-12-22, #1658; [`proposals/signed-in-sources.md`](proposals/signed-in-sources.md)) | Today's faults at a sign-in wall are fixed (K-59); next are closed sources with rules that follow the content (K-60 to K-62), the first credentials (K-63, K-64) and a spike of single sign-on (K-65) |
+| **Events tool** (user, 2026-12-22, #1655; [`proposals/events-tool.md`](proposals/events-tool.md)) | The server, its hourly fetch and the event's link in the answer are built; left are the deployment, off by default (K-56), and a live run that waits for the user (K-58) |
+| **Self-learning crawl** (user, 2026-12-20; [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)) | A parse-rule page with a preview of an unsaved rule (K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51) |
+| **Faults** | A flaky accessibility case (K-21); a personal-data decision that is audited but dropped (K-66, #1617) |
+| **Held** (user, 2026-11-29) | The renderer's asset cache (A-55) |
+
+Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
@@ -152,7 +140,7 @@ nearly done.
 
 **Waves 1 to 6 are built and released** (`v0.10.0` to `v0.14.1`, in *Done* above): assistants and answer quality,
 the rest of the assistants, tools and MCP with ingestion breadth, the admin assistant, its writes (shipped off) and the
-handbook (its search off by default). Their item tables, status lines and the design answers given on the way are in
+handbook (its search on by default since `v0.14.0`). Their item tables, status lines and the design answers given on the way are in
 [`archive/design-history/roadmap.md`](archive/design-history/roadmap.md). **Open from wave 3**, in
 [`work/items/`](work/items/README.md): the ingestion-breadth item A-55, held (A-46, A-47, A-49, A-50, A-53, A-54 and
 B-101 shipped in `v0.14.0`, A-51 in `v0.14.1`), and the live checks of B-94 (to-verify #52, the status events in a real Open WebUI) and B-95 (to-verify #187, Claude as

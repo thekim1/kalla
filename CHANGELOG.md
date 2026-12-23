@@ -6,6 +6,461 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
+## 0.15.1 (2026-12-23)
+
+**A security release: what an answer may link to, load and run.** An answer is text, whatever a document or a model
+puts in it. Källa now checks every address in an answer by one strict rule, and the bundled Open WebUI loads nothing
+from other sites and no longer opens a preview of code by itself. **Update every installation**, first of all one that
+uses Open WebUI. The handbook search's recall@5 on this release's handbook is **82.5%** (Swedish 79.4%, English
+85.7%). No migration and no variable changes, on **Fors 0.16.0** as 0.15.0. **Rolling update: yes** from 0.15.0, and
+**the database keeps running**: this release names 0.15.0's `kalla/postgres` image ([upgrade
+guide](docs/upgrade-guide.md#0151)).
+
+### Security
+
+- **Security: only allowed addresses are clickable in an answer** (#1655): the check of what an answer may show is
+  rewritten and holds for every answer, streamed or not, with or without tools, and in the test panel. A web or e-mail
+  address stays clickable only when it goes to an allowed host or is exactly the address of a document found for the
+  question. The rest of a document's site is no longer allowed with it: add the site under *Settings → Chat*, *Hosts
+  answers may link to*, to allow all of it. Every other address shows as plain text, in code as well, where the
+  backslash that keeps it from becoming a link can show. A code block in a language that an app may draw or run (for
+  example `mermaid`, `html` or `python`) is shown as plain text. The passage and the titles that Open WebUI shows for
+  a source follow the same rule. A streamed answer now comes out the same as one delivered whole. Update to this
+  release.
+- **Open WebUI loads nothing from other sites, and code in an answer is shown, not run.** The preview of HTML and SVG
+  code no longer opens by itself, runs no script and loads nothing. The text behind a citation is shown as plain text.
+
+### Added
+
+- **A link from a tool reaches the reader** (#1655): an answer may also show an `https` address that one of its own tool
+  calls returned in a field named `url`, such as an event's page, exactly as the tool gave it. Look at the `url` fields
+  of a tool before you approve it ([tools](docs/tools.md#links-in-the-answer)).
+- **The holiday calendar's tool server reads the real page** (#1655): `kalla-mcp-evenemang` fetches the municipality's
+  page *Händer på lovet* when it starts and then every hour (`Events:RefreshMinutes`, 15 to 300), and keeps the last
+  good copy in memory; a question never starts a fetch. An answer that fails, is slow, is over 2 MiB, is a redirect or
+  no longer looks like the calendar leaves the old copy in place, and a calendar that suddenly has no coming events is
+  taken only when the next fetch says the same. After a failure the server tries again in 5, 15 and 30 minutes and
+  keeps the site's `Retry-After`. The metrics `rag.mcp.events.fetch` (by `outcome`) and `rag.mcp.events.age`, a
+  warning in the log and *Degraded* on `/health/ready` say when something is wrong. No deployment starts the server
+  yet.
+
+### Fixed
+
+- **Everyday text in answers** (#1655): `<` before a number, a space or `=` shows as `<` in Open WebUI, `<br>` within a
+  line is a line break, and a link with a title keeps the link.
+
+## 0.15.0 (2026-12-23)
+
+**Personal-data review with decisions, a crawler that learns websites and keeps what it has, and Fors 0.16.0.** A
+document flagged for personal data is approved, marked as a false positive or rejected, and a rejected one leaves the
+search at once. When a website is redesigned, Källa learns it again, shows what that changed, and one click restores
+the version before; when a website starts to ask for a sign-in, its content stays. *Platform → Health* shows every
+deployed part, the Portainer stack has a tested backup and restore, and Källa's telemetry has variables and alerts of
+its own. The database image carries pgvector 1.0.0. The handbook search's recall@5 on this release's handbook is
+**82.5%** (Swedish 79.4%, English 85.7%). **Rolling update: no**: the database restarts once with its new image. Seven
+migrations; no variable is required. **Before the update, replace gateway keys that begin with `ume-sk-`**: Fors
+0.16.0 refuses them ([upgrade guide](docs/upgrade-guide.md#0150)).
+
+### Added
+
+- **Personal-data decisions: approve and false positive** (#1376): a document flagged for personal data is decided with
+  *Approve* (the personal data is real and may be shown) or *False positive* (what was found is not personal data, with
+  the kinds that were wrong ticked), each with a reason of at least 10 characters, on the knowledge base's *Documents*
+  tab and in the source's personal-data report. The decision is stored on the document and audited as `pii.clear` with
+  the verdict; a later version flagged with more personal data than the version decided on reopens the review. The
+  report now covers every source in a public knowledge base, with a *Decision* column and an *Only not reviewed*
+  filter, and *Needs attention* on *Home* counts the same documents. A document cleared before the upgrade becomes
+  approved, unless a later version was flagged again.
+- **Personal-data decisions: reject** (#1376): a document can now be rejected in the personal-data review, with a reason
+  of at least 10 characters, on the knowledge base's *Documents* tab and in the source's personal-data report. A
+  rejected document leaves the search at once in every knowledge base, public or not, and every later version of it
+  stays out, whatever personal data it holds, until someone approves it or marks it as a false positive; a document
+  approved before reads as not cleared once rejected. For a page of a website source the dialog offers to add the
+  page's addresses to the source's excluded addresses, so it is no longer fetched. The decision is audited as
+  `pii.reject`, and a version kept out because of it has the run reason `pii.rejected`. Decisions on one document now
+  take effect in the order they were made, even when they are carried out in another order: an older one changes
+  nothing.
+- **False positives per type on Settings → Personal data** (#1376): below the flag rules, platform administrators see,
+  for each kind of personal data, how many documents a person marked as a false positive in the last 90 days with that
+  kind among the wrong ones, and the newest 50 of them with links to the document and its source
+  (`GET /api/pii/false-positives`, platform administrators only). A document counts by its latest decision; the list is
+  a report and changes no rule.
+- **Platform → Health** (#1366): a page for platform admins that lists every deployed part with its state, version and
+  last heartbeat: kalla-api per slot, kalla-admin, each worker, the parser, the renderer and ClamAV as the workers
+  report them, `kalla-mcp-kommun` when it is registered, Postgres (the last migration applied) and the AI gateway. Each
+  .NET service writes its own row of `config."ServiceInstances"` every 30 seconds; a part without one for 2 minutes is
+  *silent*, and instances of one service on different builds are flagged *Version mismatch*. Home shows an attention
+  item when a part is unhealthy, or silent without a newer instance replacing it. Rows of gone instances are purged
+  after 24 hours. Open WebUI and the proxy stay with the host's monitoring.
+- **The run page counts failures, traps and removals:** a website run's report adds *Failures by reason* (each
+  reason's count with up to ten example addresses, and the broken links on a line of their own), *Traps* and the pages
+  not requested because their sitemap entry had not changed. Every run that proposes a removal adds *Deletions*: per
+  reason, how many are waiting, removed, kept, dropped or replaced by a later run. A failure's reason filters the run's
+  documents to it. The admin assistant's `get_run` returns the counts without the example addresses.
+- **What learning did is shown:** the page of a website's run has a *Site profile* card: for each website, how the
+  pages read before the run and in it, what changed, and whether the profile was learned again and with what result.
+  *Settings → Site profiles* shows each profile's *History*: every version with who made it and put it to use, its
+  check, why it was not used at once, and the run it was learned after.
+- **Site profiles, one-click restore:** *Restore the previous version* puts back the version used before the current
+  one. When another admin has changed the profile in the meantime the change is refused with a message, and a second
+  change while the first is still being carried out is refused instead of being dropped without a word. After a
+  change, the list says when it has taken effect or why it has not.
+- **Add source, Preview:** the preview of a website Källa has no site profile for now learns one, from up to about 60
+  more of the website's pages, and shows the text with it (#160): "Learned from 40 sampled pages; saved when the source
+  first fetches". Nothing is saved by the preview; the source's first fetch learns the website again and saves the
+  profile. The pages are read in the website's own pace and the preview still ends within two minutes. When too few
+  pages could be read, or there was too little time, the built-in preset is shown with the reason. With
+  `Crawl:LearnSiteProfiles` off the preview doesn't learn either.
+- **A document's details show how well it was read** (#1651): the panel a document's name opens on a knowledge base's
+  *Documents* tab has a *Parse quality* section with the latest reading (method and share of the pages, rule, score,
+  OCR confidence, tables, empty pages) and up to four earlier ones, and `GET /api/documents/{id}` returns them as
+  `parseObservations`. Each reading now records the applied parse rule, the parser's build, the number of tables, and
+  the full file type and method, which were cut to 30 characters; processing one web page or text file again records a
+  reading too. Readings from before the update stay as they were until the retention removes them.
+- **A tested backup and restore for the Portainer stack** (#1379): `deploy/backup-stack.sh --project <stack> --to
+  <dir>` dumps Källa's and the gateway's databases, copies the uploads as stored and writes a manifest of the release
+  and the images; it exits non-zero with one `backup-stack: FAILED` line for the scheduler. `deploy/restore-stack.sh`
+  restores the escrow set into new volumes, then, once the stack runs at the backup's release, the databases, the
+  gateway's credential keys for Källa (written again from the restored database), the uploads, and queues a
+  reprocess or a sync of every active source. `escrow-keys.sh` also takes the cache and crawl key peppers, the tool-call
+  audit key, Open WebUI's key for kalla-api and, in a Portainer stack, the gateway's pepper and Data Protection
+  certificate. The release runs `deploy/tests/portainer-restore.sh` after the Portainer boot test. Open WebUI's
+  chats are not backed up.
+- **Monitoring over OTLP: Källa's own telemetry variables, queue and backup gauges, and an alert list** (#1374).
+  Källa's services read `KALLA_OTEL_ENDPOINT` and `KALLA_OTEL_TRACES_SAMPLER`/`_ARG` (default
+  `parentbased_traceidratio`, 0.1); in the Portainer stack the endpoint falls back to the gateway's
+  `FORS_OTEL_ENDPOINT`, and the sampler never does, so each product's rate is its own. On a Compose host the
+  gateway's `FORS_OTEL_*` are no longer read and are listed as retired. kalla-admin emits `rag.jobs.queued` and
+  `rag.jobs.age` by class (the ready jobs and the longest wait since one became ready) and, where the backup overlay
+  sets `Backup:StatusFile`, `rag.backup.age`, `rag.backup.wal_archive_age` and `rag.backup.status_age` by Home's
+  rules. `deploy/otel/collector-kalla.example.yaml` is an example pipeline for both products' metrics and logs, and
+  the runbook has an *Alerting* section.
+- **Uploads take the `.markdown` extension** (#1537): a file named `.markdown` is accepted by the upload pickers and
+  the admin API and read as Markdown, as a `.md` file is.
+- **A tool for the municipality's holiday calendar, in development only so far** (#1655): the new tool server
+  `kalla-mcp-evenemang` has one tool, `search_events`, which finds the holiday activities of *Händer på lovet* by day,
+  weekday, weekend, category, price and words, and says how far the calendar reaches and how old its copy is. It works
+  out the days itself, never fills in an activity that is not there, masks phone numbers and e-mail addresses in the
+  organisers' texts, and links only to the calendar's own site. In the development stack it reads a file of invented
+  activities. It does not fetch the real calendar yet, and no deployment runs it, so nothing changes for you.
+
+### Changed
+
+- **On Fors 0.16.0**, from 0.15.0: the Portainer stack pins the gateway's 0.16.0 images. The gateway can post alerts
+  to Teams or Slack (`FORS_ALERT_WEBHOOK_URL`, `FORS_ALERT_WEBHOOK_FORMAT`), skips a provider whose account does not
+  work, and no longer accepts the names from before Fors. Its integration contract loses only the old copy of the
+  model facts. From 0.15.1 come GDM prices from GDM's model status API and Riksbanken's daily SEK/USD rate as a choice
+  per GDM provider.
+- **A slow model's streamed answer is not cut off.** The gateway now sends a stream's headers with the model's first
+  event, so Källa waits 60 seconds for them instead of 15 (`Chat:GatewayHeadersTimeoutSeconds`). The wait counts
+  towards the answer's whole limit (`Chat:MaxAnswerDurationSeconds`, 240 seconds). In the metric
+  `rag.chat.stage.duration`, the stage `gateway_headers` now includes the model's time to its first event.
+- **The database image carries pgvector 1.0.0** (from 0.8.7; #1626), and the deployment updates the extension in an
+  existing database itself. In the Portainer stack and on a Compose host the one-shot `kalla-roles` runs `ALTER
+  EXTENSION vector UPDATE` before the migrations; `rolling-update.sh --with-postgres` and the Kubernetes `deploy.sh`
+  ran it already. It changes nothing when the version is current, and a failure stops before the migrations. The search
+  finds the same documents as before, as fast as before, and no index is rebuilt.
+- **Site profiles, a rejected proposal stays rejected** (#1650): when a website is learned again with a result that a
+  platform admin has already rejected, nothing is proposed and *Needs attention* gets no new item. The run's
+  *Site profile* card says which version it was rejected as. Once another version of the profile is in use, the same
+  result can be proposed again.
+- **Site profiles:** a website's profile that a platform admin edited by hand is never replaced by itself when Källa
+  learns the website again; the learned profile waits as a proposal. So does one that would change how pages are told
+  apart or which files are fetched, and the proposal says why it waits. What the sample pages cannot show (the ignored
+  parameters, excluded file types and `lastmod` setting of the profile in use, and its rule for page identity when too
+  few pages answered to check it) is kept. Learning needs at least ten different pages of the website read within its
+  time limit: with fewer, or when it fails, the website keeps the profile or preset it has and the next try waits a
+  week; a website without a profile is then listed under *Settings → Site profiles* with none yet, where its first
+  profile can be saved. The run that set a new learning off records its outcome in its report.
+- **A wrong personal-data decision is corrected directly** (#1639): a document that was approved or marked as a false
+  positive offers *Show highlights* and *Reject*, on the knowledge base's *Documents* tab and in the source page's
+  personal-data report. A later version flagged with more personal data still offers all the decisions.
+- **The audit log is kept as long as its setting says** (#1601): each night entries of the audit log, and the records
+  of tool calls and of changed tool definitions, older than *Audit log kept (days)* (default 730, at least 90 whatever
+  is stored) are removed, and a night that removed some adds one entry by `system:retention` with the count. An empty
+  setting keeps them for ever. *Quarantined files kept (days)* now sets the removal date of each file the malware scan
+  holds back from then on; files already held keep theirs. The *Preview budget (USD)* is no longer on the *Processing*
+  settings, since no preview uses a language model yet; the value stays saved and the API still reads and writes it.
+- **Quarantined files are removed when their date has passed** (#1636): each night the worker removes the files the
+  malware scan held back whose *Deleted on* date has passed (*Quarantined files kept (days)*, 30 by default) from the
+  source's quarantine, and their stored copy is purged after *Deleted files kept (days)*, so a restored backup still
+  finds it. Until now nothing removed them.
+- **Settings → Website fetching: a value the worker cannot read is refused on save** (#1493): `freshnessHours` must be
+  a whole number of 0 or more, `incompleteRunsAlert` a whole number, `allowedPorts` a list of ports (1–65535),
+  `blockedHosts` and `municipalHosts` lists of host names, each written in that case. Before, a value such as `1.5`
+  was saved and the worker then stopped reading every crawl setting, host politeness and blocked hosts included,
+  without a word in the admin. The save now answers `crawl_settings_invalid` with the member named. The worker reads
+  the section as before, and when a row written outside the admin cannot be read, its warning names the member.
+- **The admin assistant knows the tab you are on, the first one too** (#1542): the page context sends the tab the
+  page shows, as the page header registers it for *Help*, instead of the address's `tab` value. An assistant's
+  *Build*, a knowledge base's *Overview*, a skill's *Draft* and the first tab of *Platform → Clients* now put their
+  handbook file first; a skill's reader whose address says *Draft* sends *Versions*. A shared knowledge base opened at
+  a tab it does not have shows *Overview*, and *Help* opens *Overview*.
+- **The admin assistant's handbook search puts the open tab's page first** (#1551): when the page the user has open
+  shows a tab with its own handbook page, `search_handbook` returns that page's sections before the others, still in
+  one search with one embedding call. Help's search box keeps the query's order.
+- **The admin assistant looks in the open tab's handbook page first** (#1314): the page context carries the page's tab
+  (`?tab=…`, no other query value), and the frame names that tab's handbook file first; a tab with no handbook file is
+  ignored. The frame also tells the model to name buttons, tabs, fields and roles exactly as the admin UI shows them,
+  in English, also in a Swedish answer and when the user wrote the name in Swedish, to say it is not sure after a weak
+  handbook search (`found` false), and to say first what the handbook doesn't cover when it covers only part of a
+  question.
+- **A rolling update moves the profile services to the new images** (#1380): `deploy/rolling-update.sh` now also
+  replaces `kalla-mcp-kommun` and `kalla-openwebui`, where their profiles run, last and one at a time (a short
+  interruption of that service alone), runs `kalla-openwebui-setup` after Open WebUI as `up` does, and its last lines
+  name every service and whether it was replaced, left as it was, run, or left for the operator. The stack's TLS proxy
+  (`kalla-proxy`) is never replaced by the script; where it runs, the last lines give the command.
+  `deploy/tests/compose-rolling-e2e.sh` runs with the profiles `mcp`, `openwebui` and `proxy` and checks every
+  service's image after the update.
+- **The adaptive embedding limit compares like with like** (#1421): the worker now keeps its embedding calls'
+  per-minute p95 and its 24-hour baseline in three bands by the call's input count (1–8, 9–32, 33–64), and a minute is
+  slow only when a band with calls that minute is above twice its own baseline. A minute of small calls no longer makes
+  full batches read as overload, so the limit (`rag.embed.concurrency_limit`) no longer sits near 1 under normal load.
+- **The parser stays on docling 2.151.1** (#1373): every newer docling, up to 2.159.0, needs a docling-parse that
+  makes the OCR of scanned PDF pages worse (stray punctuation glues words) and marks fewer table cells as headers.
+  Dependabot skips docling's minor releases until a docling-parse release gives the old OCR text back; the lock file
+  keeps docling-parse at 7.23.0.
+- **The frontier releaser measured on a frontier of umea.se's size** (#1476): over a whole crawl with two running runs,
+  its tick's p95 (`rag.crawl.releaser.duration`) is 97–102 ms against the 500 ms budget, and 163–219 ms in the first
+  tenth of a crawl, so no index or query changes. Each host keeps its full rate where the two runs share URLs: one
+  `fetch` job serves every claim of a URL (#1528 came from a simulation that served one claim per job). Known: the
+  orphan pass reads the whole `Jobs` table once per orphan, which comes only from a failed or lost job or a claim its
+  job passed over (#1529).
+- **Runbook: how a rendered page is paced, and the freshness window** (#1424, #1418): *Crawl politeness per host* now
+  says how a page rendered in the browser is paced and what it does not fetch, and that a scheduled crawl reuses a
+  page fetched within `freshnessHours` (12 by default; 0 turns the window off), by another source or by the same
+  source's earlier run.
+- **Leftovers after the P2 wave 3 formats removed** (#1509): the upload check's unused `upload.format_deferred` class
+  and the admin UI's messages for `upload.format_deferred` and `http.format_deferred`, which nothing emits; the
+  parser's macro module states its index-part caps as the code has them (32 MB a part, 64 MB a package).
+- **The images take the fixes for the image scan's High findings** (#1594): Playwright 1.66.1 in the worker and the
+  renderer (its driver's Node 26.15.1 fixes CVE-2026-143941, -143942, -143943 and -143948), and shadow's fix for
+  CVE-2026-150246 (`login.defs` and `passwd`, and on the renderer `login`) in the Postgres, ClamAV, parser and renderer
+  images.
+- **Images:** the five .NET images (api, admin, worker, migrations, mcp-kommun) and the MCP server template are built on
+  Microsoft's rebuild of `aspnet:10.0.16-noble-chiseled-extra` (`sha256:d423e62c…`), whose libc6 2.39-0ubuntu8.13 fixes
+  CVE-2026-136270. The image scan's five exceptions for it stay until this release replaces the images it scans.
+- **The worker build downloads libatomic1 from Launchpad**: Ubuntu's archive pool dropped `14.2.0-4ubuntu2~24.04.1`
+  once `~24.04.2` superseded it, so every worker publish failed with a 404. The worker image now ships
+  `14.2.0-4ubuntu2~24.04.2` (SHA-256-pinned, as before) from Launchpad's file URL, which keeps every published version.
+- **A dated audit exception for Pillow's CVE-2026-137940** (#1648): a crash in `ImageMath`, with no fixed version yet.
+  Nothing in the parser image uses it, which a test now holds. The exception ends on 2027-01-31, or as soon as
+  the advisory names a fixed version.
+- **`parse5` 8.1.1 in the admin UI's test environment** (GHSA-wp8c-jm64-5g84): a crash on malformed text, in a package
+  that only `jsdom` uses in the unit tests. The admin UI as shipped does not contain it.
+- **`YamlDotNet` 18.1.2 in the development AppHost** (GHSA-r5w3-c3gf-w53h): a crash on crafted YAML, in a package that
+  comes with Aspire. No image contains it.
+
+### Fixed
+
+- **A website that starts to ask for a sign-in no longer loses content** (#1660): a sign-in page is recognised, by a
+  password field on a page with little other text or by the address it was reached at, and is never stored. The
+  page's last good text stays, and so do the pages below it, in website sources, address lists and pages fetched
+  with a browser. The same goes for a redirect that is not followed: out of the source, in a circle, from https to
+  http, or to an address the crawler may not fetch. Such a page counts as a failure, as a 403 does, and is removed
+  only after four runs over 14 days. *Check* and *Preview* say *Sign-in page found* and name the host. A sign-in
+  page in robots.txt's place counts as an unreachable robots.txt instead of as no rules, and an unreachable
+  robots.txt no longer removes an address list's pages. A rendered page's cookies and other headers stay at the host
+  they were meant for.
+- **A document kept out of the search no longer shows as *Searchable*** (#1639): a rejected document, and one held
+  because of personal data, shows *Not searchable* on the knowledge base's *Documents* tab, on the document's page and
+  in the file list, and the document counts of knowledge bases and sources leave it out.
+- **The admin pages' faults found while the handbook was written** (#1260, #1271): what each page offers and says now
+  matches what it does.
+  - *Assistants:* a role that cannot edit sees the draft's fields and *Test* disabled; an assistant that was never
+    published shows a *Draft* badge; *Keep* is gone from the test report; the draft's problem list runs publish's
+    check as the assistant's AI gateway key, so an embedding-residency refusal shows before *Publish*, and
+    `gateway_unavailable` when the gateway does not answer; *Shared with us* lists only knowledge bases shared with
+    the assistant's department (`GET /api/collections` takes `departmentId`); the admin console is no longer listed as
+    an app (`GET /api/clients?apps=true`); the *Usage* card shows only to roles that read feedback.
+  - *Knowledge bases, sources, runs and publications:* an upload run names its files (`GET /api/runs/{id}/items` adds
+    `name`); the *Documents* filter, *Show removed* and the *Personal data* card say what is true; *Continue* is not
+    offered for a paused source; the publish plan prices its embedding tokens at each knowledge base's embedding
+    model's input price instead of showing 0; *Keep* is gone from the publication page; an editor no longer gets the
+    topic rules link, and a processing editor reads a file's passages.
+  - *Home, Costs, Feedback, Audit log, Apps and keys:* *Create the embedding profile* opens the *Embedding* tab; Costs
+    offers no export over 36 months; Feedback drops the *Comment* filter (no comment is stored), adds the
+    general-knowledge outcome, drops *Dismissed* from *State*, and tells a platform admin who marks ratings handled;
+    the audit log's lead and *Service* hint are right for each role; a key managed by the deployment opens no form;
+    `run_not_continuable` names *Fetch now*.
+  - *Models and Settings:* the generic forms' messages are in English; the Models tab shows a model's type, where it
+    runs and its source in words; the create drawers read "New site profile" and "New assistant template"; every
+    Settings field has a label of its own and a hint without design text, and the three that are saved but not yet
+    applied say so (#1601); Data protection names its classes and history modes; the *Processing* and *Retention*
+    descriptions name the fields they have.
+- **A URL list's page whose fetch failed for good is a failed item of its document** (#1482): the item links to the
+  page's document and carries its canonical identity, as a crawl's does, and the document's persistent-failure count
+  goes up one, as after any other failed fetch.
+- **A page's failure counts once** (#1505): a known document's persistent-failure count now goes up in the same
+  commit as the fetch job's outcome, so an execution that loses its lease, or a job that runs again, does not count
+  the failure twice.
+- **A crawled page that fails for good counts towards persistent-failure** (#1505): a crawled page whose fetch answers
+  a server error or times out until its attempts run out, or whose fetch the crawl gives up on, now raises its
+  document's failure count as a URL list's page does, once per failing fetch and in the same commit as its outcome. A
+  page that keeps failing for four runs and 14 days becomes a `persistent-failure` deletion candidate; a page seen
+  again starts its count over.
+- **A stale fetch no longer resets a page's failure count or ends a crawl claim** (#1519): when the platform takes a
+  fetch back from a worker that is in fact still running it, the first execution's late success no longer resets the
+  page's failure count after the second execution has counted a failure, and a crawl fetch whose attempts run out ends
+  its claim and counts a failed seed in the same commit as its failed outcome, so a fetch that has lost its job writes
+  neither. The page then keeps its failed outcome for the run, and the count towards `persistent-failure` stays exact.
+- **A failed crawl seed counts once** (#1535): when another job ended a seed's claim first (the releaser giving up on
+  the URL, for example), the fetch's commit no longer counts the seed as failed a second time. One seed counted twice
+  could mark a run incomplete, or fail it as unreachable when the count reached the number of seeds.
+- **A URL whose fetch failed for good is not fetched again** (#1584): a fetch job enqueued just as the URL's earlier job
+  died (a run's fetch phase that read the URL as not failed a moment before) no longer fetches it with five fresh
+  attempts. Each URL fetch now checks, as it starts, whether the URL's fetch failed for good, and if so gives its claims
+  up with `fetch.abandoned` as the frontier releaser would.
+- **A URL list's pages are fetched in full after a restore** (#1610): the sync that a Portainer stack's restore queues
+  for a source of listed addresses no longer asks the site whether a page changed, as a crawl's already did not. A "not
+  modified" answer pointed at a stored page that the backup does not hold, so the page could not be processed again when
+  it needed to be.
+- **A job reclaimed from a live worker runs once** (#1434): each job carries a lease number that every dequeue and
+  every reclaim raises, and the heartbeat, complete, fail and release, and a fetch's lease reads, match it with the
+  lease owner. When the reaper takes a running job back from a worker that is still alive and the same worker leases
+  it again, the first execution is cancelled at its next heartbeat, its claims and outcome are refused, and its model
+  calls are not counted; the second execution finishes the job. A new migration adds the column.
+- **A clean worker stop releases every job it was running** (#1577): a job that started, or was leased, just as the
+  stop began could be left running for the reaper instead of going back to the queue without an attempt. The worker
+  now waits for its dispatch loops before it collects the running jobs, and leases nothing more once stopping.
+- **A crawl's commit no longer deadlocks with a redirect or an admission of the same URL** (#1545): every transaction
+  that writes a URL's claim and its shared frontier row locks the frontier row first, as admission and a redirect
+  target's record already did. A page's commit and a redirect to that page recorded at the same moment could each hold
+  the row the other waited for, and Postgres aborted one of them (a retried job or a failed admission, and an error
+  line).
+- **A removal check's admission clears the claim's `Listed` itself** (#1545): the separate update that cleared it after
+  the removal checks were admitted is gone, so no statement that writes a run's claims alone runs beside the frontier
+  releaser's, and the two can't deadlock on the same claims.
+- **A crawl claim's completion ends only the claim of its own run**: when the frontier releaser gave up a URL of a run
+  that ended in between, and the source's next run had admitted the URL again, the give-up marked the new run's claim
+  done, and that run never fetched the page. The store now completes a claim only for the run that holds it, as the
+  engine's commit already did.
+- **The crawl's lookup of a URL's failed fetch reads an index** (#1529): `IX_Jobs_DedupKey_Failed` holds the fetch jobs
+  that ended failed or dead by their key, so the frontier releaser's orphan pass and a run's fetch phase no longer read
+  the whole `Jobs` table once per orphan or released claim. A migration adds the index.
+- **Tool definitions, approvals and drift observations are ordered by the database's clock** (#1578): a new definition
+  is stamped after the tool's newest one, and an observation after the tool's newest approval. Before this, a newer
+  definition could be refused as older than the approved one, and a drift observation ignored, when two replicas'
+  clocks differed or a clock stepped back.
+- **The tool drift leader's writes have an advisory lock key of their own** (#1613): it shared the handbook sync's, so
+  each could hold up the other. A test keeps every key distinct.
+- **Admin assistant: a link to Help in an answer is a link** (#1403): `[Help](/help)` in an answer is now clickable
+  without a lookup having named it, like the list pages. A handbook page (`/help/<page>`) is still a link only when the
+  handbook search gave it, and a settings route stays plain text.
+- **Assistant, Language model, and the admin assistant's *Model*:** a greyed-out model names the assistant's own AI
+  gateway key only when the AI gateway checked that key, and the platform's key when it did not;
+  `GET /api/gateway/models` says which in `availableTo` (#1605).
+- **Admin assistant:** the card of a proposed draft change warns as the *Build* tab does for the same draft, checked
+  as the assistant's AI gateway key (#1605).
+- **Assistant audiences:** `admin-console`, the test panel's own client, can no longer be added to an assistant's
+  audience, from the assistant or from the client; a change of apps on the *Access* tab drops one held
+  from before (#1605).
+- **Publication:** the plan says that the model's price is unknown, instead of a cost of 0, when an embedding model in
+  it has no price in the model list (#1605).
+- **Settings, Data protection:** the refusal of another history mode says that chat content is not stored yet, without a
+  phase name (#1602).
+- **Source page:** the start times in *Runs* and *Edit on the Topics tab* are at least 24 px high on narrow screens
+  (WCAG 2.2, target size) (#1597).
+- **Dialogs opened from the source page's personal-data report are left-aligned** like every other dialog.
+
+### Plans
+
+- **Plans: stale paths and facts corrected, and the 10-repeat rule in `AGENTS.md`** (#1442, #1436, #1427): the admin
+  API's file paths after the move to feature folders, `Retrieval:AttemptTimeout` where the design named a key nothing
+  binds, Decisions "Upgrades in one step" (0.6.0), the renderer image's row, and the rule that the test classes a pull
+  request adds or changes pass 10 runs each before it.
+- **Plans: ten items from the issue triage** (K-21 to K-30; #1455, #1201, #1482, #1403, #1314, #1260 with #1271,
+  #1380, #1476, #1373, #1434), `/help` in the admin assistant's link guard and the page's tab in its page context
+  (admin design §18.9, §18.2, §19.3), what a rolling update replaces (repo-and-deployment §7.3) and to-verify rows
+  196 and 197.
+- **Plans: the job lease number** (#1434): a `LeaseNumber` on each job, raised by every dequeue and reclaim and
+  checked with the lease owner by the heartbeat, complete, fail, release and the two lease reads (engine design §7.5,
+  §9.4; data-model §4.1, §4.2). K-30 is ready.
+- **Plans: four proposals decided by the user (2026-12-13).**
+  - Monitoring over OTLP (#1374): Decisions "Monitoring", item K-31.
+  - A tested backup and restore for the Portainer stack (#1379): Decisions "Postgres hosting", repo-and-deployment
+    §7.4, item K-32.
+  - The personal-data review's steps 2 to 4 (#1376): Decisions "Personal data", processing §9.5, engine §14, admin
+    §4.5, data-model `Documents`, items K-33 to K-35.
+  - The admin pages' design points (#1260): admin §3.3, §6.6, §7.2, §7.4 and V39, lines in K-26.
+- **K-26:** #1271 point 14 is as designed and leaves K-26.
+- **Plans: the design follows the code where merged items listed deviations:**
+  - site-profile re-learning (A-46);
+  - the formats read since P2 wave 3 (A-47, A-49);
+  - the shared frontier and its claims (A-50, A-51);
+  - a rendered page's subrequests (A-54).
+- **Other text fixes:**
+  - connectors §8.3: a paused host's subrequests are refused;
+  - `docs/tools.md`: the `/mcp` limit is per instance (#1190);
+  - the support-assistant case pages' upload types.
+- **Plans: two decisions of 2026-12-13:**
+  - the adaptive embedding limit compares each batch-size band with its own baseline (#1421, item K-36);
+  - a re-learned site profile's boilerplate share is compared as the code does (A-46).
+- **Plans: the user's answers of 2026-12-13:**
+  - a crawled page that fails for good counts towards `persistent-failure`, as a URL list's does (#1505; connectors
+    §5.4, §13.1; K-37, and a line in K-30);
+  - `.markdown` uploads (SA-13, K-38);
+  - the gold set's scope is postponed, and the support chatbot's open features wait.
+- **Plans: `/mcp`'s open points are later work** (#1190): the per-user limit counts per instance until Källa has a
+  Redis (tools §7.6), and department audiences wait for data-plane tokens that carry departments (roadmap).
+- **Plans:** the failure count's reset checks the job's lease in the same statement, and a crawl's abandon commits
+  in the fenced commit (#1519; engine §7.5, item K-39).
+  `roadmap.html` is brought up to date with the items merged since.
+- **Handover:** the state after the design session of 2026-12-13 and 14.
+- **Plans:** the crawl report's failures by reason, traps, `lastmod` skips and deletions, from what a run already
+  stores, shown on the run page (connectors design §5.5, admin design §5.5.3, item K-40).
+  `roadmap.html` is brought up to date with the items merged since.
+- **Plans:** the admin assistant's page context sends the tab the page shows, its default tab included (#1542, admin
+  design §18.2, item K-41); SA-13 is marked done on the support-assistant case page (#1540), and items no longer name
+  a case-page line as their result. `roadmap.html` is brought up to date with the items merged since.
+- **Plans:** connectors §6.2 step 4 says what the code does: one `fetch` job serves every released claim of its URL,
+  and the orphan pass enqueues a job only for a URL whose released claims have none (#1528). The releaser's
+  measurement is recorded again with every claim served in one job: each host keeps its full rate, p95 97–102 ms
+  (to-verify row 196).
+- **Plans:** K-41 (the admin assistant's page context sends the tab the page shows) is ready now that K-25 is merged;
+  `roadmap.html` shows K-25 and K-40 done.
+- **Plans:** connectors §6.2 names one lock order for a crawl's rows (the crawl run, then the frontier rows in
+  `UrlHash` order, then the claims; #1545), connectors §5.4 describes a removal check as the source's claim, admitted
+  with its `Listed` cleared, and data-model §4.4 the index on failed and dead jobs' `DedupKey` (#1529).
+- **Plans:** the admin assistant's `search_handbook` puts the open tab's handbook file first: it searches for ten
+  sections, moves that file's to the front and returns `limit` (#1551, admin design §18.2 and §19.3, item K-42).
+- **Plans:** *Platform → Health*'s design lines (data-model `ServiceInstances`, admin design §5.10, the heartbeat flow
+  in the architecture view; #1590, #1591), items K-43 (the audit log's and quarantined files' retention, #1601) and
+  K-44 (admin follow-ups, #1605, #1602, #1597), and `roadmap.html` with K-1, K-26 and K-31 done.
+- **Plans:** connectors design §6.2 says that any URL fetch job gives its claims up when the URL's fetch failed for
+  good, not only the releaser's give-up job (#1584, #1614).
+- **Plans:** the self-learning crawl researched against the code and decided (`plans/proposals/self-learning-crawl.md`,
+  Decisions "Site profiles"): a re-learning no longer replaces a hand-checked site profile or changes its identity and
+  scope rules by itself, the source preview learns a new host's profile, the parse observations and what learning did
+  are shown, parse rules get a page with a preview, and the re-learn thresholds are measured (items K-45 to K-51).
+  `roadmap.html` is brought up to date with the items merged since.
+- **Plans:** pgvector 1.0.0 with the extension updated by the deployment itself (K-52, #1626); *Reject* offered on a
+  document already approved or marked a false positive (K-53, #1639); the design lines K-34, K-43 and K-44 left open.
+- **Plans:** K-46 and K-48 are ready now that K-45 is merged; the design lines K-45 and K-53 left open (what counts as a
+  page of the sample, the re-learning's outcome in the report, what *Searchable* means); the roadmap brought up to date.
+- **Plans:** how assistants will answer questions about the municipality's holiday events (*Händer på lovet*), through a
+  second hosted tool server that is off by default (`plans/proposals/events-tool.md`, tools design §8.6, items K-54 to
+  K-58) (#1655).
+- **Plans:** a proposal for taking in websites that need a sign-in (`plans/proposals/signed-in-sources.md`): who may get
+  answers from such content, how a site behind single sign-on can let the crawler in, what Källa should never automate,
+  and what today's crawler does at a sign-in page. The support assistant's case plan now says that its intranet needs a
+  sign-in, and how the test starts without the crawl (#1658).
+- **Plans:** K-55 (the hourly fetch of the holiday calendar) and K-57 (a link from a tool's result reaches the reader)
+  are ready, with K-57's design lines; the event tool's contract as built (#1655).
+- **Plans:** websites that need a sign-in are decided (#1658): closed sources with rules that follow the content, a
+  door opened by the site's owner before single sign-on, and the items K-59 to K-65. K-59 comes first and mends what a
+  sign-in wall does to open sources today (#1660).
+- **Plans:** a re-learned site profile equal to a rejected one is not proposed again (#1650, K-67), and the user's
+  answers about the events tool (#1655).
+- **Plans: stale values corrected and the roadmap's open work as a table** (#1609, #1617): the condense timeout is
+  1,200 ms everywhere, as in the code; the architecture diagrams follow `v0.14.1` with both installs' backups; the
+  handbook search is on by default; the design lines of #1610 and #1636; and K-66 for a personal-data decision that is
+  audited but dropped.
+- **Plans:** K-67 (a rejected site profile is not proposed again) is ready, and the design describes the
+  previous version of a profile as built.
+- **Plans:** the designs describe sign-in walls (#1660) and the wait for a streamed answer with Fors 0.16.0 (#1675) as
+  built.
+
 ## 0.14.1 (2026-12-13)
 
 A patch release: **one releaser paces website crawling across sources, and a release keeps the database image when

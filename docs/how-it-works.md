@@ -60,7 +60,8 @@ An assistant is what an app's users talk to. To an app it is a **model**: its mo
   version is what apps get. An earlier version can be restored, which publishes a copy of it.
 - **How it answers:** from the linked knowledge bases only, with numbered sources and each document's date. When the
   sources hold no answer, it says so and gives the assistant's contact links instead of guessing. General knowledge is
-  off unless an admin turns it on for the assistant.
+  off unless an admin turns it on for the assistant. Only addresses on allowed hosts and the addresses of the
+  documents found are clickable in an answer; any other address shows as plain text.
 - **Who can use it** is the list of apps it is offered to. An app sees only the assistants offered to it.
 - **Its gateway key** decides whose budget its model calls are charged to (*Gateway keys and costs*, below).
 - **Archive** hides it from every app and keeps everything, so it can come back. **Delete** removes it for good: no
@@ -156,7 +157,7 @@ lists as its member groups. Someone without any `rag-*` role sees a *no access* 
 - **How an assistant uses them.** An assistant with a tool answers in steps: the model may call its tools, reads their
   results as data, and then answers, within the limits per question (tool calls, time and cost) on the assistant's
   *Build* tab. The model also reads the know-how of the skills the assistant links, and may call the tools they
-  bring.
+  bring. An address that a tool returned for the question may also stand as a link in that answer.
 
 Deploying a tool server, its approvals, grants and drift: [tools](tools.md).
 
@@ -206,7 +207,7 @@ A personal-data check records only which types it found and how many, never the 
 | The previous version of a document's chunks | 14 days, so a publication can be rolled back |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
 | Parser and pipeline outputs | 30 days after their last use, then made again when needed |
-| Quarantined files | 30 days |
+| Quarantined files | 30 days; their stored copies after the blob purge delay (35 days) |
 | Fetch reports | 13 months, and always the source's latest complete fetch; the per-document lines of a fetch 90 days |
 
 **Backups.**

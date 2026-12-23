@@ -80,11 +80,13 @@ public interface IEmbeddingCache
 
 /// <summary><c>content."ParseObservations"</c> (processing design §3.5; retention 180 days).</summary>
 public sealed record ParseObservationRecord(Guid Id, string Classification, Guid DocumentId, string Domain, string PathPattern, string? DocumentType,
-    string? Strategy, decimal Score, string? Metrics, DateTimeOffset ObservedAt);
-
-public interface IParseObservationStore
+    string? Strategy, decimal Score, string? Metrics, DateTimeOffset ObservedAt)
 {
-    Task AddAsync(ParseObservationRecord observation, CancellationToken cancellationToken);
+    /// <summary>The applied parse rule's id and version (<c>default</c> included); null off the parser route.</summary>
+    public string? ParseRule { get; init; }
+
+    /// <summary>The parser's build hash; null off the parser route.</summary>
+    public string? ParserBuild { get; init; }
 }
 
 /// <summary>

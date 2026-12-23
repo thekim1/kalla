@@ -165,7 +165,9 @@ no backup. The client secrets the wizard stores need the same `data-protection.p
 Change the image digests in the overlay and run `deploy.sh` again. It:
 
 1. applies configuration, volumes and Postgres, and waits for Postgres. When the Postgres image changed (a restart of
-   the database: a short outage of every service, announce it), it runs `ALTER EXTENSION vector UPDATE`;
+   the database: a short outage of every service, announce it), it runs `ALTER EXTENSION vector UPDATE`. If it stops
+   here, run that statement by hand before you run `deploy.sh` again (below, under *Argo CD or Flux*): the second run
+   finds the image unchanged and skips it;
 2. deletes the previous `kalla-migrate` Job (a Job cannot change), runs it with the migrator's credentials and waits
    until it succeeds. If it fails, it stops here, with the old version still running;
 3. applies the rest. kalla-api and kalla-admin roll one pod at a time (`maxUnavailable: 0`, `maxSurge: 1`). A new pod
@@ -190,11 +192,19 @@ patches:
         value: {argocd.argoproj.io/hook: PreSync, argocd.argoproj.io/hook-delete-policy: BeforeHookCreation}
 ```
 
+They also don't update the database's vector extension. After a release with a new Postgres image (the release notes say
+*Database image: new*), run this once the new Postgres pod is ready:
+
+```bash
+kubectl -n kalla exec statefulset/postgres -- psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c 'ALTER EXTENSION vector UPDATE;'
+```
+
 ## Your own Postgres
 
 `components/datastores` runs one Postgres, so updating it is a short outage and its standby is yours to add. In
 production prefer your platform's database service (Postgres 17 with pgvector 0.8 or later) or an operator
-(CloudNativePG). Then:
+(CloudNativePG). A newer pgvector there is yours to install, with `ALTER EXTENSION vector UPDATE` in `ragdb` as a
+superuser: `deploy.sh` runs it only for its own Postgres. Then:
 
 - Create the database and roles as `deploy/postgres/init.sql` does: `kalla_migrator` owns `ragdb`; `kalla_api`,
   `kalla_admin` and `kalla_worker` may only connect, with the connection limits there. The `kalla-migrate` Job
