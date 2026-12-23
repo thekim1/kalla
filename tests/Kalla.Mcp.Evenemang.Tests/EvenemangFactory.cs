@@ -30,6 +30,16 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
         Settings["Events:Now"] = "2026-12-22T08:00";
     }
 
+    /// <summary>The server on a page of the test's own site instead of the file, by the clock <paramref name="time"/>.</summary>
+    public static EvenemangFactory OnPage(string url, SteppedTime time, LogCapture? logs = null)
+    {
+        var factory = new EvenemangFactory { Time = time, Logs = logs };
+        factory.Settings["Events:SourceFile"] = null;
+        factory.Settings["Events:Now"] = null;
+        factory.Settings["Events:SourceUrl"] = url;
+        return factory;
+    }
+
     public static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
     /// <summary>The copy the tool searches, instead of the file's.</summary>
@@ -37,6 +47,9 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
 
     /// <summary>The clock, instead of the stopped one.</summary>
     public TimeProvider? Time { get; init; }
+
+    /// <summary>The chance in the fetching's jitter, from 0 up to 1, where <see cref="Time"/> is set.</summary>
+    public double Jitter { get; set; }
 
     /// <summary>Leaves the server its own clock, which starts at <c>Events:Now</c> and goes on.</summary>
     public bool OwnClock { get; init; }
@@ -47,6 +60,7 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
+        NoRealSite.Guard(builder);
         builder.UseEnvironment(Environments.Development);
         if (Logs is { } logs)
         {
@@ -58,6 +72,11 @@ public sealed class EvenemangFactory : McpServerFactory<Program>
             if (Source is { } source)
             {
                 services.AddSingleton(source);
+            }
+
+            if (Time is { } time)
+            {
+                services.AddSingleton(new EventFetchTiming(time, () => Jitter));
             }
 
             if (!OwnClock)

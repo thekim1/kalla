@@ -1,13 +1,13 @@
 ---
 id: K-55
-status: ready
+status: done
 order: 804
 waits-on: [K-54]
 area: tools
 wave: "Events tool (user, 2026-12-22)"
 ---
 
-# K-55 The calendar fetched from the page every hour, with the last good copy and an alarm
+# K-55 The calendar fetched from the page every hour, with the last good copy and an alarm (#1690)
 
 - **Do:** `plans/proposals/events-tool.md` §4 (tools design §8.6): the second `IEventSource`, for the page at
   `Events:SourceUrl` (default: the page of #1655).

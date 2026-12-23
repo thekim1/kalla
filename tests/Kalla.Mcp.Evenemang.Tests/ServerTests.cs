@@ -3,7 +3,9 @@ using Kalla.Mcp.Evenemang.Events;
 using Kalla.Mcp.Testing;
 using Kalla.TestKit;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Kalla.Mcp.Evenemang.Tests;
 
@@ -19,7 +21,13 @@ public sealed class ServerTests
     [InlineData("Development", "Events:SourceFile", "no-such-page.html", "there is no file")]
     [InlineData("Development", "Events:SourceFile", "Fixtures/questions.json", "was refused: the calendar's script was not found")]
     [InlineData("Production", "Events:LinkHosts:0", "https://alltomvasterbotten.se/", "Events:LinkHosts must list host names only")]
-    [InlineData("Production", "Events:SourceUrl", "http://example.org/", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Production", "Events:SourceUrl", "http://127.0.0.1:1/", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Testing", "Events:SourceUrl", "http://127.0.0.1:1/", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Development", "Events:SourceUrl", "ftp://127.0.0.1:1/", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Production", "Events:SourceUrl", "https://user:word@127.0.0.1:1/", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Production", "Events:SourceUrl", "/page.html", "Events:SourceUrl must be an absolute https URL")]
+    [InlineData("Production", "Events:RefreshMinutes", "14", "Events:RefreshMinutes must be from 15 to 300")]
+    [InlineData("Production", "Events:RefreshMinutes", "301", "Events:RefreshMinutes must be from 15 to 300")]
     public void A_setting_that_must_not_be_there_stops_the_start(string environment, string key, string value, string message)
     {
         using var factory = new PlainFactory(environment);
@@ -38,6 +46,30 @@ public sealed class ServerTests
         using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    /// <summary>No test leaves the machine: a server that names no page gets one that is nowhere, and one that names another does not start.</summary>
+    [Fact]
+    public void No_server_of_these_tests_can_ask_a_real_site()
+    {
+        using (var factory = new PlainFactory(Environments.Production))
+        {
+            factory.Services.GetRequiredService<IEventSource>().ShouldBeOfType<PageEventSource>();
+            factory.Services.GetRequiredService<IOptions<EventOptions>>().Value.SourceUrl.ShouldBe(NoRealSite.Url);
+        }
+
+        using var plain = new PlainFactory(Environments.Production);
+        using var other = new EvenemangFactory();
+        foreach (var factory in new McpServerFactory<Program>[] { plain, other })
+        {
+            factory.Settings["Events:SourceUrl"] = "https://example.invalid/";
+            Assert.ThrowsAny<Exception>(() => factory.CreateClient()).ToString().ShouldContain(NoRealSite.Refusal);
+        }
+    }
+
+    /// <summary>Read from the options alone: no server starts on it here.</summary>
+    [Fact]
+    public void The_page_a_deployment_reads_is_the_municipalitys() =>
+        new EventOptions().SourceUrl.ShouldBe("https://www.skola.umea.se/skolor/ung-i-umea-kommun/sidor/hander-pa-lovet.html");
 
     [Fact]
     public async Task No_log_line_has_an_events_text_or_the_querys_words()
@@ -88,6 +120,7 @@ public sealed class ServerTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            NoRealSite.Guard(builder);
             builder.UseEnvironment(environment);
         }
 

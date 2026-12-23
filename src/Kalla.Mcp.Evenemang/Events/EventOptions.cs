@@ -22,8 +22,18 @@ public sealed class EventOptions : IValidatableObject
     /// </summary>
     public string? Now { get; set; }
 
-    /// <summary>The calendar's page, which every result names as its source.</summary>
+    /// <summary>
+    /// The calendar's page: what is fetched when there is no <see cref="SourceFile"/>, and what every result names as its
+    /// source. <c>https</c> only, but for Development, where a test's own site has no certificate.
+    /// </summary>
     public string SourceUrl { get; set; } = "https://www.skola.umea.se/skolor/ung-i-umea-kommun/sidor/hander-pa-lovet.html";
+
+    /// <summary>
+    /// The time between two fetches of the page. A site is not to be asked more often than every 15 minutes, and above 5
+    /// hours the copy would be old (<see cref="EventCatalogue.StaleAfter"/>) before it is renewed.
+    /// </summary>
+    [Range(15, 300, ErrorMessage = "Events:RefreshMinutes must be from {1} to {2}.")]
+    public int RefreshMinutes { get; set; } = 60;
 
     /// <summary>The hosts an event's link may lead to. The default is in appsettings.json, as a bound list adds to one set here.</summary>
     public IList<string> LinkHosts { get; set; } = [];
@@ -54,7 +64,7 @@ public sealed class EventOptions : IValidatableObject
             yield return new ValidationResult("Events:Now must be a local time such as 2026-12-22T08:00.", [nameof(Now)]);
         }
 
-        if (!Uri.TryCreate(SourceUrl, UriKind.Absolute, out var source) || source.Scheme != Uri.UriSchemeHttps || source.UserInfo.Length > 0)
+        if (!Uri.TryCreate(SourceUrl, UriKind.Absolute, out var source) || !(source.Scheme == Uri.UriSchemeHttps || (IsDevelopment && source.Scheme == Uri.UriSchemeHttp)) || source.UserInfo.Length > 0)
         {
             yield return new ValidationResult("Events:SourceUrl must be an absolute https URL.", [nameof(SourceUrl)]);
         }
