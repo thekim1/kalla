@@ -91,6 +91,19 @@ pg_password="$(secret postgres-password)"
 [[ -n "$pg_password" ]] || { echo "run.sh: no Parameters:postgres-password in the AppHost's user secrets (run the AppHost once)" >&2; exit 2; }
 psql_q() { docker exec -e PGPASSWORD="$pg_password" "$pg" psql -U postgres -d ragdb -Atc "$1"; }
 
+# wait_queue SECONDS: until the job queue was busy and is now empty twice in a row (or empty for a minute: nothing was
+# enqueued), at most SECONDS.
+wait_queue() {
+  local limit="$1" started idle_polls=0 seen=false pending
+  started=$(date +%s)
+  while (( $(date +%s) - started < limit )); do
+    sleep 5
+    pending="$(psql_q "select count(*) from content.\"Jobs\" where \"State\" in ('queued','running')")"
+    if [[ "$pending" == 0 ]]; then idle_polls=$((idle_polls + 1)); else idle_polls=0 seen=true; fi
+    if (( idle_polls >= 2 )) && { [[ "$seen" == true ]] || (( $(date +%s) - started >= 60 )); }; then break; fi
+  done
+}
+
 # 1. The stack: FakeGateway, Postgres, Keycloak, ClamAV, the services; no parser, renderer or Open WebUI (each would
 # build or pull gigabytes). E2E mode lets the worker crawl loopback, where the generated site is served.
 log "starting the AppHost (parser, renderer and Open WebUI off; E2E mode for loopback crawling)"
@@ -113,6 +126,9 @@ psql_q "update config.\"Settings\" set \"Crawl\" = jsonb_set(coalesce(\"Crawl\",
    union select to_jsonb($site_port)) x))" >/dev/null
 aspire resource worker restart --apphost "$apphost" --non-interactive >/dev/null
 aspire wait worker --status healthy --timeout 300 --apphost "$apphost" --non-interactive >/dev/null
+# The new database takes in the demo documents and the handbook first: not part of what is measured.
+log "waiting for the demo data and the handbook (at most $ingest_timeout s)"
+wait_queue "$ingest_timeout"
 db_before="$(psql_q "select pg_database_size('ragdb')")"
 
 log "idle for $idle s"
@@ -138,14 +154,8 @@ source_id="$(sed -n 's/^ *source: \([0-9a-f-]*\).*/\1/p' <<< "$seeded")"
 
 log "ingesting (until the job queue is empty, at most $ingest_timeout s)"
 python3 -I "$here/sample.py" ingest "$ingest_timeout" "$samples" & sampler=$!
-started=$(date +%s) idle_polls=0 seen=false
-while (( $(date +%s) - started < ingest_timeout )); do
-  sleep 5
-  pending="$(psql_q "select count(*) from content.\"Jobs\" where \"State\" in ('queued','running')")"
-  if [[ "$pending" == 0 ]]; then idle_polls=$((idle_polls + 1)); else idle_polls=0 seen=true; fi
-  # Done when the queue was busy and is now empty twice in a row (or empty for a minute: nothing was enqueued).
-  if (( idle_polls >= 2 )) && { [[ "$seen" == true ]] || (( $(date +%s) - started >= 60 )); }; then break; fi
-done
+started=$(date +%s)
+wait_queue "$ingest_timeout"
 ingest_seconds=$(( $(date +%s) - started ))
 kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null || true
 docs="$(psql_q "select count(*) from content.\"Documents\" where \"SourceId\" = '$source_id' and \"DeletedAt\" is null")"

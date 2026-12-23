@@ -49,8 +49,9 @@ while an AppHost is running or when port 7418 is taken.
 `sample.py` reads the .NET services from `/proc` (they run on the host under the AppHost: RSS, and CPU from tick
 deltas between samples) and the containers from `docker stats`.
 
-Each run starts on an empty database with the demo data, on a volume of its own (`kalla-restest-postgres`), and removes
-it afterwards (not with `--keep`; the next run does). Your development database is not touched.
+Each run starts on a new database with the demo data and the handbook, on a volume of its own
+(`kalla-restest-postgres`), and removes it afterwards (not with `--keep`; the next run does). Your development database
+is not touched.
 
 ## What the numbers mean and do not mean
 
