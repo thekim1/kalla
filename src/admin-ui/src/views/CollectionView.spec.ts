@@ -9,6 +9,7 @@ import type { Collection, DocumentSummary, Source, SourceListItem } from '@/api/
 import { collection, collectionSummary, collectionUser } from '@/test/fixtures'
 import { helpLocation } from '@/utils/help'
 import { button, openMenu, signedInAs } from '@/test/helpers'
+import { eventually } from '@/test/eventually'
 import { formatNumber } from '@/utils/format'
 import { COLLECTION, PII_DECISION, RETRIEVAL, UNSAVED } from '@/utils/labels'
 import CollectionEditDrawer from '@/components/collections/CollectionEditDrawer.vue'
@@ -1011,7 +1012,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       await new Promise((r) => setTimeout(r, 0))
       await flushPromises()
       expect(job).toHaveBeenCalledWith('j7')
-      await vi.waitFor(() => expect(overview.mock.calls.length).toBeGreaterThan(before))
+      await eventually(() => expect(overview.mock.calls.length).toBeGreaterThan(before))
     })
   })
 })

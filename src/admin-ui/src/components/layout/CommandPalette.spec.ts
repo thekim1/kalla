@@ -5,6 +5,7 @@ import { api } from '@/api'
 import type { HandbookIndex } from '@/api/types'
 import { createAppRouter } from '@/router'
 import { signedInAs } from '@/test/helpers'
+import { eventually } from '@/test/eventually'
 import { HELP, PAGE } from '@/utils/labels'
 import CommandPalette from './CommandPalette.vue'
 
@@ -48,7 +49,7 @@ describe('Help in the Ctrl K search', () => {
     await input.setValue('help')
     expect(options()).toEqual([expect.stringContaining(PAGE.help.description)])
     await input.trigger('keydown', { key: 'Enter' })
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help'))
+    await eventually(() => expect(router.currentRoute.value.fullPath).toBe('/help'))
   })
 
   it('finds a handbook page by its title and opens it in Help; an image is not a page', async () => {
@@ -62,7 +63,7 @@ describe('Help in the Ctrl K search', () => {
     expect(options().filter((o) => o.includes('map'))).toEqual([])
     await input.setValue('error codes')
     await input.trigger('keydown', { key: 'Enter' })
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help/reference/error-codes'))
+    await eventually(() => expect(router.currentRoute.value.fullPath).toBe('/help/reference/error-codes'))
     expect(palette.emitted('update:open')).toEqual([[false]])
   })
 

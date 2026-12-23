@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { THEME_STORAGE_KEY, useUiStore } from '@/stores/ui'
 import { bffUser, department } from '@/test/fixtures'
 import { openMenu } from '@/test/helpers'
+import { eventually } from '@/test/eventually'
 import AppShell from './AppShell.vue'
 import UserMenu from './UserMenu.vue'
 
@@ -196,7 +197,7 @@ describe('UserMenu', () => {
       const help = onPhone ? document.body.querySelector('dialog [data-test=menu-help]') as HTMLButtonElement : openMenu().get('[data-test=menu-help]').element as HTMLButtonElement
       expect(help.textContent).toContain('Help')
       help.click()
-      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help'))
+      await eventually(() => expect(router.currentRoute.value.fullPath).toBe('/help'))
       wrapper.unmount()
     }
   })

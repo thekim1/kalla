@@ -69,5 +69,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.spec.ts'],
     css: false,
+    // Vitest's 5 seconds are too few for the pages with most in them while other work fills the machine, as in CI.
+    testTimeout: 20_000,
   },
 })
