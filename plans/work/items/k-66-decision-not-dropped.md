@@ -1,13 +1,13 @@
 ---
 id: K-66
-status: ready
+status: done
 order: 786
 waits-on: []
 area: admin
 wave: "User decisions (user, 2026-12-21)"
 ---
 
-# K-66 A second personal-data decision is refused, not audited and dropped (#1617)
+# K-66 A second personal-data decision is refused, not audited and dropped (#1617) (#1677)
 
 - **Do:** #1617 (user, 2026-12-21): `POST /api/documents/{id}/pii-clear` while an earlier clear of the document is still
   queued or running writes the audit entry and answers with a `jobId`, but the queue drops the job (dedup
@@ -15,7 +15,8 @@ wave: "User decisions (user, 2026-12-21)"
   - A job the admin's change path enqueues can be marked as **one that must run**. The change path reads the ids the queue
     returns; when a marked job was deduplicated away, the whole change rolls back, its audit entry with it, and no
     security event 6001 is written. The endpoint answers 409 with an error code of its own.
-  - `clear-pii-flag` is marked. Every other command keeps its dedup as it is: a second identical request still answers as
+  - `clear-pii-flag` is marked, and `reject-pii-document` (user, 2026-12-23; #1667): a second reject dropped behind the
+    first would lose to an approval decided between them. Every other command keeps its dedup as it is: a second identical request still answers as
     today.
   - The admin UI says that another decision on the document is being applied and asks to try again; the dialog keeps what
     was typed.

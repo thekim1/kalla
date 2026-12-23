@@ -112,6 +112,11 @@
       "message": "The crawl setting {field} is invalid: {problem}"
     },
     {
+      "code": "decision_pending",
+      "status": 409,
+      "message": "An earlier decision is still being applied. Try again in a moment."
+    },
+    {
       "code": "deletion_superseded",
       "status": 409,
       "message": "This deletion proposal is no longer current. Open the source\u0027s latest run."

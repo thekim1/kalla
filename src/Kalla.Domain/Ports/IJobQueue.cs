@@ -88,6 +88,12 @@ public sealed record JobRequest(string Class, Guid? DepartmentId, string Classif
 
     /// <summary>Null: the class default (data-model §4.2).</summary>
     public short? MaxAttempts { get; init; }
+
+    /// <summary>
+    /// The job says something the queued or running one with its <see cref="DedupKey"/> may not (another decision, #1617), so its
+    /// caller refuses the change instead of taking that job for this one. The queue itself skips it like any other.
+    /// </summary>
+    public bool MustRun { get; init; }
 }
 
 /// <summary>A department with ready jobs of a class (null: the platform-owned objects' bucket): its best priority and its oldest ready job.</summary>

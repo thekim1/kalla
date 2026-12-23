@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import type { Job } from '@/api/types'
+import { ApiError } from '@/api/client'
 import { PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
+import { ERROR_MESSAGES } from '@/utils/messages'
 import { piiActionsFor } from '@/utils/pii'
 import PiiActions from './PiiActions.vue'
 
@@ -203,6 +205,47 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     expect(document.body.querySelector('[data-test=pii-clear-error]')!.textContent).toContain(L.clearUnknown)
     expect(get).toHaveBeenCalledTimes(4)
     expect(wrapper.emitted('cleared')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('says that an earlier decision is still being applied, and keeps the reason for the next try (#1617)', async () => {
+    const clear = vi.spyOn(api.documents, 'piiClear')
+      .mockRejectedValueOnce(new ApiError(409, 'POST', { code: 'decision_pending' })).mockResolvedValueOnce({ jobId: 'c1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job('c1', 'succeeded'))
+    const wrapper = await open()
+    await wrapper.get('[data-test=pii-clear]').trigger('click')
+    await flushPromises()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-clear-reason')!
+    reason.value = 'Kontaktcentrets nummer är publicerat avsiktligt.'
+    reason.dispatchEvent(new Event('input'))
+    const form = document.body.querySelector<HTMLFormElement>('#pii-clear-form')!
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-clear-error]')!.textContent).toContain(ERROR_MESSAGES.decision_pending)
+    expect(document.body.querySelector<HTMLTextAreaElement>('#pii-clear-reason')!.value).toBe('Kontaktcentrets nummer är publicerat avsiktligt.')
+    expect(wrapper.emitted('cleared')).toBeUndefined()
+
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(clear).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('cleared')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('says the same for a reject, and keeps its reason (#1667)', async () => {
+    vi.spyOn(api.documents, 'piiReject').mockRejectedValueOnce(new ApiError(409, 'POST', { code: 'decision_pending' }))
+    const wrapper = await open()
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Sidan visar en privatpersons telefonnummer.'
+    reason.dispatchEvent(new Event('input'))
+    document.body.querySelector<HTMLFormElement>('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-error]')!.textContent).toContain(ERROR_MESSAGES.decision_pending)
+    expect(document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!.value).toBe('Sidan visar en privatpersons telefonnummer.')
+    expect(wrapper.emitted('rejected')).toBeUndefined()
     wrapper.unmount()
   })
 

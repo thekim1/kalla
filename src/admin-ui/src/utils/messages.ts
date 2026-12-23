@@ -36,6 +36,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   conversation_required: ASSISTANT_REFUSALS.conversation_required,
   crawl_politeness_invalid: 'The politeness setting {field} for {host} is not valid: {problem}',
   crawl_settings_invalid: 'The setting {field} is not valid: it {problem}.',
+  decision_pending: 'An earlier decision is still being applied. Nothing was saved. Try again in a moment.',
   deletion_superseded: 'The deletion proposal no longer applies. Open the source’s latest run.',
   draft_base_changed: 'The draft is based on an older version than the published one. Confirm to publish it anyway.',
   draft_is_only_version: 'The draft is the assistant’s only version.',

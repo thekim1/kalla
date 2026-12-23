@@ -123,6 +123,10 @@ The cross-rules that answer with `crawl_politeness_invalid`: [V37](v-rules.md#v3
 
 The error code `crawl_settings_invalid` comes with HTTP status 400. The admin UI shows “The setting {field} is not valid: it {problem}.” The admin API's own text is “The crawl setting {field} is invalid: {problem}”
 
+## decision_pending
+
+The error code `decision_pending` comes with HTTP status 409. The admin UI shows “An earlier decision is still being applied. Nothing was saved. Try again in a moment.” The admin API's own text is “An earlier decision is still being applied. Try again in a moment.”
+
 ## deletion_superseded
 
 The error code `deletion_superseded` comes with HTTP status 409. The admin UI shows “The deletion proposal no longer applies. Open the source’s latest run.” The admin API's own text is “This deletion proposal is no longer current. Open the source's latest run.”

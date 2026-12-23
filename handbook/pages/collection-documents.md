@@ -176,7 +176,10 @@ base.
 needs at least 10 characters, as its hint says ("At least 10 characters, for example: "The phone numbers are the contact
 centre’s.""); a shorter reason gives "Write at least 10 characters." and the admin API refuses it with
 [reason_too_short](../reference/error-codes.md#reason_too_short). *Approve* in the dialog sends it, "Saving the
-decision…" shows, and the dialog closes with "The document has been approved." "The decision could not be saved. Try
+decision…" shows, and the dialog closes with "The document has been approved." "An earlier decision is still being
+applied. Nothing was saved. Try again in a moment." means that someone else, or another tab, has just approved the
+document or marked it as a false positive: close the dialog, reload the page after a few seconds to see that decision,
+and decide again only if it is wrong ([decision_pending](../reference/error-codes.md#decision_pending)). "The decision could not be saved. Try
 again." means it failed; "Källa could not check whether the decision was saved. Reload the page to see its state." means
 the outcome is not known.
 
@@ -208,7 +211,9 @@ shown to the same roles as *Approve*.
 
 *Why must it not be used?*, in the dialog "Reject …?", is the reason for rejecting the document, kept in the audit log, at
 least 10 characters as for an approval. *Reject* in the dialog sends it, and the dialog closes with "The document has
-been rejected."
+been rejected." "An earlier decision is still being applied. Nothing was saved. Try again in a moment." means that an
+earlier reject of the document is not applied yet: close the dialog, reload the page after a few seconds and reject it
+again if it is not *Rejected*.
 
 ### Also stop fetching this page
 

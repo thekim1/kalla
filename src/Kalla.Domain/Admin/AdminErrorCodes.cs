@@ -101,6 +101,12 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode CrawlSettingsInvalid { get; } = new("crawl_settings_invalid", 400, "The crawl setting {field} is invalid: {problem}");
 
+    /// <summary>
+    /// A command that must run (<see cref="Ports.JobRequest.MustRun"/>: a document's personal-data clear or reject) while an earlier one of the
+    /// same object is queued or running: nothing is saved or audited.
+    /// </summary>
+    public static AdminErrorCode DecisionPending { get; } = new("decision_pending", 409, "An earlier decision is still being applied. Try again in a moment.");
+
     /// <summary>V28: the run is no longer waiting for a decision, or its proposal is not the one the user saw (connectors §13.3).</summary>
     public static AdminErrorCode DeletionSuperseded { get; } = new("deletion_superseded", 409, "This deletion proposal is no longer current. Open the source's latest run.");
 
@@ -579,6 +585,7 @@ public static class AdminErrorCodes
         ConversationRequired,
         CrawlPolitenessInvalid,
         CrawlSettingsInvalid,
+        DecisionPending,
         DeletionSuperseded,
         DraftBaseChanged,
         DraftIsOnlyVersion,
