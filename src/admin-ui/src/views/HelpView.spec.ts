@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client'
 import type { HandbookIndex } from '@/api/types'
 import { createAppRouter } from '@/router'
 import { signedInAs } from '@/test/helpers'
+import { eventually } from '@/test/eventually'
 import { HELP, PAGE } from '@/utils/labels'
 import { HELP_MESSAGES } from '@/utils/messages'
 import HelpView from './HelpView.vue'
@@ -137,12 +138,12 @@ describe('Help (admin design §19.4)', () => {
     await router.push('/help/pages/assistants')
     main.focus()
     await flushPromises()
-    await vi.waitFor(() => expect(document.activeElement?.id).toBe('page-title'))
+    await eventually(() => expect(document.activeElement?.id).toBe('page-title'))
     // Back to the contents: the heading the router focused was the page's, gone now; focus is on nothing.
     await router.push('/help')
     ;(document.activeElement as HTMLElement | null)?.blur()
     await flushPromises()
-    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(PAGE.help.title))
+    await eventually(() => expect(document.activeElement?.textContent).toBe(PAGE.help.title))
   })
 
   it('says so for an address that names no page, with the way to the contents', async () => {

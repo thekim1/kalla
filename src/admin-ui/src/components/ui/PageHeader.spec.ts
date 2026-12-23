@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import { useAssistantContext } from '@/composables/useAssistantContext'
 import { createAppRouter } from '@/router'
 import { openMenu, signedInAs } from '@/test/helpers'
+import { eventually } from '@/test/eventually'
 import { MENU } from '@/utils/labels'
 import type { MenuItem } from './MenuButton.vue'
 import PageHeader from './PageHeader.vue'
@@ -36,7 +37,7 @@ describe('the page header\'s ⋯ menu with Help (admin design §19.4, §5.12 rul
     expect(openMenu().get('[data-test=menu-help]').text()).toContain(MENU.help)
     await openMenu().get('[data-test=menu-help]').trigger('click')
     // The router loads Help's view before it moves there.
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help/pages/costs'))
+    await eventually(() => expect(router.currentRoute.value.fullPath).toBe('/help/pages/costs'))
   })
 
   it('puts Help after the page\'s own items and before Delete, and passes the others on', async () => {
@@ -51,7 +52,7 @@ describe('the page header\'s ⋯ menu with Help (admin design §19.4, §5.12 rul
     const { wrapper, router } = await at('/assistants/a1?tab=quality', { helpTab: 'quality' })
     await menuKeys(wrapper)
     await openMenu().get('[data-test=menu-help]').trigger('click')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help/pages/assistant-quality'))
+    await eventually(() => expect(router.currentRoute.value.fullPath).toBe('/help/pages/assistant-quality'))
     expect(wrapper.emitted('select')).toBeUndefined()
   })
 
