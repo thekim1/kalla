@@ -449,8 +449,9 @@ public static class CollectionEndpoints
     }
 
     /// <summary>
-    /// The level of a collection with a website that isn't open to everyone is never lowered (<see cref="ClosedSources"/>). V2: lowering below a live source's level is refused (<c>collection_level_conflict</c>); V3: raising above the level of
-    /// an assistant whose published version links it is refused (<c>assistant_below_collection</c>). Both list every
+    /// The level of a collection with a website that isn't open to everyone is never lowered (<see cref="ClosedSources"/>). V2:
+    /// lowering below a live source's level is refused (<c>collection_level_conflict</c>); V3: raising above the level of an
+    /// assistant whose published version links it is refused (<c>assistant_below_collection</c>). V2 and V3 list every
     /// affected object in <c>affected</c>.
     /// </summary>
     private static async Task CheckLevelChangeAsync(AdminContext admin, Collection collection, string level, CancellationToken ct)

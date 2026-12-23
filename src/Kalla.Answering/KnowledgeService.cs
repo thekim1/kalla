@@ -285,8 +285,9 @@ public sealed partial class KnowledgeService(
     /// <summary>
     /// The check on use of a grant (§4.6) at the current confirmed version: the grant's document; client enabled; key
     /// usable; assistant active, published and still linked to the collection; collection live, within the client's
-    /// ceiling and, for a link no assistant gave, not closed to token callers; the document visible through the collection's sources. Every failure is 404 <c>not_found</c> with the real
-    /// reason in <see cref="RetrievalDeniedException.Reason"/> (event 5002).
+    /// ceiling and, for a link no assistant gave, not closed to token callers; the document visible through the
+    /// collection's sources. Every failure is 404 <c>not_found</c> with the real reason in
+    /// <see cref="RetrievalDeniedException.Reason"/> (event 5002).
     /// </summary>
     private async Task<(DocumentRow, CollectionEntry)> GrantedAsync(DownloadGrant grant, Guid documentId, CancellationToken ct)
     {

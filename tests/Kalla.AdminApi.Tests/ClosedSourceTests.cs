@@ -500,6 +500,35 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
         shared.GetProperty("closed").ValueKind.ShouldBe(JsonValueKind.Object);
     }
 
+    [Fact]
+    public async Task An_assistant_says_which_hosts_it_answers_from_only_while_the_knowledge_base_is_shared_with_its_department()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminAsync(seed);
+        using var other = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.OtherCode);
+        await OkAsync(await CloseAsync(admin, seed));
+        var name = "Personal " + seed.OtherCode;
+        var assistant = (await OkAsync(await other.PostAsJsonAsync("/api/assistants", new { name, departmentId = seed.Other, classification = "internal" }, Ct),
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            var draft = await db.AssistantVersions.SingleAsync(v => v.AssistantId == assistant, Ct);
+            draft.CollectionLinks = [new CollectionLink(seed.Collection, [])];
+            await db.SaveChangesAsync(Ct);
+        }
+
+        async Task<string?[][]> HostsAsync() =>
+        [
+            [.. (await GetAsync(other, $"/api/assistants/{assistant}")).GetProperty("closedHosts").EnumerateArray().Select(h => h.GetString())],
+            [.. (await GetAsync(other, $"/api/assistants?q={Uri.EscapeDataString(name)}")).GetProperty("items")[0].GetProperty("closedHosts").EnumerateArray().Select(h => h.GetString())],
+        ];
+
+        (await HostsAsync()).ShouldAllBe(hosts => hosts.SequenceEqual(new[] { "staff.example" }));
+        await OkAsync(await admin.PutAsJsonAsync($"{seed.Path}/sharing",
+            new { sharedWith = "department", departmentIds = Array.Empty<Guid>(), version = await VersionAsync(admin, seed.Path) }, Ct));
+        (await HostsAsync()).ShouldAllBe(hosts => hosts.Length == 0);
+    }
+
     [Theory]
     [InlineData("""{"startUrls":["https://Staff.example/a","https://staff.example/b"],"extraHosts":["files.example"]}""", "files.example,staff.example")]
     [InlineData("""{"urls":["https://b.example/x"," https://a.example/y "]}""", "a.example,b.example")]

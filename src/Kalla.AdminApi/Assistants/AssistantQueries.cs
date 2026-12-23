@@ -71,7 +71,7 @@ public static class AssistantQueries
             .Select(v => new { v.Id, v.Number, v.GatewayModel, v.QuerySteps, v.CollectionLinks, v.PublishedAt })
             .ToDictionaryAsync(v => v.Id, ct);
         var collections = await CollectionNamesAsync(admin, [.. versions.Values.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct()], ct);
-        var closed = await ClosedSources.OfAsync(admin.Db, collections.Keys, ct);
+        var closed = await ClosedSources.VisibleAsync(admin, collections.Keys, ct);
         var ids = rows.Select(r => r.Id).ToList();
         var today = StockholmTime.DayOf(admin.Now);
         var firstDay = today.AddDays(-6);
@@ -113,7 +113,7 @@ public static class AssistantQueries
         var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.Id == a.PublishedVersionId || v.Id == a.DraftVersionId)
             .Select(v => new { v.Id, v.Number, v.UpdatedAt, v.Version, v.QuerySteps, v.Skills, v.Tools, v.CollectionLinks }).ToListAsync(ct);
         List<CollectionLink> links = [.. versions.SelectMany(v => v.CollectionLinks)];
-        var closed = await ClosedSources.OfAsync(admin.Db, CollectionLink.Ids(links), ct);
+        var closed = await ClosedSources.VisibleAsync(admin, CollectionLink.Ids(links), ct);
         var published = versions.SingleOrDefault(v => v.Id == a.PublishedVersionId);
         var draft = versions.SingleOrDefault(v => v.Id == a.DraftVersionId);
         var audiences = await admin.Db.AssistantAudiences.AsNoTracking().Where(x => x.AssistantId == a.Id && x.Kind == AssistantAudienceKinds.Client)

@@ -142,6 +142,13 @@ public static class ClosedSources
             [.. g.SelectMany(r => HostsOf(r.Settings)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], g.All(r => r.Deleted)));
     }
 
+    /// <summary>
+    /// <see cref="OfAsync"/> for the collections an assistant links, only those the caller may see: a draft can name any collection, and
+    /// one that isn't shared with the caller's departments tells nothing, as for its name.
+    /// </summary>
+    internal static async Task<Dictionary<Guid, ClosedState>> VisibleAsync(AdminContext admin, IReadOnlyCollection<Guid> collectionIds, CancellationToken ct) =>
+        await OfAsync(admin.Db, await CollectionSharing.Visible(admin).Where(c => collectionIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct), ct);
+
     /// <summary>The hosts of the closed ones among <paramref name="links"/>' collections, from <see cref="OfAsync"/>.</summary>
     internal static IReadOnlyList<string> HostsOf(IReadOnlyDictionary<Guid, ClosedState> closed, IReadOnlyList<CollectionLink> links) =>
         [.. links.Select(l => closed.GetValueOrDefault(l.CollectionId)).OfType<ClosedState>().SelectMany(c => c.Hosts).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
