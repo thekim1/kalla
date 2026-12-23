@@ -29,7 +29,8 @@ internal sealed record DriftResult(long Checked, long Enqueued, long SwappedBack
 /// <c>schedule</c>), opened in the batch's transaction with its first job or before its first swap, whose items carry no
 /// foreign key to the run, so the finalizer sees the run only with its jobs and items. Skipped: documents of a source with a
 /// running <c>sync</c> run (that run reconciles them), and documents whose last processing ended at a stage
-/// (<c>skipped</c>, <c>unsupported</c>, <c>failed</c>, …: settled until their next fetch). Then the sets whose name check is
+/// (<c>skipped</c>, <c>unsupported</c>, <c>failed</c>, …: settled until their next fetch), and documents their source's new level has not
+/// reached yet (§15). Then the sets whose name check is
 /// still <c>pending</c> get <c>personal-data</c> again in place (<see cref="PiiLifecycle.SweepPendingAsync"/>, processing
 /// design §9.6), their state settled by the source's <c>piiMode</c>.
 /// </summary>
@@ -59,7 +60,7 @@ internal sealed partial class DriftSweep(
                EXISTS (SELECT 1 FROM content."Runs" r WHERE r."SourceId" = b."SourceId" AND r."Kind" = 'sync' AND r."State" = 'running'),
                EXISTS (SELECT 1 FROM content."Jobs" j
                         WHERE j."State" IN ('queued', 'running') AND j."Class" IN ('parse', 'embed') AND j."Payload" ->> 'documentId' = b."Id"::text),
-               s."ParseRuleKey"
+               s."ParseRuleKey", s."Classification"
         FROM batch b LEFT JOIN content."ChunkSets" s ON s."Id" = b."LiveChunkSetId"
         ORDER BY b."Id"
         """;
@@ -130,7 +131,7 @@ internal sealed partial class DriftSweep(
                     : new ChunkSetRow(reader.GetGuid(17),
                         new ChunkSetKey(document.Id, reader.GetGuid(18), Db.Nullable<Guid>(reader, 19),
                             reader.GetGuid(20), reader.GetFieldValue<byte[]>(21), Db.String(reader, 27)),
-                        reader.GetString(22), reader.GetFieldValue<byte[]>(23), reader.GetInt32(24));
+                        reader.GetString(22), reader.GetFieldValue<byte[]>(23), reader.GetInt32(24), reader.GetString(28));
                 rows.Add(new Row(document, Db.String(reader, 16), live, reader.GetBoolean(25), reader.GetBoolean(26)));
             }
         }
@@ -146,6 +147,12 @@ internal sealed partial class DriftSweep(
             }
 
             var (source, pipeline) = context;
+            if (!string.Equals(row.Document.Classification, source.Classification, StringComparison.Ordinal))
+            {
+                // Its source has another level now: the source's own sync brings it there (engine design §15), and nothing is written at the old one.
+                continue;
+            }
+
             var stalled = row.Live is null;
             if (stalled && row.OpenJob)
             {
@@ -162,10 +169,17 @@ internal sealed partial class DriftSweep(
             if (reconciliation.Action == ReconcileAction.SwapBack)
             {
                 await OpenRunAsync(connection, transaction, runs, source, pipeline.VersionId, runId, cancellationToken);
-                if (await ingest.SwapBackAsync(source, runId, pipeline.VersionId, row.Document, reconciliation, cancellationToken) == SwapResult.Swapped)
+                try
                 {
-                    swappedBack++;
-                    LogSwappedBack(logger, row.Document.Id, reconciliation.Kept!.Id, runId);
+                    if (await ingest.SwapBackAsync(source, runId, pipeline.VersionId, row.Document, reconciliation, cancellationToken) == SwapResult.Swapped)
+                    {
+                        swappedBack++;
+                        LogSwappedBack(logger, row.Document.Id, reconciliation.Kept!.Id, runId);
+                    }
+                }
+                catch (SourceReclassifiedException)
+                {
+                    // Changed since the context was read: left to the source's sync, as above.
                 }
 
                 continue;

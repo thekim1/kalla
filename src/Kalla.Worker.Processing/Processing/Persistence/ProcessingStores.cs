@@ -17,13 +17,14 @@ public sealed record NodeOutputRecord(byte[] CacheKey, string Classification, st
 
 public interface INodeOutputStore
 {
-    Task<NodeOutputRecord?> FindAsync(byte[] cacheKey, CancellationToken cancellationToken);
+    /// <summary>The output under <paramref name="cacheKey"/> at <paramref name="classification"/>: levels never share one (engine design §8).</summary>
+    Task<NodeOutputRecord?> FindAsync(string classification, byte[] cacheKey, CancellationToken cancellationToken);
 
-    /// <summary><c>INSERT … ON CONFLICT ("CacheKey") DO NOTHING</c>; false when the key already existed.</summary>
+    /// <summary><c>INSERT … ON CONFLICT ("CacheKey", "Classification") DO NOTHING</c>; false when the key already existed.</summary>
     Task<bool> TryAddAsync(NodeOutputRecord output, CancellationToken cancellationToken);
 
     /// <summary>Extends <c>LastUsedAt</c> at most once a day per row (engine design §8).</summary>
-    Task TouchAsync(byte[] cacheKey, DateTimeOffset now, CancellationToken cancellationToken);
+    Task TouchAsync(string classification, byte[] cacheKey, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 /// <summary><c>config."EmbeddingProfiles"</c> as the embed stage reads it (data-model §2.1; <c>MaxResidency</c> per P1 README §8 O1).</summary>

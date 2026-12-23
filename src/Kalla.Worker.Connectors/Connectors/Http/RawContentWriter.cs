@@ -15,7 +15,7 @@ internal sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
 
 /// <summary>
 /// The store step of <see cref="PageFetcher"/>, which every HTTP connector shares (connectors design §11, §12): files are
-/// malware-scanned before they are stored (fail closed; a finding goes to <c>quarantine/{sourceId}/{sha256}</c>; with
+/// malware-scanned before they are stored (fail closed; a finding goes to <c>quarantine/{sourceId}/{sha256}.{level}</c>; with
 /// <c>ClamAv:Mode = off</c> they are stored unscanned), the
 /// content hash is taken over noise-normalised HTML or the raw bytes, and the raw blob is written once under
 /// <c>raw/{level}/{contentHash}</c>. A crawl also gets the page's links, extracted before normalisation (with the links a
@@ -64,10 +64,10 @@ internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider tim
             switch (scan)
             {
                 case ScanResult.Malware malware:
-                    var quarantine = new BlobKey($"quarantine/{context.SourceId:D}/{body.Sha256}");
+                    var quarantine = LevelBlobKeys.Quarantine(context.SourceId, body.Sha256, context.Classification);
                     await using (var stream = body.OpenRead())
                     {
-                        // Encrypted by the source's level: the key names none (data-model §7, §9).
+                        // Encrypted by the source's level, which its key names (data-model §7, §9).
                         await blobs.ForLevel(context.Classification).PutAsync(quarantine, stream, body.Length, cancellationToken);
                     }
 

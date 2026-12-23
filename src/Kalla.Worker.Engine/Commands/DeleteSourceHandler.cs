@@ -42,14 +42,16 @@ internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue,
         UPDATE content."Chunks" SET "DeletedAt" = $2 WHERE "ChunkSetId" = ANY($1) AND "DeletedAt" IS NULL
         """;
 
-    // The blob key of a slot is uploads/{sourceId}/{uploadId}/{sha256 hex} (UploadConnector.BlobKeyOf).
+    // The blob key of a slot is uploads/{sourceId}/{uploadId}/{sha256 hex}, and with a level behind it for the copy a change of the
+    // source's level made (LevelBlobKeys).
     private const string DeleteUploadsSql = """
         WITH deleted AS (
             UPDATE content."Uploads" SET "DeletedAt" = $2 WHERE "SourceId" = $1 AND "DeletedAt" IS NULL
-            RETURNING "Id", "Sha256"),
+            RETURNING "Id", "Sha256", "Classification"),
         tombstoned AS (
             INSERT INTO content."BlobTombstones" ("Key", "DeletedAt", "Reason")
-            SELECT 'uploads/' || $1::text || '/' || "Id"::text || '/' || encode("Sha256", 'hex'), $2, $3 FROM deleted
+            SELECT 'uploads/' || $1::text || '/' || "Id"::text || '/' || encode("Sha256", 'hex') || s.suffix, $2, $3
+              FROM deleted CROSS JOIN LATERAL (VALUES (''), ('.' || "Classification")) AS s(suffix)
             ON CONFLICT ("Key") DO NOTHING)
         SELECT count(*)::int FROM deleted
         """;

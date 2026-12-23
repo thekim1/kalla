@@ -122,10 +122,13 @@ an open website. It is for a website that needs a sign-in, or lets in only some 
 drawer does for a new source; *Mark as not open to everyone* saves them. The mark can't be taken back, and the menu item is
 gone afterwards. It is shown to the *Platform administrator* and *Department administrator* roles.
 
-A source that has been fetched as *Public*, or is about to be, can't be marked, also when its information class is raised
-first: its pages keep the class they were fetched with
-([closed_fetched_lower](../reference/error-codes.md#closed_fetched_lower)). Delete the source, and add the website again as
-not open to everyone, in a knowledge base that is *Internal* or higher.
+A source with pages that are stored as *Public*, or are on their way to be, can't be marked
+([closed_fetched_lower](../reference/error-codes.md#closed_fetched_lower)). Raise the information class of its knowledge base,
+and then of the source, to *Internal* or higher: every page is then fetched and stored again with the new class, and meanwhile
+the mark is refused with
+[closed_fetching_again](../reference/error-codes.md#closed_fetching_again). When the source's page no longer says that
+documents are stored with the old class, the source can be marked. Pages that the website no longer has are removed in that
+fetch and gone for good 14 days later, and until then they still count.
 
 ### Another website in a source that isn't open to everyone
 
@@ -214,6 +217,20 @@ and can be at most 200 characters.
 *Information class*, in the *Edit source* drawer, offers the knowledge base's class and the lower ones: "At most the same
 as the knowledge base." A higher class is refused
 ([source_above_collection](../reference/error-codes.md#source_above_collection)).
+
+The class decides how the documents are stored, so another class, higher or lower, means that every document is stored again.
+Saving first says so: all documents of the source are fetched again, processed and stored with the new class, which takes
+about as long as the first fetch and uses the model for embeddings as much. It starts within a minute; a website that is only
+fetched at night waits for the night, and a paused source until it is resumed. A run that is going is stopped. Answers use a
+document's old copy until the new one is ready. The old copies are then removed from the store after the same time as
+other deleted content.
+
+### Documents with the old information class
+
+"12 documents are still stored with the information class the source had before", under the header of a *Source* page,
+counts the documents that the source's new class has not reached yet. The number goes down as they are fetched again, or
+for files processed again, and the line is gone when none is left. A page that the website no longer has is removed
+instead. A page that couldn't be fetched stays in the number until a later fetch succeeds; *Fetch now* tries again at once.
 
 ### Only include
 

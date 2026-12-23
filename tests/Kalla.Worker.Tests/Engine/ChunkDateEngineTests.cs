@@ -132,7 +132,7 @@ public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewa
             var document = new DocumentRow(Guid.CreateVersion7(), seed.SourceId, seed.Classification, IdentityKinds.Url,
                 url, hash, url, "text/html", null, null, null, null, Guid.CreateVersion7(), null, httpLastModified,
                 sitemapLastMod);
-            var raw = RawContentKeys.Of(document);
+            var raw = await RawContentKeys.OfAsync(_blobs, document, Ct);
             await _blobs.ForLevel(seed.Classification).PutAsync(raw, new MemoryStream(bytes), bytes.Length, Ct);
             (Guid Id, HtmlProfileVersion Profile)? applied = profile is null
                 ? null
@@ -148,15 +148,16 @@ public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewa
                 ]);
             }
 
-            var input = new SegmentInput(document, pipeline, seed.Classification, raw)
+            var input = new SegmentInput(document, pipeline, seed.Classification)
             {
+                RawKey = raw,
                 DeclaredMediaType = "text/html; charset=utf-8",
                 SiteProfile = applied,
             };
             var result = (await _segment.RunAsync(input, JobClasses.Fetch, null, Ct))
                 .ShouldBeOfType<SegmentResult.Embed>();
             await CommitAsync(result.Outputs);
-            var chunks = await _outputs.GetAsync<ChunkSetDraft>(result.PersonalDataKey, Ct);
+            var chunks = await _outputs.GetAsync<ChunkSetDraft>(seed.Classification, result.PersonalDataKey, Ct);
             chunks.HasValue.ShouldBeTrue();
             return chunks.Value.Value.Chunks.Select(c => c.SourceModifiedAt).Distinct().ShouldHaveSingleItem();
         }

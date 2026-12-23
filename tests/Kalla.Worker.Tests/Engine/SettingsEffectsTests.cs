@@ -308,7 +308,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
     {
         var db = database.Database(RagDatabase.Worker);
         return new SyncScheduler(db, database.Queue(RagDatabase.Worker), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance),
-            Options.Create(new WorkerOptions()), TimeProvider.System, NullLogger<SyncScheduler>.Instance);
+            new RunStore(db), Options.Create(new WorkerOptions()), TimeProvider.System, NullLogger<SyncScheduler>.Instance);
     }
 
     private Task SetSettingsAsync(SourceSeed seed, object settings) =>

@@ -102,9 +102,23 @@ internal sealed partial class DocumentIngest(
                     SitemapLastMod = fetch.SitemapLastMod,
                     FetchMode = content.Facts.FetchMode,
                 };
-                if (await documents.UpsertFetchedAsync(fetched, fetch.Run.Id, fetch.Job, now, cancellationToken) is not { } upsert)
+                DocumentUpsert? upsert;
+                try
                 {
-                    // The lease is gone (engine design §7.5): nothing is written; the dispatcher records the loss.
+                    upsert = await documents.UpsertFetchedAsync(fetched, fetch.Run.Id, fetch.Job, now, cancellationToken);
+                }
+                catch (SourceReclassifiedException)
+                {
+                    // Stored before the commit that was refused (engine design §15): nothing at that level uses it, or the purge keeps it.
+                    await SourceLevels.TombstoneAsync(database, [.. SourceLevels.Written(content.Raw.Key.Value)], SourceLevels.Reclassified, now, cancellationToken);
+                    throw;
+                }
+
+                if (upsert is null)
+                {
+                    // The lease is gone (engine design §7.5): nothing is written; the dispatcher records the loss. What was stored is whoever's
+                    // took the job over, if it is anyone's.
+                    await SourceLevels.TombstoneAsync(database, [.. SourceLevels.Written(content.Raw.Key.Value)], "lease.lost", now, cancellationToken);
                     return new JobResult.Success();
                 }
 
@@ -117,7 +131,7 @@ internal sealed partial class DocumentIngest(
                     return new JobResult.Success();
                 }
 
-                return await ProcessAsync(fetch, known, RawContentKeys.Of(known), known.MediaType, changed: false,
+                return await ProcessAsync(fetch, known, null, known.MediaType, changed: false,
                     Frontier(fetch, 304, notModified.Validators, null), cancellationToken);
 
             case FetchOutcome.NotModified notModified:
@@ -172,20 +186,24 @@ internal sealed partial class DocumentIngest(
     /// <c>EnsureCurrent</c> and the processing segment of one document (engine design §2.3, §7.4): unchanged when the live set
     /// already has the wanted key, else the stages from the caches, committed with the continuation.
     /// </summary>
-    public async Task<JobResult> ProcessAsync(FetchCase fetch, DocumentRow document, BlobKey rawKey, string? declaredMediaType, bool changed,
+    public async Task<JobResult> ProcessAsync(FetchCase fetch, DocumentRow document, BlobKey? rawKey, string? declaredMediaType, bool changed,
         FrontierCompletion? frontier, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fetch);
         ArgumentNullException.ThrowIfNull(document);
         var reconciliation = await reconciler.ReconcileAsync(fetch.Source, document, fetch.Pipeline.VersionId, cancellationToken);
-        if (!changed && reconciliation.Action == ReconcileAction.Current)
+        // Seen without its content (a removal check of an incremental run) and not at the source's level yet: nothing is written at the one
+        // it has (engine design §15); the next fetch of the page brings it over.
+        var behind = !string.Equals(document.Classification, fetch.Source.Classification, StringComparison.Ordinal);
+        if (!changed && (behind || (reconciliation.Action == ReconcileAction.Current && !await documents.AttachmentsBehindAsync(document, cancellationToken))))
         {
             return await TerminalAsync(fetch, document, Outcome.Unchanged, fetch.UnchangedReason, frontier, cancellationToken);
         }
 
         var executionId = document.CurrentExecutionId ?? throw new InvalidOperationException("A fetched document has an execution id.");
-        var input = new SegmentInput(document, fetch.Pipeline, fetch.Source.CollectionClassification, rawKey)
+        var input = new SegmentInput(document, fetch.Pipeline, fetch.Source.CollectionClassification)
         {
+            RawKey = rawKey,
             DeclaredMediaType = declaredMediaType,
             SiteProfile = reconciliation.SiteProfile,
         };
@@ -219,7 +237,7 @@ internal sealed partial class DocumentIngest(
         }
 
         var executionId = document.CurrentExecutionId ?? throw new InvalidOperationException("A fetched document has an execution id.");
-        var input = new SegmentInput(document, pipeline, source.CollectionClassification, RawContentKeys.Of(document))
+        var input = new SegmentInput(document, pipeline, source.CollectionClassification)
         {
             DeclaredMediaType = document.MediaType,
             SiteProfile = reconciliation.SiteProfile,
@@ -260,7 +278,7 @@ internal sealed partial class DocumentIngest(
 
         var forced = document with { CurrentExecutionId = executionId };
         var reconciliation = await reconciler.ReconcileAsync(source, forced, pipeline.VersionId, cancellationToken);
-        var input = new SegmentInput(forced, pipeline, source.CollectionClassification, RawContentKeys.Of(forced))
+        var input = new SegmentInput(forced, pipeline, source.CollectionClassification)
         {
             DeclaredMediaType = forced.MediaType,
             SiteProfile = reconciliation.SiteProfile,
@@ -321,14 +339,39 @@ internal sealed partial class DocumentIngest(
     /// <c>superseded</c> item (the newer execution records the real outcome). With <paramref name="completeJob"/> false the job's
     /// lease is held, not completed (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
+    /// <exception cref="SourceReclassifiedException">
+    /// The source has another level now (engine design §15): nothing is committed, and the blobs the segment stored are tombstoned.
+    /// </exception>
     public async Task<JobResult> CommitSegmentAsync(SourceContext source, Guid runId, Guid pipelineVersionId, LeasedJob? job, DocumentRow document,
         Guid executionId, SegmentResult result, FrontierCompletion? frontier, bool completeJob, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(result);
+        try
+        {
+            return await CommitSegmentCoreAsync(source, runId, pipelineVersionId, job, document, executionId, result, frontier, completeJob, cancellationToken);
+        }
+        catch (SourceReclassifiedException)
+        {
+            await TombstoneOutputsAsync(database, document, result, time.GetUtcNow(), cancellationToken);
+            throw;
+        }
+    }
+
+    /// <summary>Tombstones what a segment stored before its commit was refused: its new outputs, and an e-mail's parts.</summary>
+    internal static Task TombstoneOutputsAsync(JobDatabase database, DocumentRow document, SegmentResult result, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var parts = result.Attachments?.Where(a => a.Sha256 is not null).Select(a => $"raw/{document.Classification}/{a.Sha256}") ?? [];
+        return SourceLevels.TombstoneAsync(database, [.. result.Outputs.Select(o => o.BlobPath), .. parts], SourceLevels.Reclassified, now, cancellationToken);
+    }
+
+    private async Task<JobResult> CommitSegmentCoreAsync(SourceContext source, Guid runId, Guid pipelineVersionId, LeasedJob? job, DocumentRow document,
+        Guid executionId, SegmentResult result, FrontierCompletion? frontier, bool completeJob, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
         await using (var commit = await EngineCommit.BeginAsync(database, cancellationToken))
         {
+            await commit.HoldSourceAsync(document, cancellationToken);
             if (await commit.FenceAsync(document.Id, document.Classification, executionId, document.ContentHash!, cancellationToken))
             {
                 await commit.AddOutputsAsync(result.Outputs, cancellationToken);

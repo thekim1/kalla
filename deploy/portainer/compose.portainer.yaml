@@ -2366,8 +2366,10 @@ configs:
       -- the worker inserts a chunk set only while the profile still has the values it embedded with (row held FOR SHARE).
       GRANT EXECUTE ON FUNCTION content.rag_reset_profile(uuid) TO kalla_admin;
       GRANT EXECUTE ON FUNCTION content.rag_lock_profile_if_unchanged(uuid, text, integer, boolean) TO kalla_worker;
+      -- The worker writes at a source's level only while the source has it (the source's row held FOR SHARE).
+      GRANT EXECUTE ON FUNCTION content.rag_hold_source_level(uuid, text) TO kalla_worker;
       GRANT EXECUTE ON FUNCTION config.rag_retention_config_step(integer) TO kalla_admin;
-      -- Whether a source was ever fetched below a level: it can't then be marked as a website that isn't open to everyone.
+      -- Whether a source has anything left, or on its way, below a level: it can't then be marked as a website that isn't open to everyone.
       GRANT EXECUTE ON FUNCTION config.rag_source_fetched_below(uuid, text) TO kalla_admin;
       GRANT EXECUTE ON FUNCTION chat.rag_retention_chat_step(integer) TO kalla_admin;
       GRANT EXECUTE ON FUNCTION audit.rag_retention_audit_step(integer) TO kalla_admin;

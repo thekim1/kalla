@@ -165,7 +165,7 @@ public sealed class DocumentStore(JobDatabase database)
                "CurrentExecutionId" = CASE WHEN $9 THEN $7 ELSE "CurrentExecutionId" END,
                "ContentHash" = CASE WHEN $9 THEN $8 ELSE "ContentHash" END,
                "ContentHashVersion" = $10, "HttpLastModified" = $11, "SitemapLastMod" = $12, "FetchMode" = $13,
-               "DeletedAt" = NULL, "PurgeAfter" = NULL
+               "DeletedAt" = NULL, "PurgeAfter" = NULL, "Classification" = $17
          WHERE "Id" = $1
            AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $14 AND "State" = 'running' AND "LeaseOwner" = $15 AND "LeaseNumber" = $16)
         RETURNING {Columns}
@@ -173,7 +173,7 @@ public sealed class DocumentStore(JobDatabase database)
 
     private const string LockSql = """
         SELECT "Id", "ContentHash", "DeletedAt" IS NOT NULL AND ("PurgeAfter" IS NULL OR "PurgeAfter" <= $4), "LiveChunkSetId",
-               "DeletedAt" IS NOT NULL
+               "DeletedAt" IS NOT NULL, "Classification"
         FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = $2 AND "IdentityHash" = $3 FOR UPDATE
         """;
 
@@ -190,6 +190,10 @@ public sealed class DocumentStore(JobDatabase database)
            SET "LastSeenAt" = $2, "LastRunId" = $3, "HeldAt" = NULL, "HeldBy" = NULL, "ConsecutiveFailures" = 0, "Url" = coalesce($4, "Url")
          WHERE "Id" = $1 AND "DeletedAt" IS NULL
            AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $5 AND "State" = 'running' AND "LeaseOwner" = $6 AND "LeaseNumber" = $7)
+        """;
+
+    private const string AttachmentsBehindSql = """
+        SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "ParentDocumentId" = $1 AND "Classification" <> $2 AND "DeletedAt" IS NULL)
         """;
 
     // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
@@ -224,10 +228,14 @@ public sealed class DocumentStore(JobDatabase database)
 
     /// <summary>
     /// The fetch stage's commit of a document (connectors design §2.2): created with a new execution id, or updated as seen;
-    /// a changed content hash (the hash alone; the noise rules version is a label), or a revival past the grace, sets a new execution id (engine design §7.5).
+    /// a changed content hash (the hash alone; the noise rules version is a label), or a revival past the grace, sets a new execution id (engine design §7.5),
+    /// and so does the source's new level, also with an unchanged hash (§15): the document takes it here, its outputs, chunk set and jobs
+    /// follow, and the raw content of the level it leaves is tombstoned. Until its new set goes live the old one answers; a deleted
+    /// document seen again at another level is not revived with it.
     /// The update holds <paramref name="job"/>'s lease in the same statement (§7.5, #1519): null when the lease is lost, and
     /// nothing is written. A new document's insert is not guarded: its failure count starts at 0.
     /// </summary>
+    /// <exception cref="SourceReclassifiedException">The source no longer has the level the content was fetched at; nothing is written.</exception>
     public async Task<DocumentUpsert?> UpsertFetchedAsync(FetchedDocument fetched, Guid runId, LeasedJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fetched);
@@ -240,6 +248,7 @@ public sealed class DocumentStore(JobDatabase database)
         var changed = true;
         Guid? liveSet = null;
         var revive = false;
+        (string Level, byte[]? ContentHash)? left = null;
         await using (var lockRow = new NpgsqlCommand(LockSql, connection, transaction)
         {
             Parameters = { Db.P(fetched.SourceId), Db.P(fetched.IdentityKind), Db.P(identityHash), Db.P(at) },
@@ -251,7 +260,11 @@ public sealed class DocumentStore(JobDatabase database)
                 id = reader.GetGuid(0);
                 var pastGrace = reader.GetBoolean(2);
                 // The hash alone decides (noise rules v2 tag the HTML hash with their version; ContentHashVersion is a label).
-                changed = pastGrace || reader.IsDBNull(1) || !reader.GetFieldValue<byte[]>(1).AsSpan().SequenceEqual(fetched.ContentHash);
+                var stored = reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1);
+                var level = reader.GetString(5);
+                var moved = !string.Equals(level, fetched.Classification, StringComparison.Ordinal);
+                changed = pastGrace || moved || stored is null || !stored.AsSpan().SequenceEqual(fetched.ContentHash);
+                left = moved ? (level, stored) : null;
                 liveSet = Db.Nullable<Guid>(reader, 3);
                 revive = reader.GetBoolean(4) && !changed;
             }
@@ -288,7 +301,7 @@ public sealed class DocumentStore(JobDatabase database)
                     Db.P(id.Value), Db.P(at), Db.P(runId), Db.P(fetched.Url), Db.P(fetched.DisplayName), Db.P(fetched.CanonicalHint),
                     Db.P(Guid.CreateVersion7()), Db.P(fetched.ContentHash), Db.P(changed), Db.P(fetched.ContentHashVersion),
                     Db.P(Db.Utc(fetched.HttpLastModified)), Db.P(Db.Utc(fetched.SitemapLastMod)), Db.P(fetched.FetchMode),
-                    Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber),
+                    Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber), Db.P(fetched.Classification),
                 },
             };
             await using (var reader = await update.ExecuteReaderAsync(cancellationToken))
@@ -307,8 +320,14 @@ public sealed class DocumentStore(JobDatabase database)
                 await using var chunks = new NpgsqlCommand(ReviveChunksSql, connection, transaction) { Parameters = { Db.P(set) } };
                 await chunks.ExecuteNonQueryAsync(cancellationToken);
             }
+
+            if (left is ({ } oldLevel, { } oldHash) && fetched.IdentityKind != Domain.Entities.IdentityKinds.Upload)
+            {
+                await SourceLevels.TombstoneAsync(connection, transaction, [.. SourceLevels.RawKeys(oldLevel, oldHash)], SourceLevels.Reclassified, now, cancellationToken);
+            }
         }
 
+        await SourceLevels.HoldAsync(connection, transaction, fetched.SourceId, fetched.Classification, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new DocumentUpsert(row, changed);
     }
@@ -332,6 +351,23 @@ public sealed class DocumentStore(JobDatabase database)
         };
         // No row: a deleted document or a lost lease, told apart by the job's lease.
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0 || await FetchJobHandler.LeaseHeldAsync(database, job, cancellationToken);
+    }
+
+    /// <summary>
+    /// Whether an e-mail has an attachment that is not at its level (engine design §15; one whose own fetch failed when the e-mail was
+    /// brought over): the e-mail is then processed again, from the caches, and its attachments fetched. No query for other documents.
+    /// </summary>
+    public async Task<bool> AttachmentsBehindAsync(DocumentRow document, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.MediaType is not ("message/rfc822" or "application/vnd.ms-outlook"))
+        {
+            return false;
+        }
+
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(AttachmentsBehindSql, connection) { Parameters = { Db.P(document.Id), Db.P(document.Classification) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     /// <summary>The source's documents as the reconcile phase reads them.</summary>
@@ -527,6 +563,17 @@ public sealed class EngineCommit : IAsyncDisposable
             await connection.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The document's source held at the document's level to the end of the transaction (engine design §15). First in a segment
+    /// commit; last in a swap, whose inserts take longer than a change of the level should wait for each of.
+    /// </summary>
+    /// <exception cref="SourceReclassifiedException">The source has another level (the caller rolls back).</exception>
+    public Task HoldSourceAsync(DocumentRow document, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return SourceLevels.HoldAsync(Connection, Transaction, document.SourceId, document.Classification, cancellationToken);
     }
 
     /// <summary>The fence of engine design §7.5: false when the execution was superseded (the caller rolls back).</summary>

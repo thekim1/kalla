@@ -1103,10 +1103,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SupersededAt");
 
-                    b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey" }, "IX_ChunkSets_Key")
+                    b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey", "Classification" }, "IX_ChunkSets_Key")
                         .IsUnique();
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey" }, "IX_ChunkSets_Key"), false);
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey", "Classification" }, "IX_ChunkSets_Key"), false);
 
                     b.HasIndex(new[] { "State", "CreatedAt" }, "IX_ChunkSets_Writing")
                         .HasFilter("\"State\" = 'writing'");
@@ -2237,10 +2237,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.HasIndex("PurgeAfter")
                         .HasFilter("\"DeletedAt\" IS NOT NULL");
 
+                    b.HasIndex("ContentHash", "Classification");
+
                     b.HasIndex("SourceId", "IdentityKind", "IdentityHash")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "SourceId" }, "IX_Documents_SourceId_Live")
+                    b.HasIndex(new[] { "SourceId", "Classification" }, "IX_Documents_SourceId_Live")
                         .HasFilter("\"DeletedAt\" IS NULL");
 
                     b.ToTable("Documents", "content", t =>
@@ -3365,15 +3367,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<byte[]>("CacheKey")
                         .HasColumnType("bytea");
 
+                    b.Property<string>("Classification")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("BlobPath")
                         .IsRequired()
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
-
-                    b.Property<string>("Classification")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3404,9 +3405,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
-                    b.HasKey("CacheKey");
+                    b.HasKey("CacheKey", "Classification");
+
+                    b.HasIndex("InputHash");
 
                     b.HasIndex("LastUsedAt");
+
+                    b.HasIndex("OutputHash");
 
                     b.ToTable("NodeOutputs", "content", t =>
                         {

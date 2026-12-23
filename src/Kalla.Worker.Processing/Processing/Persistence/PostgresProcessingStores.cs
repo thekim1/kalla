@@ -27,24 +27,25 @@ public sealed class PostgresNodeOutputStore(JobDatabase database) : INodeOutputS
     private const string FindSql = """
         SELECT "CacheKey", "Classification", "NodeType", "NodeVersion", "ParamsHash", "InputHash", "OutputHash", "BlobPath", "IsParseOutput",
                "CreatedAt", "LastUsedAt"
-        FROM content."NodeOutputs" WHERE "CacheKey" = $1
+        FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2
         """;
 
     private const string AddSql = """
         INSERT INTO content."NodeOutputs" ("CacheKey", "Classification", "NodeType", "NodeVersion", "ParamsHash", "InputHash", "OutputHash",
                                           "BlobPath", "IsParseOutput", "CreatedAt", "LastUsedAt")
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-        ON CONFLICT ("CacheKey") DO NOTHING
+        ON CONFLICT ("CacheKey", "Classification") DO NOTHING
         """;
 
     private const string TouchSql = """
-        UPDATE content."NodeOutputs" SET "LastUsedAt" = $2 WHERE "CacheKey" = $1 AND "LastUsedAt" < $2 - interval '1 day'
+        UPDATE content."NodeOutputs" SET "LastUsedAt" = $2
+         WHERE "CacheKey" = $1 AND "Classification" = $3 AND "LastUsedAt" < $2 - interval '1 day'
         """;
 
-    public async Task<NodeOutputRecord?> FindAsync(byte[] cacheKey, CancellationToken cancellationToken)
+    public async Task<NodeOutputRecord?> FindAsync(string classification, byte[] cacheKey, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(FindSql, connection) { Parameters = { Db.P(cacheKey) } };
+        await using var command = new NpgsqlCommand(FindSql, connection) { Parameters = { Db.P(cacheKey), Db.P(classification) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -64,10 +65,10 @@ public sealed class PostgresNodeOutputStore(JobDatabase database) : INodeOutputS
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    public async Task TouchAsync(byte[] cacheKey, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task TouchAsync(string classification, byte[] cacheKey, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(TouchSql, connection) { Parameters = { Db.P(cacheKey), Db.P(now.ToUniversalTime()) } };
+        await using var command = new NpgsqlCommand(TouchSql, connection) { Parameters = { Db.P(cacheKey), Db.P(now.ToUniversalTime()), Db.P(classification) } };
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

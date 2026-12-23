@@ -11,13 +11,15 @@ namespace Kalla.Worker.Engine;
 /// The per-range parser results of one parse output (engine design §8; data-model §9): write-once blobs under the parse
 /// key's prefix, <c>parse/{level}/{key}/ranges/{from}-{to}.{strategy}.result.json</c>, each the parser's
 /// <c>result.json</c> of that range. The strategy is part of the name because the post-conversion checks request the same
-/// pages again with another strategy.
+/// pages again with another strategy. <paramref name="first"/> is told the output's prefix before the first range is stored.
 /// </summary>
-internal sealed class BlobParseRanges(IBlobStore blobs, string classification, byte[] parseKey) : IParseRangeStore
+internal sealed class BlobParseRanges(IBlobStore blobs, string classification, byte[] parseKey, Func<string, CancellationToken, Task>? first = null) : IParseRangeStore
 {
     private static readonly JsonSerializerOptions Json = ParserJson.Create();
 
+    private readonly string _output = $"parse/{classification}/{StageKeys.ToHex(parseKey)}";
     private readonly string _prefix = $"parse/{classification}/{StageKeys.ToHex(parseKey)}/ranges";
+    private bool _stored;
 
     public async Task<ParserConvertResult?> GetAsync(ParseRange range, CancellationToken cancellationToken)
     {
@@ -27,6 +29,12 @@ internal sealed class BlobParseRanges(IBlobStore blobs, string classification, b
 
     public async Task PutAsync(ParseRange range, ParserConvertResult result, CancellationToken cancellationToken)
     {
+        if (!_stored && first is not null)
+        {
+            await first(_output, cancellationToken);
+            _stored = true;
+        }
+
         using var buffer = new MemoryStream();
         await JsonSerializer.SerializeAsync(buffer, result, Json, cancellationToken);
         buffer.Position = 0;

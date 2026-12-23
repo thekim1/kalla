@@ -59,7 +59,8 @@ public sealed class RunStore(JobDatabase database)
             ORDER BY coalesce("DocumentId"::text, "Identity"), "CreatedAt" DESC, "Id" DESC)
         """;
 
-    // A cancelled run keeps what it did up to the cancel: the counters are taken from its items, as the finalizer does.
+    // A cancelled run keeps what it did up to the cancel: the counters are taken from its items, as the finalizer does. One that ended
+    // because its source has another level ($2) forgets its level, so the scheduler starts a sync also when the level is back again.
     private const string CancelSql = $"""
         WITH {LatestOutcomesCte}, counted AS (
             SELECT count(*) FILTER (WHERE "Outcome" = 'added') AS added,
@@ -71,7 +72,8 @@ public sealed class RunStore(JobDatabase database)
         UPDATE content."Runs" r
            SET "Added" = c.added, "Updated" = c.updated, "Unchanged" = c.unchanged, "Deleted" = c.deleted, "Failed" = c.failed,
                "CostUsd" = (SELECT coalesce(sum("CostUsd"), 0) FROM content."RunItems" WHERE "RunId" = $1),
-               "State" = 'cancelled', "Phase" = 'done', "FinishedAt" = now()
+               "State" = 'cancelled', "Phase" = 'done', "FinishedAt" = now(),
+               "SettingsHashes" = CASE WHEN $2 AND r."SettingsHashes" IS NOT NULL THEN r."SettingsHashes" || jsonb_build_object('level', '') ELSE r."SettingsHashes" END
           FROM counted c
          WHERE r."Id" = $1 AND r."State" = 'running'
         """;
@@ -113,7 +115,7 @@ public sealed class RunStore(JobDatabase database)
             Parameters =
             {
                 Db.P(runId), Db.P(source.SourceId), Db.P(source.Classification), Db.P(Text(payload.Kind)), Db.P(Text(payload.Trigger)),
-                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings)),
+                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings, source.Classification)),
                 Db.P(payload.ContinuesRunId),
             },
         })
@@ -154,10 +156,18 @@ public sealed class RunStore(JobDatabase database)
     }
 
     /// <summary><c>cancel-run</c>, a paused or deleted source: the run ends <c>cancelled</c> (engine design §10.1, §15).</summary>
-    public async Task<bool> CancelAsync(Guid runId, CancellationToken cancellationToken)
+    public Task<bool> CancelAsync(Guid runId, CancellationToken cancellationToken) => CancelAsync(runId, reclassified: false, cancellationToken);
+
+    /// <summary>
+    /// A run whose source has another level now ends <c>cancelled</c> (<see cref="SourceLevels.Reclassified"/>, engine design §15): its
+    /// jobs write nothing more, and the scheduler starts the sync at the new level (<see cref="SettingsEffects"/>).
+    /// </summary>
+    public Task<bool> ReclassifiedAsync(Guid runId, CancellationToken cancellationToken) => CancelAsync(runId, reclassified: true, cancellationToken);
+
+    private async Task<bool> CancelAsync(Guid runId, bool reclassified, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(CancelSql, connection) { Parameters = { Db.P(runId) } };
+        await using var command = new NpgsqlCommand(CancelSql, connection) { Parameters = { Db.P(runId), Db.P(reclassified) } };
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 

@@ -21,13 +21,14 @@ internal sealed record ScheduledSource(Guid SourceId, string Type, string Classi
 /// <c>CreatedAt</c>, never its <c>UpdatedAt</c>, which every edit moves) plus a deterministic per-source jitter
 /// (<c>hash(sourceId) mod Settings.ScheduleJitterMinutes</c>) is due once it has passed and no run of the source is running; it enqueues one <c>sync</c> with <c>ScheduledFor</c> = the occurrence
 /// (dedup <c>sync:{sourceId}</c>), so missed occurrences after an outage collapse into one run. DST gaps run once at the
-/// next valid time, overlaps once (Cronos). In the same pass an idle source whose settings changed in scope or identity
+/// next valid time, overlaps once (Cronos). In the same pass a run whose source has another level now ends (engine design §15), and an idle source whose settings changed in scope, identity or level
 /// since its newest <c>sync</c> run gets a <c>config-change</c> sync now (connectors design §12.4, <see cref="SettingsEffects"/>).
 /// </summary>
 internal sealed partial class SyncScheduler(
     JobDatabase database,
     IJobQueue queue,
     EngineSettings settings,
+    RunStore runs,
     IOptions<WorkerOptions> options,
     TimeProvider time,
     ILogger<SyncScheduler> logger) : BackgroundService
@@ -74,6 +75,7 @@ internal sealed partial class SyncScheduler(
             }
         }
 
+        await SettingsEffects.EndStaleRunsAsync(transaction, runs, logger, cancellationToken);
         var sources = new List<ScheduledSource>();
         await using (var command = new NpgsqlCommand(SourcesSql, connection, transaction))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))

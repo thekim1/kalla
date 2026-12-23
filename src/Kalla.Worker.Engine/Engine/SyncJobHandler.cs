@@ -43,6 +43,7 @@ internal sealed partial class SyncJobHandler(
     IJobQueue queue,
     JobDatabase database,
     ConfigVersionState config,
+    LeftLevelSweep leftLevels,
     TimeProvider time,
     ILogger<SyncJobHandler> logger) : IJobHandler
 {
@@ -140,6 +141,11 @@ internal sealed partial class SyncJobHandler(
             }
 
             run = await runs.OpenAsync(runId, source, payload, versionId, cancellationToken);
+            if (source.Type != SourceTypes.Upload && !SourceLevels.IsStale(run, source))
+            {
+                // Before the listing, which names each page by its host's profile (engine design §15). Nothing to do but after a change of the level.
+                await SiteProfileLevels.CarryAsync(database, source.SourceId, source.Classification, time.GetUtcNow(), cancellationToken);
+            }
         }
         else
         {
@@ -149,6 +155,12 @@ internal sealed partial class SyncJobHandler(
         if (run is not { State: RunStates.Running })
         {
             return new JobResult.Success();
+        }
+
+        // An upload's listing goes on: it only writes the batch's slots, which no later sync would find (SettingsEffects.EndStaleRunsAsync).
+        if (SourceLevels.IsStale(run, source) && !(source.Type == SourceTypes.Upload && payload.Phase == SyncPhase.List))
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
         }
 
         try
@@ -167,6 +179,10 @@ internal sealed partial class SyncJobHandler(
                 _ => await ReconcileAsync(source, run, job, cancellationToken),
             };
         }
+        catch (SourceReclassifiedException)
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
+        }
         catch (PipelineRefusedException refused)
         {
             return new JobResult.FatalError(refused.Reason);
@@ -176,6 +192,13 @@ internal sealed partial class SyncJobHandler(
             // A reprocess's segment: the retried job resumes from the run's checkpoint.
             return StageResults.From(transient);
         }
+    }
+
+    /// <summary>The source has another level now (engine design §15): the run ends, and the scheduler starts a sync at that one.</summary>
+    private async Task<JobResult> ReclassifiedAsync(RunRow run, CancellationToken cancellationToken)
+    {
+        await runs.ReclassifiedAsync(run.Id, cancellationToken);
+        return new JobResult.Success(SourceLevels.CancelledResult);
     }
 
     private async Task<JobResult> RequeueReleasedAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
@@ -295,6 +318,12 @@ internal sealed partial class SyncJobHandler(
         }
 
         await commit.CommitAsync(cancellationToken);
+        if (source.Type != SourceTypes.Upload)
+        {
+            // What the source claimed at a level it had before: the run has claimed its addresses at this one.
+            await leftLevels.ClaimsAsync(source.SourceId, cancellationToken);
+        }
+
         if (crawlReport is not null)
         {
             // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.

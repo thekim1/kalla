@@ -89,6 +89,12 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
             return new JobResult.FatalError(SourcePaused);
         }
 
+        if (!string.Equals(document.Classification, source.Classification, StringComparison.Ordinal))
+        {
+            // Its source has another level now (engine design §15): the source's own sync stores and processes it again there.
+            return new JobResult.FatalError(SourceLevels.Reclassified);
+        }
+
         if (source.PublishedVersionId is not { } versionId)
         {
             return new JobResult.FatalError(Unpublished);
@@ -106,6 +112,11 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
 
             document = await documents.GetAsync(document.Id, cancellationToken) ?? throw new InvalidOperationException("The document vanished.");
             return await ProcessAsync(context, source, pipeline, document, runId, reprocess.FromStage, cancellationToken);
+        }
+        catch (SourceReclassifiedException)
+        {
+            await context.Services.GetRequiredService<RunStore>().ReclassifiedAsync(context.Job.Id, cancellationToken);
+            return new JobResult.FatalError(SourceLevels.Reclassified);
         }
         catch (PipelineRefusedException refused)
         {
@@ -143,7 +154,7 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
         var siteProfiles = context.Services.GetRequiredService<SiteProfiles>();
         var executionId = document.CurrentExecutionId ?? throw new InvalidOperationException("A reprocessed document has an execution id.");
         var profile = document.IdentityKind == IdentityKinds.Url ? await siteProfiles.AppliedAsync(document.Classification, document.Url, cancellationToken) : null;
-        var input = new SegmentInput(document, pipeline, source.CollectionClassification, RawContentKeys.Of(document))
+        var input = new SegmentInput(document, pipeline, source.CollectionClassification)
         {
             DeclaredMediaType = document.MediaType,
             SiteProfile = profile,
@@ -152,6 +163,16 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
         var result = await segment.RunAsync(input, JobClasses.Fetch, null, cancellationToken);
         var answer = new ReprocessDocumentResult { RunId = runId, ExecutionId = executionId };
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
+        try
+        {
+            await commit.HoldSourceAsync(document, cancellationToken);
+        }
+        catch (SourceReclassifiedException)
+        {
+            await DocumentIngest.TombstoneOutputsAsync(database, document, result, context.Services.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken);
+            throw;
+        }
+
         if (!await commit.FenceAsync(document.Id, document.Classification, executionId, document.ContentHash!, cancellationToken))
         {
             await commit.AddRunItemAsync(Item(runId, document, pipeline.VersionId, Outcome.Superseded, "execution.superseded"), cancellationToken);

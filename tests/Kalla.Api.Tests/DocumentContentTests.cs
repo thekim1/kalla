@@ -113,6 +113,36 @@ public sealed class DocumentContentTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upload_is_downloaded_at_its_documents_level_before_during_and_after_a_change_of_it()
+    {
+        // The file as it was uploaded names no level; a change of the source's level puts a copy at the new one beside it.
+        var (plain, envelope, reader) = Envelope();
+        var pdf = "%PDF-1.7 beslut"u8.ToArray();
+        var key = new BlobKey("uploads/source/slot/hash");
+        await envelope.PutAsync(key, Classification.Public, new MemoryStream(pdf), pdf.Length, Ct);
+        await ReadsAsync(Classification.Public);
+        await Should.ThrowAsync<RetrievalDeniedException>(() => reader.OpenAsync(At(Classification.Internal, key.Value), Ct));
+
+        await envelope.PutAsync(LevelBlobKeys.At(key, Classification.Internal), Classification.Internal, new MemoryStream(pdf), pdf.Length, Ct);
+        await ReadsAsync(Classification.Public); // the document until it has taken the new level
+        await ReadsAsync(Classification.Internal);
+
+        await plain.DeleteAsync(key, Ct); // the purge of what the old level held
+        await ReadsAsync(Classification.Internal);
+        (await reader.OpenAsync(At(Classification.Public, key.Value), Ct)).ShouldBeNull();
+
+        async Task ReadsAsync(string level)
+        {
+            var open = (await reader.OpenAsync(At(level, key.Value), Ct)).ShouldNotBeNull();
+            await using (open.Content)
+            {
+                open.Length.ShouldBe(pdf.Length);
+                (await ReadAllAsync(open.Content)).ShouldBe(pdf);
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_plaintext_internal_blob_is_refused_and_a_damaged_segment_aborts_the_read()
     {
         var (plain, envelope, reader) = Envelope();

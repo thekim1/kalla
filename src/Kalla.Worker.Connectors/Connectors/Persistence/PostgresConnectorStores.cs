@@ -36,7 +36,7 @@ internal sealed class PostgresUploadStore(JobDatabase database) : IUploadSlotRea
                                       "Bytes", "Sha256", "State", "Reason", "DocumentId", "UploadedBy", "UploadedAt", "ReplacedAt", "DeletedAt", "ScannedAt")
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         ON CONFLICT ("Id") DO UPDATE
-           SET "BatchId" = EXCLUDED."BatchId", "FileName" = EXCLUDED."FileName", "DeclaredMediaType" = EXCLUDED."DeclaredMediaType",
+           SET "Classification" = EXCLUDED."Classification", "BatchId" = EXCLUDED."BatchId", "FileName" = EXCLUDED."FileName", "DeclaredMediaType" = EXCLUDED."DeclaredMediaType",
                "SniffedMediaType" = EXCLUDED."SniffedMediaType", "Bytes" = EXCLUDED."Bytes", "Sha256" = EXCLUDED."Sha256",
                "State" = EXCLUDED."State", "Reason" = EXCLUDED."Reason", "DocumentId" = coalesce(EXCLUDED."DocumentId", content."Uploads"."DocumentId"),
                "UploadedBy" = EXCLUDED."UploadedBy", "UploadedAt" = EXCLUDED."UploadedAt", "ReplacedAt" = EXCLUDED."ReplacedAt",

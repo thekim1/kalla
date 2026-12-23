@@ -156,7 +156,17 @@ internal sealed class SourceReruns(
             var unchanged = new List<RunItemRow>();
             foreach (var document in page)
             {
-                if (document.ContentHash is not null && bypassFrom is not null)
+                if (document.ContentHash is not null && !string.Equals(document.Classification, source.Classification, StringComparison.Ordinal))
+                {
+                    // Not at the source's level yet (engine design §15): the next sync stores and processes it again there, and nothing is
+                    // written at the level it has. Its current set answers until then.
+                    unchanged.Add(new RunItemRow(run.Id, source.Classification, document.Id, document.CanonicalIdentity, Outcome.Skipped)
+                    {
+                        Reason = SourceLevels.Reclassified,
+                        PipelineVersionId = pipeline.VersionId,
+                    });
+                }
+                else if (document.ContentHash is not null && bypassFrom is not null)
                 {
                     await ingest.ForceAsync(source, run.Id, pipeline, document, bypassFrom, cancellationToken);
                 }

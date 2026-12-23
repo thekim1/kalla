@@ -676,14 +676,17 @@ export interface Source extends SourceSummary {
   builtIn?: boolean
   /** Its website isn't open to everyone, with the answers that marked it; null or absent: it is open. */
   closed?: ClosedSource | null
+  /** Documents still stored with the information class the source had before; absent or 0: none. */
+  documentsAtOldLevel?: number
 }
 
 /**
  * `POST /api/sources/{id}/impact`: what a settings change does (`refetch`: every page is fetched again, a `fetchMode`,
- * `readySelector` or `scrollToLoad` change); `impactToken` when a scope or identity change needs confirming (V25).
+ * `readySelector` or `scrollToLoad` change; `level`: another information class, so everything is fetched and stored again); `impactToken` when a
+ * scope, identity or level change needs confirming (V25).
  */
 export interface SourceImpact {
-  effects: ('identity' | 'scope' | 'behaviour' | 'cosmetic' | 'refetch' | string)[]
+  effects: ('identity' | 'scope' | 'behaviour' | 'cosmetic' | 'refetch' | 'level' | string)[]
   liveDocuments: number
   usedBy: CollectionUser[]
   impactToken: string | null

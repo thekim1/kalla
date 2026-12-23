@@ -10,8 +10,8 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useFormErrors } from '@/composables/useFormErrors'
 import { CLOSED, COMMON } from '@/utils/labels'
 
-// Marks a source that exists as a website that isn't open to everyone (Manage). Pages keep the level they were fetched at, so a Public
-// source is added again instead; the drawer says so before anything is filled in.
+// Marks a source that exists as a website that isn't open to everyone (Manage). A Public source gets a higher level first, which fetches
+// its pages again; the drawer says so before anything is filled in.
 const props = defineProps<{ open: boolean; source: Source }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved', source: Source): void }>()
 const answers = ref<ClosedForm>(newClosedForm())

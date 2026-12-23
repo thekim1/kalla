@@ -11,7 +11,7 @@ namespace Kalla.Worker.Connectors.Uploads;
 /// (<c>raw/{level}/{sha256}</c>, written before the e-mail's commit) gets its own ClamAV scan (§11), then the sniff and the
 /// type check of §9.2 exactly as an uploaded file of that type, with no exceptions for attachments: an archive is
 /// <c>unsupported</c> <c>upload.archive</c>, a picture goes to OCR. A finding is quarantined under the source like an upload's
-/// (<c>quarantine/{sourceId}/{sha256}</c>) and the child is never parsed. The name is the parser's sanitised one: data
+/// (<c>quarantine/{sourceId}/{sha256}.{level}</c>) and the child is never parsed. The name is the parser's sanitised one: data
 /// only, used for the extension check, never as a path.
 /// </summary>
 public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, TimeProvider time)
@@ -68,7 +68,7 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
             switch (scan)
             {
                 case ScanResult.Malware malware:
-                    var quarantine = new BlobKey($"quarantine/{sourceId:D}/{body.Sha256}");
+                    var quarantine = LevelBlobKeys.Quarantine(sourceId, body.Sha256, classification);
                     await using (var stream = body.OpenRead())
                     {
                         await store.PutAsync(quarantine, stream, body.Length, cancellationToken);

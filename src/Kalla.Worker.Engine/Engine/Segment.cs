@@ -8,7 +8,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.SiteProfiles;
-using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Connectors.Urls;
 using Kalla.Worker.Processing;
 using Kalla.Worker.Processing.Chunking;
@@ -24,17 +23,17 @@ namespace Kalla.Worker.Engine;
 /// <summary>
 /// The output cache (engine design §8): a stage output is a content-addressed blob (<c>stages/{level}/{stage}/{key}.json.gz</c>,
 /// the parse output <c>parse/{level}/{key}/result.json</c>, data-model §9) written before the commit, and a
-/// <c>NodeOutputs</c> row written in the segment commit. A hit reads the blob and extends <c>LastUsedAt</c> at most daily; a
+/// <c>NodeOutputs</c> row written in the segment commit. Levels never share an output: the row is found by its key and level. A hit reads the blob and extends <c>LastUsedAt</c> at most daily; a
 /// row whose blob is gone is a miss.
 /// </summary>
 public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, TimeProvider time)
 {
     public const string ResultFile = "result.json";
 
-    /// <summary>The cached value under <paramref name="key"/>, with its output hash, or null.</summary>
-    public async Task<(T Value, byte[] OutputHash)?> GetAsync<T>(byte[] key, CancellationToken cancellationToken)
+    /// <summary>The value cached under <paramref name="key"/> at <paramref name="classification"/>, with its output hash, or null.</summary>
+    public async Task<(T Value, byte[] OutputHash)?> GetAsync<T>(string classification, byte[] key, CancellationToken cancellationToken)
     {
-        if (await outputs.FindAsync(key, cancellationToken) is not { } row)
+        if (await outputs.FindAsync(classification, key, cancellationToken) is not { } row)
         {
             return null;
         }
@@ -62,7 +61,7 @@ public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, Tim
             return null;
         }
 
-        await outputs.TouchAsync(key, time.GetUtcNow(), cancellationToken);
+        await outputs.TouchAsync(classification, key, time.GetUtcNow(), cancellationToken);
         return (value, row.OutputHash);
     }
 
@@ -93,8 +92,11 @@ public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, Tim
 }
 
 /// <summary>What one document's processing segment needs (engine design §7.1): the document, its pinned pipeline version and the inputs that are not parameters.</summary>
-internal sealed record SegmentInput(DocumentRow Document, PipelineRun Pipeline, string CollectionClassification, BlobKey RawKey)
+internal sealed record SegmentInput(DocumentRow Document, PipelineRun Pipeline, string CollectionClassification)
 {
+    /// <summary>The raw blob the fetch has just stored; null: where the document's content lives (<see cref="RawContentKeys"/>).</summary>
+    public BlobKey? RawKey { get; init; }
+
     public string? DeclaredMediaType { get; init; }
 
     /// <summary>
@@ -211,8 +213,13 @@ internal sealed class ProcessingSegment(
     EngineSettings settings,
     IParserConverter? converter = null,
     IParserBuild? parserBuild = null,
-    ParseRuleCatalog? parseRules = null)
+    ParseRuleCatalog? parseRules = null,
+    JobDatabase? database = null,
+    TimeProvider? time = null)
 {
+    /// <summary>The tombstone reason of a parse whose output is not stored yet.</summary>
+    public const string UnfinishedParse = "parse.unfinished";
+
     private readonly StageRunner _runner = new(detect, new StageParser(html, planner, parseOptions, converter), chunker, personalData, settings);
 
     public async Task<SegmentResult> RunAsync(SegmentInput input, string jobClass, byte[]? detectKey, CancellationToken cancellationToken)
@@ -250,10 +257,11 @@ internal sealed class ProcessingSegment(
         var isParseJob = jobClass == Domain.Entities.JobClasses.Parse;
         var plan = new StagePlan(pipeline, level, input.CollectionClassification, contentHash)
         {
-            // An upload key names no level: it is read by the document's (data-model §7).
+            // An upload key may name no level: it is read by the document's (data-model §7).
             Raw = async ct =>
             {
-                await using var stream = await blobs.ForLevel(level).OpenReadAsync(input.RawKey, null, ct)
+                var key = input.RawKey ?? await RawContentKeys.OfAsync(blobs, document, ct);
+                await using var stream = await blobs.ForLevel(level).OpenReadAsync(key, null, ct)
                     ?? throw new StageTransientException("raw.missing", TimeSpan.FromMinutes(1), countsAttempt: true);
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, ct);
@@ -276,7 +284,7 @@ internal sealed class ProcessingSegment(
             DetectKey = detectKey,
             StopBeforeParserRoute = !isParseJob,
             Progress = parseKey => isParseJob
-                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level))
+                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey, UnfinishedAsync), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level))
                 : null,
             RequestId = document.CurrentExecutionId?.ToString("N") ?? Guid.CreateVersion7().ToString("N"),
         };
@@ -297,6 +305,14 @@ internal sealed class ProcessingSegment(
                 : null,
         };
     }
+
+    /// <summary>
+    /// The first range of a parse is stored before its output has a row, so its prefix is tombstoned with it: the row keeps the blobs
+    /// (<see cref="BlobPurgeSweep"/>) once the parse is done, and what a parse left that never was goes after the purge delay.
+    /// </summary>
+    private Task UnfinishedAsync(string prefix, CancellationToken cancellationToken) =>
+        database is null ? Task.CompletedTask
+            : SourceLevels.TombstoneAsync(database, [prefix], UnfinishedParse, (time ?? TimeProvider.System).GetUtcNow(), cancellationToken);
 
     private async Task<string> ParserBuildAsync(CancellationToken cancellationToken) =>
         parserBuild is null || converter is null
@@ -354,7 +370,7 @@ internal sealed class ProcessingSegment(
         public List<NodeOutputRecord> Written { get; } = [];
 
         public Task<(T Value, byte[] OutputHash)?> GetAsync<T>(string stage, byte[] key, CancellationToken cancellationToken) =>
-            outputs.GetAsync<T>(key, cancellationToken);
+            outputs.GetAsync<T>(level, key, cancellationToken);
 
         public async Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, T value, CancellationToken cancellationToken)
         {
@@ -379,15 +395,18 @@ internal sealed class ProcessingSegment(
     }
 }
 
-/// <summary>Where a document's raw content lives (data-model §9): the fetched blob by content hash, or the upload itself.</summary>
+/// <summary>
+/// Where a document's raw content lives (data-model §9): the fetched blob by its level and content hash, or the upload itself, at the
+/// document's level (<see cref="LevelBlobKeys"/>).
+/// </summary>
 public static class RawContentKeys
 {
-    public static BlobKey Of(DocumentRow document)
+    public static async Task<BlobKey> OfAsync(IBlobStore blobs, DocumentRow document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         var hash = Convert.ToHexStringLower(document.ContentHash ?? throw new InvalidOperationException("The document has no content yet."));
         return document.IdentityKind == Domain.Entities.IdentityKinds.Upload && Guid.TryParse(document.CanonicalIdentity.AsSpan("upload:".Length), out var slot)
-            ? UploadConnector.BlobKeyOf(document.SourceId, slot, hash)
+            ? await LevelBlobKeys.UploadAtAsync(blobs, document.SourceId, slot, hash, document.Classification, cancellationToken)
             : new BlobKey($"raw/{document.Classification}/{hash}");
     }
 }

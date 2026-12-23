@@ -25,6 +25,10 @@ class decides two things:
   every knowledge base it links: an `internal` assistant may link `public` and `internal` knowledge bases, never a
   `sensitive` one.
 
+A source's class also decides how its documents are stored: everything but `public` is encrypted. When it is changed, all
+the source's documents are fetched or processed again and stored with the new class, and what was stored with the old one
+is removed. Answers use a document's old copy until the new one is ready.
+
 ## Knowledge bases
 
 A knowledge base is the content an assistant searches. It holds one or more **sources**:
@@ -42,9 +46,9 @@ first: when a fetch would remove more than the deletion guard allows, an admin c
 **A website that isn't open to everyone**, for example an intranet that lets Källa's server in by its address, can be taken
 in when everyone who works in the organisation can read it. Källa doesn't know who may read each page, so everyone who can
 use the knowledge base gets answers from every page the server can open. A department admin says so when adding the
-website, and confirms once that the website's owner has agreed. A website that was already fetched as `public` is deleted
-and added again, since its pages keep the class they were fetched with. From then on the source and its knowledge base are never
-`public`, their class can only be raised, and MCP clients are shut out until a platform admin lets them in. The rules
+website, and confirms once that the website's owner has agreed. A website that was already fetched as `public` gets a higher
+class first, and is marked when all its pages have been fetched again with it. From then on the source and its knowledge base
+are never `public`, their class can only be raised, and MCP clients are shut out until a platform admin lets them in. The rules
 hold until the source is deleted and its pages have been purged, 14 days after the delete. Until hosts can be reserved,
 nothing stops an editor from adding the same address as an open website, or previewing it: ask the website's owner to open
 only pages that every editor may see.

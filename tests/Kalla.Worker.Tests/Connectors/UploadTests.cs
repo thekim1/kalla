@@ -242,7 +242,7 @@ public sealed class UploadTests : IDisposable
 
         var virus = await StoreAsync(sourceId, "virus.pdf", Eicar);
         var quarantined = (await connector.FetchAsync(context, virus, TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Quarantined>();
-        quarantined.Key.Value.ShouldBe($"quarantine/{sourceId:D}/{virus.Hints.Upload!.Sha256}");
+        quarantined.Key.Value.ShouldBe($"quarantine/{sourceId:D}/{virus.Hints.Upload!.Sha256}.internal");
         quarantined.Signature.ShouldBe(EicarOnlyScanner.Signature);
         (await _blobs.ExistsAsync(quarantined.Key, TestContext.Current.CancellationToken)).ShouldBeTrue();
         var row = QuarantineRecord.For(quarantined, context, "virus.pdf", null, Now);
@@ -307,6 +307,29 @@ public sealed class UploadTests : IDisposable
             .ShouldBe(Bytes("pdf"));
         (await connector.FetchAsync(context, open, TestContext.Current.CancellationToken))
             .ShouldBeOfType<FetchOutcome.Content>().Raw.ContentHash.ShouldBe(open.Hints.Upload.Sha256);
+    }
+
+    [Theory]
+    [InlineData(Classification.Public, Classification.Internal)]
+    [InlineData(Classification.Internal, Classification.Public)]
+    public async Task An_upload_stored_at_another_level_is_stored_again_at_the_sources(string from, string to)
+    {
+        var sourceId = Guid.NewGuid();
+        var connector = new UploadConnector(TestBlobKeys.Store(_root), new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
+        var item = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), from);
+        var original = UploadConnector.BlobKeyOf(sourceId, item.Hints.Upload!.UploadId, item.Hints.Upload.Sha256);
+        async Task<FetchOutcome.Content> FetchAsync(string level) =>
+            (await connector.FetchAsync(new FetchContext(sourceId, level, Guid.NewGuid(), default, false), item, TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
+
+        (await FetchAsync(to)).Raw.Key.ShouldBe(LevelBlobKeys.At(original, to));
+        Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(_root.FullName, LevelBlobKeys.At(original, to).Value))[..4])
+            .ShouldBe(to == Classification.Public ? "%PDF" : "URB2");
+        (await FetchAsync(from)).Raw.Key.ShouldBe(original, "the file is still there as it was uploaded, until it is purged");
+
+        // Purged, and back again: from the copy that is left.
+        File.Delete(Path.Combine(_root.FullName, original.Value));
+        (await FetchAsync(from)).Raw.Key.ShouldBe(LevelBlobKeys.At(original, from));
+        (await FetchAsync(to)).Raw.Key.ShouldBe(LevelBlobKeys.At(original, to));
     }
 
     /// <summary>An upload as the admin writes it: through the envelope at the source's <paramref name="level"/>.</summary>

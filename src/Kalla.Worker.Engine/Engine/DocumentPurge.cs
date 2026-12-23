@@ -13,8 +13,8 @@ namespace Kalla.Worker.Engine;
 /// chunks with it (the keys cascade), in batches of 1,000, whether a live source no longer has it (the reconcile or
 /// <c>confirm-deletion</c> soft-deleted it) or its source was deleted (<see cref="Commands.DeleteSourceHandler"/>). A document
 /// seen again within its 14-day grace was revived (<see cref="DocumentStore.UpsertFetchedAsync"/>: <c>DeletedAt</c> cleared)
-/// and is not touched. A purged document's raw blobs are tombstoned (<c>document.purged</c>) when no other document of its
-/// level has that content (a soft-deleted one counts: it may be revived, and it tombstones them at its own purge), so
+/// and is not touched. A purged document's raw blobs are tombstoned (<c>document.purged</c>) at every level where no other document
+/// has that content, since what a source stored while it had another level is found by the content alone (a soft-deleted one counts: it may be revived, and it tombstones them at its own purge), so
 /// <see cref="BlobPurgeSweep"/> removes them after the blob purge delay. Part of the nightly <c>MaintenanceService</c> (the host's).
 /// First it queues <c>delete-source</c> for every deleted source that still has a document or an upload slot that is not
 /// deleted (one deleted before the admin queued the command, or a command lost), with the command's dedup key, so no deleted
@@ -53,10 +53,10 @@ public sealed class DocumentPurge(JobDatabase database, IJobQueue queue, TimePro
                  FOR UPDATE SKIP LOCKED)
             RETURNING "Id", "Classification", "ContentHash"),
         unshared AS (
-            SELECT DISTINCT g."Classification", g."ContentHash" FROM gone g
+            SELECT DISTINCT l.level AS "Classification", g."ContentHash" FROM gone g CROSS JOIN (VALUES ('public'), ('internal'), ('sensitive')) AS l(level)
              WHERE g."ContentHash" IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM content."Documents" d
-                                WHERE d."Classification" = g."Classification" AND d."ContentHash" = g."ContentHash"
+                                WHERE d."Classification" = l.level AND d."ContentHash" = g."ContentHash"
                                   AND NOT EXISTS (SELECT 1 FROM gone x WHERE x."Id" = d."Id"))),
         keys AS (
             SELECT 'raw/' || "Classification" || '/' || encode("ContentHash", 'hex') || suffix AS "Key"

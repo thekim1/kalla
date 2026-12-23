@@ -11,7 +11,8 @@ namespace Kalla.Worker.Jobs;
 /// <c>rag.partitions.default_rows</c> gauge. Then the engine's sweeps: chunk sets never swapped or past the rollback window
 /// (<see cref="IndexWriter.SweepOrphansAsync"/>), soft-deleted documents past their grace, of a live source or a deleted one
 /// (<see cref="DocumentPurge"/>, which tombstones their raw blobs), quarantined files past their retention
-/// (<see cref="QuarantinePurge"/>, which tombstones theirs) and the blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
+/// (<see cref="QuarantinePurge"/>, which tombstones theirs), what sources left at a level they no longer have and the stage outputs
+/// nothing uses (<see cref="LeftLevelSweep"/>) and the blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
 /// drift sweep runs at 01:30 on the same instance (<see cref="DriftSweepService"/>, registered with the engine). Then every
 /// collection's keyword statistics are checked (<see cref="KeywordStatistics.CheckAllAsync"/>, knowledge design §6.2), and the
 /// content retention step removes the rows without blobs past their age (<see cref="ContentMaintenance.DeleteExpiredContentAsync"/>,
@@ -27,7 +28,8 @@ public sealed partial class MaintenanceService(
     ILogger<MaintenanceService> logger,
     KeywordStatistics? keywords = null,
     DocumentPurge? documentPurge = null,
-    QuarantinePurge? quarantinePurge = null) : BackgroundService
+    QuarantinePurge? quarantinePurge = null,
+    LeftLevelSweep? leftLevels = null) : BackgroundService
 {
     public static readonly TimeOnly RunAt = new(2, 0);
 
@@ -115,6 +117,19 @@ public sealed partial class MaintenanceService(
             }
         }
 
+        if (leftLevels is not null)
+        {
+            try
+            {
+                var left = await leftLevels.RunAsync(cancellationToken);
+                LogLeftLevels(logger, left.Claims, left.Files, left.Outputs);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogStepFailed(logger, ex, "left levels");
+            }
+        }
+
         try
         {
             var result = await purge.RunAsync(cancellationToken);
@@ -172,6 +187,9 @@ public sealed partial class MaintenanceService(
 
     [LoggerMessage(LogLevel.Information, "Removed {Count} quarantined files past their retention")]
     private static partial void LogQuarantinePurged(ILogger logger, long count);
+
+    [LoggerMessage(LogLevel.Information, "Removed {Claims} claims at levels their sources no longer have and {Outputs} stage outputs nothing uses; {Files} quarantined files stored at their source's level")]
+    private static partial void LogLeftLevels(ILogger logger, long claims, long files, long outputs);
 
     [LoggerMessage(LogLevel.Information, "Blob purge: {Purged} blobs purged, {Kept} tombstones dropped for keys referenced again")]
     private static partial void LogPurged(ILogger logger, long purged, long kept);

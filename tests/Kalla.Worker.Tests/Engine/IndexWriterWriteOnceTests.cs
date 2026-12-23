@@ -128,7 +128,7 @@ public sealed class IndexWriterWriteOnceTests(RagDatabaseFixture database) : Dat
             var profile = (await new PostgresEmbeddingProfileStore(database.Database(RagDatabase.Worker)).GetAsync(EngineKit.ProfileId, Ct))!;
             var (set, chunks) = Set(seed, document, IndexWriter.BatchSize + 1);
 
-            await writer.WriteInvisibleAsync(set, chunks, profile, Ct);
+            await writer.WriteInvisibleAsync(seed.SourceId, set, chunks, profile, Ct);
             (await Scalar<long>("""SELECT count(*) FROM content."Chunks" WHERE "ChunkSetId" = $1 AND "DeletedAt" IS NOT NULL""", set.Id))
                 .ShouldBe(IndexWriter.BatchSize + 1);
             await using (var connection = await database.Database(RagDatabase.Worker).OpenAsync(Ct))
@@ -183,7 +183,7 @@ public sealed class IndexWriterWriteOnceTests(RagDatabaseFixture database) : Dat
                     var (set, chunks) = Set(seed, document, chunksPerDocument);
                     if (twoPhase)
                     {
-                        await writer.WriteInvisibleAsync(set, chunks, profile, Ct);
+                        await writer.WriteInvisibleAsync(seed.SourceId, set, chunks, profile, Ct);
                         await using var connection = await database.Database(RagDatabase.Worker).OpenAsync(Ct);
                         await using var transaction = await connection.BeginTransactionAsync(Ct);
                         await IndexWriter.SwapInAsync(connection, transaction, document, set.Id, ChunkSetState.Live, set.Key.PipelineVersionId, DateTimeOffset.UtcNow, Ct);

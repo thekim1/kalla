@@ -310,6 +310,30 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     expect(wrapper.get('[data-test=next-run]').text()).toBe('None: the source is paused')
   })
 
+  it('says how many documents are stored with the class the source had before, until a run has brought the last one over', async () => {
+    vi.useFakeTimers()
+    try {
+      signedInAs('rag-editor')
+      const get = vi.spyOn(api.sources, 'get').mockResolvedValueOnce({ ...source, classification: 'internal', documentsAtOldLevel: 1200 })
+        .mockResolvedValue({ ...source, classification: 'internal', documentsAtOldLevel: 0 })
+      vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ id: 'r1', state: 'running' })], next: null })
+      vi.spyOn(api.runs, 'get').mockResolvedValue({ run: run({ id: 'r1', state: 'succeeded' }) } as never)
+      vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+      const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+      await flushPromises()
+      expect(wrapper.get('[data-test=old-level]').text().replace(/\u00a0/g, ' '))
+        .toContain('1 200 documents are still stored with the information class the source had before. They are fetched again and stored as Internal.')
+
+      await vi.advanceTimersByTimeAsync(3000)
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('[data-test=old-level]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('pauses and resumes with the source’s version, shows the paused state, and hides both without Edit (B-70)', async () => {
     const auth = signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)

@@ -271,6 +271,52 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
     }
 
     [Fact]
+    public async Task Another_level_is_confirmed_by_its_impact_and_the_source_says_how_many_documents_are_left_at_the_old_one()
+    {
+        var (collection, code) = await CollectionAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        var settings = UrlList("https://a.se/x");
+        using var created = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources", new { type = "url-list", name = "Taxor", classification = "public", settings }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
+        var source = await Json(created);
+        var id = source.GetProperty("id").GetGuid();
+        source.GetProperty("documentsAtOldLevel").GetInt32().ShouldBe(0);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        foreach (var n in Enumerable.Range(0, 3))
+        {
+            // Two live documents and a deleted one, all stored as public.
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt", "DeletedAt", "PurgeAfter")
+                VALUES ({Guid.CreateVersion7()}, {id}, 'public', 'url', {"https://a.se/" + n}, {Guid.NewGuid().ToByteArray()}, 1, now(), now(),
+                        CASE WHEN {n} = 2 THEN now() END, CASE WHEN {n} = 2 THEN now() + interval '14 days' END)
+                """, Ct);
+        }
+
+        async Task<HttpResponseMessage> SaveAsync(string level, string? token) => await admin.PutAsJsonAsync($"/api/sources/{id}",
+            new { name = "Taxor", classification = level, settings, version = source.GetProperty("version").GetString(), impactToken = token }, Ct);
+        using (var unconfirmed = await SaveAsync("internal", null))
+        {
+            (unconfirmed.StatusCode, (await Json(unconfirmed)).GetProperty("code").GetString()).ShouldBe((HttpStatusCode.Conflict, "impact_not_confirmed"));
+        }
+
+        using var same = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "public" }, Ct);
+        (await Json(same)).GetProperty("impactToken").ValueKind.ShouldBe(JsonValueKind.Null, "the level it has is no change");
+        using var above = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "sensitive" }, Ct);
+        (await Json(above)).GetProperty("code").GetString().ShouldBe("source_above_collection", "refused before it says what it does");
+        using var asked = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "internal" }, Ct);
+        var impact = await Json(asked);
+        impact.GetProperty("effects").EnumerateArray().Select(e => e.GetString()).ShouldBe(["level"]);
+        impact.GetProperty("liveDocuments").GetInt32().ShouldBe(2);
+        var token = impact.GetProperty("impactToken").GetString();
+        using var saved = await SaveAsync("internal", token);
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
+        (await Json(saved)).GetProperty("documentsAtOldLevel").GetInt32().ShouldBe(2);
+
+        await db.Database.ExecuteSqlAsync($"""UPDATE content."Documents" SET "Classification" = 'internal' WHERE "SourceId" = {id} AND "CanonicalIdentity" = 'https://a.se/0'""", Ct);
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/sources/{id}", Ct)).GetProperty("documentsAtOldLevel").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_fetch_mode_change_reports_refetch_on_the_impact_and_saves_without_a_token()
     {
         var (collection, code) = await CollectionAsync();

@@ -6,7 +6,8 @@ namespace Kalla.Worker.Engine;
 /// <summary>
 /// The purge of quarantined files (data-model §8, §9; connectors design §11; #1636): every
 /// <c>content."QuarantinedFiles"</c> row whose <c>PurgeAfter</c> has passed (<c>Settings.QuarantineRetentionDays</c> after its
-/// detection) is deleted, in batches of 1,000. Its blob <c>quarantine/{sourceId}/{sha256}</c> is tombstoned
+/// detection) is deleted, in batches of 1,000. Its blob <c>quarantine/{sourceId}/{sha256}.{level}</c>, or the one without a level that a
+/// file quarantined before the level was in the key has, is tombstoned
 /// (<c>retention.quarantine</c>) when no other row has it (the same file found again in the source has a later date of its own),
 /// so <see cref="BlobPurgeSweep"/> removes it after the blob purge delay and a restored backup still finds it. Part of the
 /// nightly <c>MaintenanceService</c> (the host's), before the sweep.
@@ -29,12 +30,13 @@ public sealed class QuarantinePurge(JobDatabase database, TimeProvider time)
                  ORDER BY "PurgeAfter"
                  LIMIT $2
                  FOR UPDATE SKIP LOCKED)
-            RETURNING "Id", "SourceId", "Sha256"),
+            RETURNING "Id", "SourceId", "Sha256", "Classification"),
         tombstoned AS (
             INSERT INTO content."BlobTombstones" ("Key", "DeletedAt", "Reason")
-            SELECT DISTINCT 'quarantine/' || g."SourceId"::text || '/' || encode(g."Sha256", 'hex'), $1, $3 FROM gone g
+            SELECT DISTINCT 'quarantine/' || g."SourceId"::text || '/' || encode(g."Sha256", 'hex') || s.suffix, $1, $3
+              FROM gone g CROSS JOIN LATERAL (VALUES (''), ('.' || g."Classification")) AS s(suffix)
              WHERE NOT EXISTS (SELECT 1 FROM content."QuarantinedFiles" q
-                                WHERE q."SourceId" = g."SourceId" AND q."Sha256" = g."Sha256"
+                                WHERE q."SourceId" = g."SourceId" AND q."Sha256" = g."Sha256" AND q."Classification" = g."Classification"
                                   AND NOT EXISTS (SELECT 1 FROM gone x WHERE x."Id" = q."Id"))
             ON CONFLICT ("Key") DO UPDATE SET "DeletedAt" = EXCLUDED."DeletedAt", "Reason" = EXCLUDED."Reason")
         SELECT count(*)::int FROM gone

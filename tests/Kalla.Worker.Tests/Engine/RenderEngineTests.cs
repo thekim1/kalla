@@ -235,7 +235,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
     {
         var db = database.Database(RagDatabase.Worker);
         var scheduler = new SyncScheduler(db, database.Queue(RagDatabase.Worker), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance),
-            Options.Create(new WorkerOptions()), TimeProvider.System, NullLogger<SyncScheduler>.Instance);
+            new RunStore(db), Options.Create(new WorkerOptions()), TimeProvider.System, NullLogger<SyncScheduler>.Instance);
         (await scheduler.TickAsync(Ct)).ShouldBe(1);
         return await Sql.ScalarAsync<Guid>(database.Connection(null), """
             SELECT "Id" FROM content."Jobs"

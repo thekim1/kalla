@@ -20,9 +20,9 @@ import { CLOSED, COMMON, LEVEL_LABEL, SOURCE, SOURCE_EDIT } from '@/utils/labels
 // element and scrolling), Nedprioritera (demote patterns with a factor) and the personal-data mode. Saving first asks
 // POST /api/sources/{id}/impact; a scope or identity change shows what it does (documents may leave the index, the
 // assistants that use the collection) and saves only with Spara ändå, sending the impact token; a fetch change
-// (refetch: every page fetched again in the new way) is shown the same way and needs no token. Fetch again sets the
-// source's own schedule (empty: the platform default, engine design §9.6); a schedule has no impact. Settings the form does
-// not show are kept as they are.
+// (refetch: every page fetched again in the new way) is shown the same way and needs no token; another information class
+// (level: every document fetched and stored again) needs it. Fetch again sets the source's own schedule (empty: the platform
+// default, engine design §9.6); a schedule has no impact. Settings the form does not show are kept as they are.
 const props = defineProps<{ open: boolean; source: Source; collection: Collection | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved', source: Source): void }>()
 
@@ -153,7 +153,7 @@ async function save(): Promise<void> {
       await put(impact.value.impactToken)
       return
     }
-    const checked = await api.sources.impact(props.source.id, { settings: settings() })
+    const checked = await api.sources.impact(props.source.id, { settings: settings(), classification: level.value })
     if (checked.impactToken || checked.effects.includes('refetch')) impact.value = checked
     else await put(null)
   } catch (e) {
@@ -193,6 +193,7 @@ async function save(): Promise<void> {
 
       <div v-if="impact" role="alert" class="rounded-card border border-warn p-4" data-test="impact">
         <p class="font-medium">{{ SOURCE_EDIT.impactTitle }}</p>
+        <p v-if="impact.effects.includes('level')" class="mt-1" data-test="impact-level">{{ SOURCE_EDIT.level(impact.liveDocuments, LEVEL_LABEL[level]) }}</p>
         <p v-if="impact.effects.includes('scope')" class="mt-1">{{ SOURCE_EDIT.scope(impact.liveDocuments) }}</p>
         <p v-if="impact.effects.includes('identity')" class="mt-1">{{ SOURCE_EDIT.identity }}</p>
         <p v-if="impact.effects.includes('refetch')" class="mt-1" data-test="impact-refetch">{{ SOURCE_EDIT.refetch }}</p>

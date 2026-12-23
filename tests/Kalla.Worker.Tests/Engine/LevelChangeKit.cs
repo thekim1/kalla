@@ -1,0 +1,180 @@
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Kalla.Domain;
+using Kalla.TestKit;
+using Kalla.Worker.Engine;
+using Kalla.Worker.Jobs;
+
+namespace Kalla.Worker.Tests.Engine;
+
+/// <summary>
+/// A change of a source's level as the tests of it need it: the admin's write, the scheduler's pass, the nightly sweeps, and what is left
+/// at a level, read from the tables and from the files of the blob store itself.
+/// </summary>
+internal static class LevelChangeKit
+{
+    /// <summary>The worker's own scheduler stays out of the way: the tests run its pass themselves.</summary>
+    public static readonly Dictionary<string, string?> QuietScheduler = new() { ["Worker:SchedulerSeconds"] = "600" };
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>The admin's change: the source's level, its knowledge base <c>internal</c> either way.</summary>
+    public static async Task<SourceSeed> SetLevelAsync(RagDatabaseFixture database, SourceSeed seed, string level)
+    {
+        await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), """UPDATE config."Collections" SET "Classification" = 'internal' WHERE "Id" = $1""", seed.CollectionId);
+        await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), """UPDATE config."Sources" SET "Classification" = $2 WHERE "Id" = $1""", seed.SourceId, level);
+        return seed with { Classification = level };
+    }
+
+    public static SyncScheduler Scheduler(RagDatabaseFixture database)
+    {
+        var db = database.Database(RagDatabase.Worker);
+        return new SyncScheduler(db, database.Queue(RagDatabase.Worker), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), new RunStore(db),
+            Options.Create(new WorkerOptions()), TimeProvider.System, NullLogger<SyncScheduler>.Instance);
+    }
+
+    /// <summary>One pass of the scheduler, and the run its sync of the source opens.</summary>
+    public static async Task<Guid> LevelRunAsync(RagDatabaseFixture database, SourceSeed seed)
+    {
+        (await Scheduler(database).TickAsync(Ct)).ShouldBe(1, "the change starts one sync, at the scheduler's next pass");
+        return await Sql.ScalarAsync<Guid>(database.Connection(null), """
+            SELECT "Id" FROM content."Jobs" WHERE "Class" = 'sync' AND "Payload" ->> 'sourceId' = $1 AND "Payload" ->> 'trigger' = 'config-change'
+            ORDER BY "EnqueuedAt" DESC LIMIT 1
+            """, seed.SourceId.ToString());
+    }
+
+    /// <summary>The night's sweeps, as the maintenance runs them, with every tombstone past the purge delay.</summary>
+    public static async Task SweepAsync(RagDatabaseFixture database, IServiceProvider services)
+    {
+        await services.GetRequiredService<DocumentPurge>().RunAsync(Ct);
+        await services.GetRequiredService<QuarantinePurge>().RunAsync(Ct);
+        await services.GetRequiredService<LeftLevelSweep>().RunAsync(Ct);
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."BlobTombstones" SET "DeletedAt" = "DeletedAt" - interval '40 days'""");
+        await services.GetRequiredService<BlobPurgeSweep>().RunAsync(Ct);
+    }
+
+    /// <summary>
+    /// Everything of the source at <paramref name="level"/>: rows of its documents, sets, chunks, claims and slots, and every file of the
+    /// blob store that names the level, or that is stored as only the level stores it (plain at <c>public</c>, <c>URB2</c> at others).
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> AtAsync(RagDatabaseFixture database, SourceSeed seed, DirectoryInfo blobs, string level)
+    {
+        var left = new List<string>();
+        await using (var connection = new NpgsqlConnection(database.Connection(null)))
+        {
+            await connection.OpenAsync(Ct);
+            await using var command = new NpgsqlCommand("""
+                SELECT 'document ' || "CanonicalIdentity" FROM content."Documents" WHERE "SourceId" = $1 AND "Classification" = $2
+                UNION ALL SELECT 'set ' || s."State" || ' ' || d."CanonicalIdentity" FROM content."ChunkSets" s JOIN content."Documents" d ON d."Id" = s."DocumentId"
+                           WHERE d."SourceId" = $1 AND s."Classification" = $2
+                UNION ALL SELECT DISTINCT 'chunks ' || d."CanonicalIdentity" FROM content."Chunks" c JOIN content."Documents" d ON d."Id" = c."DocumentId"
+                           WHERE d."SourceId" = $1 AND c."Classification" = $2
+                UNION ALL SELECT 'claim ' || encode("UrlHash", 'hex') FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "Classification" = $2
+                UNION ALL SELECT 'frontier ' || f."Url" FROM content."CrawlFrontier" f WHERE f."Classification" = $2
+                           AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" c WHERE c."Classification" = f."Classification" AND c."UrlHash" = f."UrlHash")
+                UNION ALL SELECT 'slot ' || "FileName" FROM content."Uploads" WHERE "SourceId" = $1 AND "Classification" = $2
+                UNION ALL SELECT 'quarantined ' || coalesce("Name", "Url") FROM content."QuarantinedFiles" WHERE "SourceId" = $1 AND "Classification" = $2
+                """, connection) { Parameters = { new() { Value = seed.SourceId }, new() { Value = level } } };
+            await using var reader = await command.ExecuteReaderAsync(Ct);
+            while (await reader.ReadAsync(Ct))
+            {
+                left.Add(reader.GetString(0));
+            }
+        }
+
+        var files = new List<string>();
+        foreach (var file in blobs.EnumerateFiles("*", SearchOption.AllDirectories))
+        {
+            var key = Path.GetRelativePath(blobs.FullName, file.FullName).Replace('\\', '/');
+            var parts = key.Split('/');
+            if (parts is ["raw" or "parse" or "stages", var at, ..])
+            {
+                if (at == level)
+                {
+                    files.Add(key);
+                }
+            }
+            else if (parts is ["quarantine", ..] or ["uploads", _, not "batches", _])
+            {
+                var start = new byte[4];
+                await using var stream = file.OpenRead();
+                var read = await stream.ReadAsync(start, Ct);
+                if (read == 4 && start.AsSpan().SequenceEqual("URB2"u8) != (level == Classification.Public))
+                {
+                    files.Add(key);
+                }
+            }
+        }
+
+        // The stage outputs of those files, and of files that are gone.
+        left.AddRange(files.Select(f => "file " + f).Order(StringComparer.Ordinal));
+        return left;
+    }
+
+    /// <summary>The <c>NodeOutputs</c> rows whose blob is one of <paramref name="files"/> (a parse output's is a prefix).</summary>
+    public static async Task<long> OutputRowsAsync(RagDatabaseFixture database, IEnumerable<string> files) =>
+        await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."NodeOutputs" n WHERE EXISTS (SELECT 1 FROM unnest($1::text[]) f WHERE f = n."BlobPath" OR starts_with(f, n."BlobPath" || '/'))
+            """, (object)files.Select(f => f.StartsWith("file ", StringComparison.Ordinal) ? f[5..] : f).ToArray());
+
+    /// <summary>Whether any file of the store holds <paramref name="text"/> as it is.</summary>
+    public static async Task<IReadOnlyList<string>> ReadableAsync(DirectoryInfo blobs, string text)
+    {
+        var found = new List<string>();
+        foreach (var file in blobs.EnumerateFiles("*", SearchOption.AllDirectories))
+        {
+            if ((await File.ReadAllBytesAsync(file.FullName, Ct)).AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0)
+            {
+                found.Add(Path.GetRelativePath(blobs.FullName, file.FullName));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Asks again and again, in one statement each time, as a search does, how many of the source's documents answer, until it is
+    /// disposed; <see cref="Answers.Fewest"/> is the smallest answer.
+    /// </summary>
+    public static Answers Watch(RagDatabaseFixture database, SourceSeed seed) => new(database, seed);
+
+    internal sealed class Answers : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _asking;
+
+        public Answers(RagDatabaseFixture database, SourceSeed seed) => _asking = AskAsync(database.Connection(null), seed);
+
+        public long Fewest { get; private set; } = long.MaxValue;
+
+        public int Asked { get; private set; }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _asking;
+            _stop.Dispose();
+        }
+
+        private async Task AskAsync(string connectionString, SourceSeed seed)
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(Ct);
+            while (!_stop.IsCancellationRequested)
+            {
+                await using var command = new NpgsqlCommand("""
+                    SELECT count(DISTINCT c."DocumentId") FROM content."Chunks" c
+                      JOIN content."Documents" d ON d."Id" = c."DocumentId" AND d."DeletedAt" IS NULL
+                      JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" AND s."Id" = c."ChunkSetId" AND s."State" = 'live'
+                     WHERE d."SourceId" = $1 AND c."DeletedAt" IS NULL AND c."Classification" IN ('public', 'internal') AND d."Classification" IN ('public', 'internal')
+                    """, connection) { Parameters = { new() { Value = seed.SourceId } } };
+                Fewest = Math.Min(Fewest, (long)(await command.ExecuteScalarAsync(Ct))!);
+                Asked++;
+                await Task.Delay(5, CancellationToken.None);
+            }
+        }
+    }
+}

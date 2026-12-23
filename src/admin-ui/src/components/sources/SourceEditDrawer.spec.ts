@@ -85,7 +85,7 @@ describe('Edit source (admin design §5.5.3, V25)', () => {
       ...source.settings, sitemaps: ['https://www.umea.se/sitemap.xml'], exclude: ['**/sok?*', '**/gammalt/**'],
       demote: [{ pattern: 'www.umea.se/bygga/**/arkiv/**', factor: 0.3 }, { pattern: 'www.umea.se/bygga/**/nyheter/**', factor: 0.5 }],
     }
-    expect(impact).toHaveBeenCalledWith('s1', { settings })
+    expect(impact).toHaveBeenCalledWith('s1', { settings, classification: 'public' })
     expect(update).not.toHaveBeenCalled()
     const text = document.body.querySelector('[data-test=impact]')!.textContent!.replace(/\u00a0/g, ' ')
     expect(text).toContain('Of the source’s 840 documents')
@@ -124,7 +124,7 @@ describe('Edit source (admin design §5.5.3, V25)', () => {
     await flushPromises()
 
     const settings = { urls: ['https://app.example.se/'], piiMode: 'hold' }
-    expect(impact).toHaveBeenCalledWith('s1', { settings })
+    expect(impact).toHaveBeenCalledWith('s1', { settings, classification: 'public' })
     expect(update).not.toHaveBeenCalled()
     expect(document.body.querySelector('[data-test=impact-refetch]')!.textContent).toContain('every page of the source is fetched again now')
     expect(document.body.querySelector('[data-test=save-source]')!.textContent).toContain('Save anyway')
@@ -132,6 +132,30 @@ describe('Edit source (admin design §5.5.3, V25)', () => {
     click('save-source')
     await flushPromises()
     expect(update).toHaveBeenCalledWith('s1', { name: 'umea.se/bygga', classification: 'public', settings, schedule: '0 1 * * 6', version: '7' })
+    wrapper.unmount()
+  })
+
+  it('says what another information class does before it is saved, and saves it with the token', async () => {
+    const impact = vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: ['level'], liveDocuments: 840, impactToken: 'tok', usedBy: [] })
+    const update = vi.spyOn(api.sources, 'update').mockResolvedValue({ ...source, classification: 'internal', version: '8' })
+    const wrapper = mount(SourceEditDrawer, { props: { open: false, source, collection: { ...collection, classification: 'internal' } }, attachTo: document.body })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    const level = document.body.querySelector<HTMLSelectElement>('#edit-level')!
+    level.value = 'internal'
+    level.dispatchEvent(new Event('change'))
+    click('save-source')
+    await flushPromises()
+    expect(impact).toHaveBeenCalledWith('s1', expect.objectContaining({ classification: 'internal' }))
+    expect(update).not.toHaveBeenCalled()
+    const text = document.body.querySelector('[data-test=impact-level]')!.textContent!.replace(/\u00a0/g, ' ')
+    expect(text).toContain('changes to Internal. Every document of the source (840 now) is fetched again')
+    expect(text).toContain('Answers use a document’s old copy until the new one is ready')
+
+    click('save-source')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith('s1', expect.objectContaining({ classification: 'internal', impactToken: 'tok' }))
     wrapper.unmount()
   })
 
