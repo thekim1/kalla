@@ -30,8 +30,8 @@ git config core.hooksPath .githooks
 .\scripts\Start-Dev.ps1 -Empty   # empty database, only the Keycloak test users
 ```
 
-The script sets `Seed__Enabled`, runs `aspire start` on `src/Kalla.AppHost`, then `aspire wait` for the admin UI. You
-can run the same commands yourself, or start the AppHost directly:
+The script runs `aspire start` on `src/Kalla.AppHost` with `--Seed:Enabled=true` or `false`, then `aspire wait` for the
+admin UI. You can run the same commands yourself, or start the AppHost directly:
 
 ```bash
 aspire run      # or: dotnet run --project src/Kalla.AppHost
@@ -90,7 +90,7 @@ dotnet user-secrets --project src/Kalla.AppHost set Parser:Mode off
 
 **For one start, pass a switch as an argument**, after `--`: `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj
 -- --FakeGateway:Enabled=true`. An argument wins over the user secrets with every way to start the AppHost. An
-environment variable (`Section__Key`) does not: Aspire CLI 17's `aspire start` reads the user secrets after the
+environment variable (`Section__Key`) does not: started by Aspire CLI 17, the AppHost reads the user secrets after the
 environment, so a switch that is in both keeps the secret's value. `Start-E2E.ps1` and `Start-Dev.ps1` pass arguments.
 With `E2E:Enabled` the AppHost refuses to start without the fake gateway, so a test stack never reaches a real one.
 

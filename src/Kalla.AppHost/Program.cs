@@ -85,8 +85,8 @@ var fakeGateway = builder.ExecutionContext.IsRunMode && builder.Configuration.Ge
     : null;
 if (e2e && fakeGateway is null)
 {
-    // The browser tests' stack never reaches a real gateway (#1695): Aspire CLI 17's `aspire start` lets the user secrets
-    // win over the environment, so FakeGateway__Enabled=true is not enough.
+    // The browser tests' stack never reaches a real gateway (#1695): started by Aspire CLI 17, the AppHost
+    // lets the user secrets win over the environment, so FakeGateway__Enabled=true is not enough.
     throw new InvalidOperationException(
         "E2E:Enabled needs the fake gateway, but FakeGateway:Enabled is false. Pass --FakeGateway:Enabled=true as an argument, "
         + "as scripts/Start-E2E.ps1 does: the user secrets can win over environment variables.");
