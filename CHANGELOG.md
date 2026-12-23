@@ -8,12 +8,13 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## 0.15.1 (2026-12-23)
 
-**A security release: what an answer may link to, load and run.** An answer is text, whatever a document or a model puts
-in it. Källa now checks every address in an answer by one strict rule, and the bundled Open WebUI loads nothing from
-other sites and no longer opens a preview of code by itself. **Update every installation**, first of all one that uses
-Open WebUI. The handbook search's recall@5 on this release's handbook is **RECALL**. No migration and no variable
-changes, on **Fors 0.16.0** as 0.15.0. **Rolling update: yes** from 0.15.0, and **the database keeps running**: this
-release names 0.15.0's `kalla/postgres` image ([upgrade guide](docs/upgrade-guide.md#0151)).
+**A security release: what an answer may link to, load and run.** An answer is text, whatever a document or a model
+puts in it. Källa now checks every address in an answer by one strict rule, and the bundled Open WebUI loads nothing
+from other sites and no longer opens a preview of code by itself. **Update every installation**, first of all one that
+uses Open WebUI. The handbook search's recall@5 on this release's handbook is **82.5%** (Swedish 79.4%, English
+85.7%). No migration and no variable changes, on **Fors 0.16.0** as 0.15.0. **Rolling update: yes** from 0.15.0, and
+**the database keeps running**: this release names 0.15.0's `kalla/postgres` image ([upgrade
+guide](docs/upgrade-guide.md#0151)).
 
 ### Security
 
