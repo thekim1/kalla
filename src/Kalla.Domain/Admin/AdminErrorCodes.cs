@@ -102,7 +102,7 @@ public static class AdminErrorCodes
     public static AdminErrorCode CrawlSettingsInvalid { get; } = new("crawl_settings_invalid", 400, "The crawl setting {field} is invalid: {problem}");
 
     /// <summary>
-    /// A command that must run (<see cref="Ports.JobRequest.MustRun"/>: a document's personal-data clear) while an earlier one of the
+    /// A command that must run (<see cref="Ports.JobRequest.MustRun"/>: a document's personal-data clear or reject) while an earlier one of the
     /// same object is queued or running: nothing is saved or audited.
     /// </summary>
     public static AdminErrorCode DecisionPending { get; } = new("decision_pending", 409, "An earlier decision is still being applied. Try again in a moment.");

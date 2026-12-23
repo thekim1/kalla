@@ -342,6 +342,40 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
             db.Jobs.Where(j => j.Id == id).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, to), Ct);
     }
 
+    [Theory]
+    [InlineData(JobStates.Queued)]
+    [InlineData(JobStates.Running)]
+    public async Task A_second_reject_while_the_first_is_not_applied_is_refused_also_after_an_approval_between_them(string state)
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        var reject = new { reason = "Sidan visar en privatpersons uppgifter." };
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var first = await JobAsync($"pii-reject:{seed.Flagged}");
+        await SetJobAsync(state);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear",
+            new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using (var second = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct))
+        {
+            second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await Json(second)).GetProperty("code").GetString().ShouldBe("decision_pending");
+        }
+
+        (await JobAsync($"pii-reject:{seed.Flagged}")).Id.ShouldBe(first.Id);
+        (await ActionsAsync()).ShouldBe(["pii.reject", "pii.clear"], "the audit log ends with the decision that wins");
+
+        await SetJobAsync(JobStates.Succeeded);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-reject", reject, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ActionsAsync()).ShouldBe(["pii.reject", "pii.clear", "pii.reject"]);
+
+        Task<List<string>> ActionsAsync() => db.AuditLog.AsNoTracking().Where(a => a.EntityId == seed.Flagged.ToString())
+            .OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct);
+
+        Task SetJobAsync(string to) => db.Jobs.Where(j => j.Id == first.Id).ExecuteUpdateAsync(u => u.SetProperty(j => j.State, to), Ct);
+    }
+
     [Fact]
     public async Task A_second_reprocess_while_the_first_is_queued_is_answered_as_before()
     {

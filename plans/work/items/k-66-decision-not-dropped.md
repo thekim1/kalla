@@ -15,7 +15,8 @@ wave: "User decisions (user, 2026-12-21)"
   - A job the admin's change path enqueues can be marked as **one that must run**. The change path reads the ids the queue
     returns; when a marked job was deduplicated away, the whole change rolls back, its audit entry with it, and no
     security event 6001 is written. The endpoint answers 409 with an error code of its own.
-  - `clear-pii-flag` is marked. Every other command keeps its dedup as it is: a second identical request still answers as
+  - `clear-pii-flag` is marked, and `reject-pii-document` (user, 2026-12-23; #1667): a second reject dropped behind the
+    first would lose to an approval decided between them. Every other command keeps its dedup as it is: a second identical request still answers as
     today.
   - The admin UI says that another decision on the document is being applied and asks to try again; the dialog keeps what
     was typed.

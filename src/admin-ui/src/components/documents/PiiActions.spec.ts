@@ -233,6 +233,22 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     wrapper.unmount()
   })
 
+  it('says the same for a reject, and keeps its reason (#1667)', async () => {
+    vi.spyOn(api.documents, 'piiReject').mockRejectedValueOnce(new ApiError(409, 'POST', { code: 'decision_pending' }))
+    const wrapper = await open()
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Sidan visar en privatpersons telefonnummer.'
+    reason.dispatchEvent(new Event('input'))
+    document.body.querySelector<HTMLFormElement>('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-error]')!.textContent).toContain(ERROR_MESSAGES.decision_pending)
+    expect(document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!.value).toBe('Sidan visar en privatpersons telefonnummer.')
+    expect(wrapper.emitted('rejected')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('rejects only with a reason of at least 10 characters, spells out the consequence, and tells the page', async () => {
     const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
     vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))

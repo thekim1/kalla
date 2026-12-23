@@ -53,6 +53,8 @@ public static class CommandJobs
         new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = RejectPiiDocument, documentId, decidedBy, decidedAt }))
         {
             DedupKey = $"pii-reject:{documentId}",
+            // Refused rather than audited and dropped: an approval decided between the two would win (#1667).
+            MustRun = true,
         };
 
     /// <summary>Processes a document again (<c>command.reprocess-document</c>); dedup <c>reprocess:{documentId}</c>.</summary>

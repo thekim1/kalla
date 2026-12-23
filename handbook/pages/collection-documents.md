@@ -211,7 +211,9 @@ shown to the same roles as *Approve*.
 
 *Why must it not be used?*, in the dialog "Reject …?", is the reason for rejecting the document, kept in the audit log, at
 least 10 characters as for an approval. *Reject* in the dialog sends it, and the dialog closes with "The document has
-been rejected."
+been rejected." "An earlier decision is still being applied. Nothing was saved. Try again in a moment." means that an
+earlier reject of the document is not applied yet: close the dialog, reload the page after a few seconds and reject it
+again if it is not *Rejected*.
 
 ### Also stop fetching this page
 
