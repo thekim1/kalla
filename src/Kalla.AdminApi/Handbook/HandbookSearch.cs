@@ -213,7 +213,7 @@ public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IC
 /// The handbook page of an admin route (admin design §19.3 "with a page context the frame names the handbook page of that route"), by the
 /// rule <c>scripts/handbook/check.py</c> enforces and <c>helpPagePath()</c> in <c>src/admin-ui/src/utils/help.ts</c> follows: the route's
 /// name gives <c>pages/&lt;route&gt;.md</c>, or <c>pages/&lt;route&gt;-&lt;tab&gt;.md</c> on a page with tabs. The page context holds the path
-/// without its query and the page's <c>tab</c> query value when it has one (§18.2), so the name comes from <see cref="RouteNames"/> (the
+/// without its query and the tab the page shows, the default one too (§18.2), so the name comes from <see cref="RouteNames"/> (the
 /// router's routes, <c>src/admin-ui/src/router</c>): the open tab's file comes first, then every other file of the route. Only files the
 /// bundle lists are named.
 /// </summary>
