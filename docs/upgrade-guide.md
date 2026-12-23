@@ -27,7 +27,7 @@ and do the update once.
 
 Contents: *Upgrade procedure (Compose host)* (with *Your host differs from the bundle*) · *Image pins* · *Superuser
 steps* · *Change types* · *Rolling back* · then a section per release, newest first: *Unreleased* (what the next
-release brings so far), *0.15.0* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
+release brings so far), *0.15.1* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
 where an older one says the procedure is "below", it means the procedure at the top of this page.
 
 ## Upgrade procedure (Compose host)
@@ -225,6 +225,21 @@ and warns in its log (*ragdb has … and this database server offers the earlier
 section says whether the earlier image serves the updated database.
 
 ## Unreleased
+
+## 0.15.1
+
+- **Rolling update: yes** from 0.15.0, **and the database keeps running**: no migration, no variable changes, the same
+  gateway (Fors 0.16.0) and the same database image. Update the stack once with the release's `compose.portainer.yaml`
+  asset. On a two-slot host run `deploy/rolling-update.sh` (no `--with-postgres`). From 0.14.1 or earlier, straight to
+  0.15.1 by the 0.15.0 section below, its old gateway keys first.
+- **Open WebUI restarts with new settings**: it loads nothing from other sites, does not open a preview of code by itself,
+  and shows the text behind a citation as plain text. If you added `CONTENT_SECURITY_POLICY`, `IFRAME_CSP`,
+  `DEFAULT_INTERFACE_SETTINGS` or `DEFAULT_MODEL_PARAMS` to the stack file yourself, this release's file has them. A logo
+  or an assistant's picture given as an address on another site no longer shows
+  ([optional components](optional-components.md)). People who have a chat open reload the page.
+- **Links to other sites in answers may turn into plain text.** Only the hosts under *Settings → Chat*, *Hosts answers
+  may link to*, and the exact addresses of the documents found are clickable. If your assistants refer to other sites,
+  such as an authority's, add them there, one a line; `*.example.se` covers every subdomain.
 
 ## 0.15.0
 

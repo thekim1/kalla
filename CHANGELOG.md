@@ -6,6 +6,49 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
+## 0.15.1 (2026-12-23)
+
+**A security release: what an answer may link to, load and run.** An answer is text, whatever a document or a model
+puts in it. Källa now checks every address in an answer by one strict rule, and the bundled Open WebUI loads nothing
+from other sites and no longer opens a preview of code by itself. **Update every installation**, first of all one that
+uses Open WebUI. The handbook search's recall@5 on this release's handbook is **82.5%** (Swedish 79.4%, English
+85.7%). No migration and no variable changes, on **Fors 0.16.0** as 0.15.0. **Rolling update: yes** from 0.15.0, and
+**the database keeps running**: this release names 0.15.0's `kalla/postgres` image ([upgrade
+guide](docs/upgrade-guide.md#0151)).
+
+### Security
+
+- **Security: only allowed addresses are clickable in an answer** (#1655): the check of what an answer may show is
+  rewritten and holds for every answer, streamed or not, with or without tools, and in the test panel. A web or e-mail
+  address stays clickable only when it goes to an allowed host or is exactly the address of a document found for the
+  question. The rest of a document's site is no longer allowed with it: add the site under *Settings → Chat*, *Hosts
+  answers may link to*, to allow all of it. Every other address shows as plain text, in code as well, where the
+  backslash that keeps it from becoming a link can show. A code block in a language that an app may draw or run (for
+  example `mermaid`, `html` or `python`) is shown as plain text. The passage and the titles that Open WebUI shows for
+  a source follow the same rule. A streamed answer now comes out the same as one delivered whole. Update to this
+  release.
+- **Open WebUI loads nothing from other sites, and code in an answer is shown, not run.** The preview of HTML and SVG
+  code no longer opens by itself, runs no script and loads nothing. The text behind a citation is shown as plain text.
+
+### Added
+
+- **A link from a tool reaches the reader** (#1655): an answer may also show an `https` address that one of its own tool
+  calls returned in a field named `url`, such as an event's page, exactly as the tool gave it. Look at the `url` fields
+  of a tool before you approve it ([tools](docs/tools.md#links-in-the-answer)).
+- **The holiday calendar's tool server reads the real page** (#1655): `kalla-mcp-evenemang` fetches the municipality's
+  page *Händer på lovet* when it starts and then every hour (`Events:RefreshMinutes`, 15 to 300), and keeps the last
+  good copy in memory; a question never starts a fetch. An answer that fails, is slow, is over 2 MiB, is a redirect or
+  no longer looks like the calendar leaves the old copy in place, and a calendar that suddenly has no coming events is
+  taken only when the next fetch says the same. After a failure the server tries again in 5, 15 and 30 minutes and
+  keeps the site's `Retry-After`. The metrics `rag.mcp.events.fetch` (by `outcome`) and `rag.mcp.events.age`, a
+  warning in the log and *Degraded* on `/health/ready` say when something is wrong. No deployment starts the server
+  yet.
+
+### Fixed
+
+- **Everyday text in answers** (#1655): `<` before a number, a space or `=` shows as `<` in Open WebUI, `<br>` within a
+  line is a line break, and a link with a title keeps the link.
+
 ## 0.15.0 (2026-12-23)
 
 **Personal-data review with decisions, a crawler that learns websites and keeps what it has, and Fors 0.16.0.** A
