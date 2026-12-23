@@ -238,6 +238,8 @@ WHERE a.key = j."DedupKey" AND j."State" IN ('queued','running') AND j."Id" NOT 
 CREATE TEMP TABLE begun ON COMMIT DROP AS
   SELECT r."Id", r."Classification", a."DepartmentId" FROM content."Runs" r JOIN active a ON a."Id" = r."SourceId"
   WHERE r."State" = 'running' AND a."Type" <> 'upload';
+-- A run's first job has the run's id and no "RunId", by which the command finds the jobs to stop.
+UPDATE content."Jobs" j SET "RunId" = b."Id" FROM begun b WHERE j."Id" = b."Id" AND j."State" IN ('queued','running');
 INSERT INTO content."Jobs" ("Id", "Class", "Priority", "DepartmentId", "Classification", "DedupKey", "Payload", "AvailableAt",
                             "MaxAttempts", "RunId")
 SELECT gen_random_uuid(), 'command', 10, b."DepartmentId", b."Classification", 'cancel:' || b."Id",
