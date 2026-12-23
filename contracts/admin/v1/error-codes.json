@@ -62,6 +62,36 @@
       "message": "A sensitive assistant cannot be offered to a client that stores chat history."
     },
     {
+      "code": "closed_level_lowered",
+      "status": 400,
+      "message": "The content comes from a website that isn\u0027t open to everyone, so the level can\u0027t be lowered."
+    },
+    {
+      "code": "closed_manage_only",
+      "status": 403,
+      "message": "Only an administrator of the department can add a website that isn\u0027t open to everyone."
+    },
+    {
+      "code": "closed_never_public",
+      "status": 400,
+      "message": "This website isn\u0027t open to everyone, so its content can\u0027t be public. Choose Internal or higher for the source and its knowledge base."
+    },
+    {
+      "code": "closed_not_confirmed",
+      "status": 400,
+      "message": "Confirm this first."
+    },
+    {
+      "code": "closed_readers_mixed",
+      "status": 400,
+      "message": "K\u00E4lla can\u0027t follow different access rights for different pages. Narrow the source to pages that the same people can read, or use an account that only sees those pages."
+    },
+    {
+      "code": "closed_readers_some",
+      "status": 400,
+      "message": "K\u00E4lla can\u0027t limit an assistant to some departments yet, so it can\u0027t use these pages. Choose pages that everyone who works here can read."
+    },
+    {
       "code": "collection_built_in",
       "status": 409,
       "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
@@ -75,6 +105,11 @@
       "code": "collection_level_conflict",
       "status": 409,
       "message": "The collection cannot be lowered to {level}: a source has a higher level."
+    },
+    {
+      "code": "collection_not_closed",
+      "status": 409,
+      "message": "Every website in this knowledge base is open to everyone, so there is nothing to allow."
     },
     {
       "code": "collection_not_shared",
@@ -557,9 +592,19 @@
       "message": "A source cannot have a higher level than its collection {collection} ({level})."
     },
     {
+      "code": "source_already_closed",
+      "status": 409,
+      "message": "This source is already marked as a website that isn\u0027t open to everyone."
+    },
+    {
       "code": "source_not_pausable",
       "status": 409,
       "message": "An upload source has no schedule to pause."
+    },
+    {
+      "code": "source_not_website",
+      "status": 409,
+      "message": "Only a website or an address list can be marked as not open to everyone."
     },
     {
       "code": "source_paused",

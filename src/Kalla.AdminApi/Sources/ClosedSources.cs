@@ -143,7 +143,7 @@ public static class ClosedSources
     }
 
     /// <summary>The hosts a website source starts from: its start addresses' and listed addresses', and the crawl's further hosts.</summary>
-    internal static IReadOnlyList<string> HostsOf(string settings)
+    public static IReadOnlyList<string> HostsOf(string settings)
     {
         using var json = JsonDocument.Parse(settings);
         IEnumerable<string> Texts(string name) => json.RootElement.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array

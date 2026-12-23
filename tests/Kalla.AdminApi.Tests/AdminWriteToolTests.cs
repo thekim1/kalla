@@ -201,6 +201,31 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
     }
 
     [Fact]
+    public async Task A_closed_source_stays_closed_through_the_tools_and_no_tool_marks_one_or_changes_a_level()
+    {
+        await PrepareAsync();
+        var seed = await SeedAsync();
+        using var client = await UserAsync(seed);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.Sources.Where(s => s.Id == seed.Source).ExecuteUpdateAsync(u => u.SetProperty(s => s.Closed, true).SetProperty(s => s.Readers, SourceReaders.Everyone)
+            .SetProperty(s => s.ClosedAt, DateTimeOffset.UtcNow).SetProperty(s => s.ClosedBy, "admin").SetProperty(s => s.OwnerAgreedBy, "Site owner")
+            .SetProperty(s => s.OwnerAgreedOn, new DateOnly(2026, 12, 1)), Ct);
+        var before = await db.Sources.AsNoTracking().SingleAsync(s => s.Id == seed.Source, Ct);
+
+        foreach (var tool in new[] { "pause_source", "resume_source", "sync_source" })
+        {
+            await ApplyAsync(client, await ProposeAsync(client, tool, seed.Source, seed), AuditEntityTypes.Source, seed.Source);
+        }
+
+        var after = await db.Sources.AsNoTracking().SingleAsync(s => s.Id == seed.Source, Ct);
+        (after.Closed, after.Readers, after.ClosedAt, after.ClosedBy, after.OwnerAgreedBy, after.OwnerAgreedOn, after.Classification)
+            .ShouldBe((true, before.Readers, before.ClosedAt, before.ClosedBy, before.OwnerAgreedBy, before.OwnerAgreedOn, before.Classification));
+        // Every write tool mirrors one of these routes: none marks a source, sets a level, shares, or lets MCP in.
+        AdminToolRegistry.Tools.Where(t => t.Tier == AdminToolTier.Write).Select(t => t.Name)
+            .ShouldBe(["pause_source", "resume_source", "sync_source", "cancel_run", "save_assistant_draft"], ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task Sync_and_cancel_confirmed_enqueue_the_job_and_write_the_audit_entry_of_the_route()
     {
         await PrepareAsync();
