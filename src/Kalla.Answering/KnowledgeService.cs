@@ -138,8 +138,9 @@ public sealed partial class KnowledgeService(
             [.. collections.Select(c => new CollectionInScope(c.Id, settings.GetValueOrDefault(c.Id, platform.Defaults)) { Topics = topics.GetValueOrDefault(c.Id, []) })],
             allowedLevels, platform)
         {
-            // §6.5: the demote patterns of the searched collections' sources.
+            // Left out of the candidates, so they take no other hit's place and are sent to no reranker.
             Withheld = [.. collections.SelectMany(c => snapshot.WithheldOf(c.Id, now))],
+            // §6.5: the demote patterns of the searched collections' sources.
             Demote = collections.SelectMany(c => snapshot.SourcesOf(c.Id, now))
                 .Where(demote.ContainsKey).ToDictionary(s => s, s => demote[s]),
         };

@@ -118,6 +118,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
             (run.Deleted, run.ProposedDeletions, run.Failed).ShouldBe((0, 0, 0));
             await Task.Delay(TimeSpan.FromSeconds(1), Ct); // what was released would have been asked for by now
             kit.Hits.Count.ShouldBe(asked, "nothing is asked for once the approval has ended");
+            (await ClosedKit.ItemsAsync(database, runId)).ShouldNotContain(Host, customMessage: "the pages left are not even looked at");
             (await ClosedKit.DocumentsAsync(database, seed)).ShouldBe(before);
         }
         finally

@@ -116,6 +116,10 @@ public sealed class WithheldContentTests(KnowledgeFixture db) : IClassFixture<Kn
 
         async Task IsAsync(bool answers)
         {
+            // The best hit of a question that the closed source answers best: its content takes no place from the rest either.
+            using var first = await client.PostAsJsonAsync(new Uri("/v1/retrieve", UriKind.Relative), new { query = "avgiften för bygglov för en altan enligt taxan", mode = "keyword", top_k = 1 }, Ct);
+            (JsonNode.Parse(await first.Content.ReadAsStringAsync(Ct))!["results"]!.AsArray().ShouldHaveSingleItem()!["document"]!["id"]!.GetValue<Guid>() == other).ShouldBe(!answers);
+
             Guid[] expected = [.. (answers ? new[] { db.Altan.Id, db.Upload.Id, other } : [other]).Order()];
             foreach (var mode in new[] { "keyword", "vector", "hybrid" })
             {
