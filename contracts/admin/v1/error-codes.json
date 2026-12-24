@@ -92,6 +92,11 @@
       "message": "This website isn\u0027t open to everyone, so its content can\u0027t be public. Choose Internal or higher for the source and its knowledge base."
     },
     {
+      "code": "closed_not_approved",
+      "status": 409,
+      "message": "This website isn\u0027t open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform admin approves it."
+    },
+    {
       "code": "closed_not_confirmed",
       "status": 400,
       "message": "Confirm this first."
@@ -100,6 +105,11 @@
       "code": "closed_not_in_update",
       "status": 400,
       "message": "A source is not marked by changing its settings, and the mark can\u0027t be taken back. Use the source\u0027s own action for it."
+    },
+    {
+      "code": "closed_preview_manage_only",
+      "status": 403,
+      "message": "This website isn\u0027t open to everyone. Only an administrator of its department can check or preview it."
     },
     {
       "code": "closed_readers_mixed",
@@ -250,6 +260,16 @@
       "code": "general_knowledge_public_unconfirmed",
       "status": 409,
       "message": "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Ume\u00E5 kommun. Confirm to go ahead."
+    },
+    {
+      "code": "host_in_use",
+      "status": 409,
+      "message": "Other sources fetch {host} and would stop. See which ones, and confirm it."
+    },
+    {
+      "code": "host_reserved",
+      "status": 409,
+      "message": "{host} belongs to a website that isn\u0027t open to everyone, so only the sources that are approved for it can fetch it. Ask a platform admin."
     },
     {
       "code": "impact_not_confirmed",
@@ -615,6 +635,11 @@
       "code": "source_already_closed",
       "status": 409,
       "message": "This source is already marked as a website that isn\u0027t open to everyone."
+    },
+    {
+      "code": "source_not_closed",
+      "status": 409,
+      "message": "This website is open to everyone, so it needs no approval."
     },
     {
       "code": "source_not_pausable",
