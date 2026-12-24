@@ -571,6 +571,38 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
         """, seed.SourceId, page);
 
     [Fact]
+    public async Task The_claims_left_at_the_old_level_go_with_the_sync_though_its_job_is_completed_before_them()
+    {
+        await using var site = await SiteAsync();
+        await using var worker = await StartAsync(site);
+        var seed = await UrlListAsync(site, Classification.Public, "a", "b");
+        await using var other = new NpgsqlConnection(database.Connection(null));
+        await other.OpenAsync(Ct);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
+            await using (var transaction = await other.BeginTransactionAsync(Ct))
+            {
+                // Another source's fetch has the addresses' shared rows, so the removal waits past the heartbeat that finds no job to renew.
+                await using (var hold = new NpgsqlCommand("""SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = 'public' FOR UPDATE""", other, transaction))
+                {
+                    await hold.ExecuteNonQueryAsync(Ct);
+                }
+
+                seed = await SetLevelAsync(database, seed, Classification.Internal);
+                (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed))).Updated.ShouldBe(2);
+                await Task.Delay(TimeSpan.FromSeconds(2.5 * WorkerHost.HeartbeatSeconds), Ct);
+            }
+
+            await ClaimsLeftAsync(database, seed);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_change_waits_for_a_write_that_holds_the_level_and_refuses_the_ones_after_it()
     {
         var seed = await SetLevelAsync(database, await EngineKit.SeedUrlListAsync(database, [new Uri("http://site.test/p/a")], Classification.Public), Classification.Public);
