@@ -166,8 +166,10 @@ only with the same `kalla-certs/data-protection.pfx` ([sign-in](keycloak.md#open
    ```
 
 5. **Blobs.** Blobs are written once and purged only after the backup retention, so the restored database finds every
-   blob it references. Nothing yet reports blobs that no row references (they are left to the purge) or documents
-   whose derived blob is missing. A missing **upload** is restored from the upload copy (*Restoring a missing upload*).
+   blob it references. The restored database does not know the files uploaded after the moment you restored to: upload
+   them again. What is stored of them is removed after five to six weeks; only the files of a source that was created
+   after that moment stay, because no row names the source. Nothing yet reports blobs that no row references (they are
+   left to the purge) or documents whose derived blob is missing. A missing **upload** is restored from the upload copy (*Restoring a missing upload*).
 
 **Timings.** A drill on a local stack (a 30 MB database, local repository) took **23.0 s** end to end: archive and
 stop 2.1 s, restore 0.9 s, recovery to the target 2.9 s, promote 1.6 s, check 0.3 s, services healthy 15.2 s. A
@@ -302,8 +304,11 @@ against the set. Every drill does this.
 runs the profiled Compose service `rag-upload-backup` of `compose.backup.yaml` (a shell in `kalla-bootstrap`'s image
 as uid 1654, the blob volume read-only, no network) with `KALLA_UPLOAD_BACKUP_DIR` (or, with a `local` target, the
 volume `kalla-upload-copy`) mounted as the target. Each new file is written under a temporary name and renamed; a file
-already in the copy is skipped. Deletions are not propagated: prune the copy with the backup retention (35 days). With
-an S3 target there is no upload copy yet.
+already in the copy is skipped. With an S3 target there is no upload copy yet.
+
+Deletions are not propagated: a file that Källa has removed for good (a deleted or replaced upload, about seven weeks
+later) stays in the copy until you remove it there. Prune the copy with the backup retention (35 days): remove the
+files that have not been in the blob store for that long. Nothing does it for you.
 
 ```bash
 sudo deploy/backup-uploads.sh          # by hand; --env-file FILE, --state-dir DIR
@@ -315,7 +320,9 @@ journalctl -u rag-upload-backup.service --since today
 
 The upload copy holds every file below `uploads/` of the blob store, under the same key
 (`<backup target>/uploads/uploads/`, or `uploads/` in the volume `kalla-upload-copy` with a `local` target). Keys are
-written once, so copying back only what is missing is always safe. With the stack running:
+written once, so copying back only what is missing is always safe. It also brings back files that were removed for good
+and are still in the copy; the nightly maintenance finds within a week that nothing uses them and removes them again
+35 days later. With the stack running:
 
 ```bash
 dir="$(sed -n "s/^KALLA_UPLOAD_BACKUP_DIR='\(.*\)'$/\1/p" /etc/kalla/.env)"

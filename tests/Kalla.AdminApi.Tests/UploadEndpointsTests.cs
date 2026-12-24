@@ -6,10 +6,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Jobs;
 using Kalla.TestKit;
 using Kalla.AdminApi.Sources;
 
@@ -278,6 +280,49 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         (await admin.DeleteAsync($"/api/upload-batches/{discarded}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await admin.PostAsJsonAsync($"/api/upload-batches/{discarded}/commit", new { files = new[] { 1 } }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         Directory.Exists(Path.Combine(host.Blobs, "tmp", "upload-batches", discarded.ToString("D"))).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// An earlier version put back is in the store already, and the worker's purge may be about to take it. The commit waits for the purge
+    /// that has the slot, finds the bytes gone and stores its own.
+    /// </summary>
+    [Fact]
+    public async Task A_commit_of_bytes_the_purge_is_taking_waits_for_it_and_stores_them_again()
+    {
+        var (sourceId, code) = await UploadSourceAsync();
+        var bytes = "%PDF-1.7 taxa 2025"u8.ToArray();
+        var slot = new Upload
+        {
+            SourceId = sourceId, Classification = Classification.Internal, BatchId = Guid.CreateVersion7(), FileName = "taxa.pdf", Bytes = 1, Sha256 = RandomNumberGenerator.GetBytes(32),
+            State = UploadStates.Indexed, UploadedBy = "anna", UploadedAt = DateTimeOffset.UtcNow.AddDays(-90), ReplacedAt = DateTimeOffset.UtcNow.AddDays(-60),
+        };
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.Uploads.Add(slot);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var stored = Path.Combine(host.Blobs, "uploads", sourceId.ToString("D"), slot.Id.ToString("D"), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        Directory.CreateDirectory(Path.GetDirectoryName(stored)!);
+        await File.WriteAllTextAsync(stored, "stored before", Ct);
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        using var create = await admin.PostAsync($"/api/sources/{sourceId}/upload-batches", null, Ct);
+        var batch = (await Json(create)).GetProperty("batchId").GetGuid();
+        (await PutFileAsync(admin, batch, 1, "taxa.pdf", bytes, slot.Id)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await using var connection = new NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var purge = await connection.BeginTransactionAsync(Ct);
+        await UploadSlotLock.TakeAsync(connection, purge, [slot.Id], Ct);
+        var commit = admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1 } }, Ct);
+        await Task.Delay(500, Ct);
+        commit.IsCompleted.ShouldBeFalse("the purge has the slot");
+        File.Delete(stored);
+        await purge.CommitAsync(Ct);
+
+        using var committed = await commit;
+        committed.StatusCode.ShouldBe(HttpStatusCode.OK, await committed.Content.ReadAsStringAsync(Ct));
+        (await File.ReadAllBytesAsync(stored, Ct))[..4].ShouldBe("URB2"u8.ToArray());
     }
 
     private static void ContractSchemaCheck(JsonElement manifest) =>

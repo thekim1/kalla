@@ -211,7 +211,8 @@ the roles that may upload, has *Replace*, which picks a new file for the same do
 
 *Remove…* in a file's ⋯ menu, or *Remove* with the number of ticked files, opens a dialog that says the documents
 disappear from the search at the next fetch and that the platform team can bring them back within 14 days. Confirming
-starts that fetch and shows "… files are removed by the fetch that has started."
+starts that fetch and shows "… files are removed by the fetch that has started." When the stored files are gone for good
+is in [When is a removed or replaced file gone for good?](#when-is-a-removed-or-replaced-file-gone-for-good).
 
 ### Replace
 
@@ -294,6 +295,19 @@ failed files again, which helps when the failure was temporary.
 *Restore* is shown only to a *Platform administrator*, and only for 14 days after the removal; after that the row says
 "Removed more than 14 days ago: it can no longer be restored." Ask a platform administrator within the 14 days, or upload
 the file again.
+
+### When is a removed or replaced file gone for good?
+
+A removed file is gone for good about seven weeks after it was removed. It leaves the search with the fetch that
+the removal starts. For 14 days a *Platform administrator* can restore it. Then its document and passages are deleted, and the stored file is kept for as
+long as the database backups are, 35 days unless the platform team has changed *Deleted files kept (days)*. A file that
+was refused or infected goes the same way. An e-mail's searchable attachments go with it. The file's name stays in the
+list of removed files and in the audit log.
+
+A replaced file's earlier version is kept while it still answers: until the new version is processed, and for as long as
+the new version is refused. After that it is kept for 14 days and then for as long as the backups. To have the text of a
+file removed because of personal data, remove the file or replace it, and check that the new version is *Searchable*: until
+then the old text answers.
 
 ## Related
 

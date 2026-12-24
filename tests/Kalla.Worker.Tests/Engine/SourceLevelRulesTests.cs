@@ -540,6 +540,8 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
         var seed = await UrlListAsync(site, Classification.Internal, "a", "b", "c", "d");
         try
         {
+            // What the tests before this one left goes first: the outputs of every source are compared.
+            await SweepAsync(database, worker.Services);
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
             var earlier = await ContentAsync(seed, "b");
             // b has a new text and its first one in a kept set, c is deleted, and the others were chunked in another way since. c and d have

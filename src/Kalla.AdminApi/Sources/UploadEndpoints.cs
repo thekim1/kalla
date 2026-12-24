@@ -4,10 +4,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
+using Kalla.Infrastructure.Config;
+using Kalla.Infrastructure.Jobs;
+using Kalla.ServiceDefaults;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Sources;
@@ -200,12 +205,13 @@ public static class UploadEndpoints
                 foreach (var uploadId in ids)
                 {
                     var slot = slots.SingleOrDefault(s => s.Id == uploadId) ?? throw AdminFaults.Field("uploadIds", AdminErrorCodes.NotFound);
-                    if (slot.DeletedAt is not { } deletedAt || deletedAt < since ||
-                        !await StoredAsync(blobs, SlotKey(source.Id, slot.Id, Convert.ToHexStringLower(slot.Sha256)), ct))
+                    if (slot.DeletedAt is not { } deletedAt || deletedAt < since)
                     {
-                        throw AdminFaults.Of(AdminErrorCodes.FileNotRestorable, new Dictionary<string, string> { ["name"] = slot.FileName });
+                        throw NotRestorable(slot);
                     }
                 }
+
+                await AllStoredAsync(ct);
 
                 var batchId = Guid.CreateVersion7();
                 var manifest = new UploadBatchManifest
@@ -226,6 +232,9 @@ public static class UploadEndpoints
                 await blobs.PutAsync(ManifestKey(source.Id, batchId), new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest, ContractJson.Options)), null, ct);
                 return await admin.WriteAsync(async attempt =>
                 {
+                    // Asked again with the slots held, so that the worker's purge takes nothing before the sync's job is written.
+                    await HoldSlotsAsync(admin, ids, attempt);
+                    await AllStoredAsync(attempt);
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
                     var job = SyncJob(collection, source, batchId);
                     return new AdminChange<UploadCommitted>(new UploadCommitted(batchId, job.Id, manifest.Entries.Count), "upload-restore", AuditEntityTypes.Source, source.Id,
@@ -234,6 +243,19 @@ public static class UploadEndpoints
                         DepartmentId = collection.DepartmentId, Classification = source.Classification, Jobs = [job],
                     };
                 }, ct);
+
+                static ApiFaultException NotRestorable(Upload slot) => AdminFaults.Of(AdminErrorCodes.FileNotRestorable, new Dictionary<string, string> { ["name"] = slot.FileName });
+
+                async Task AllStoredAsync(CancellationToken token)
+                {
+                    foreach (var slot in slots)
+                    {
+                        if (!await StoredAsync(blobs, SlotKey(source.Id, slot.Id, Convert.ToHexStringLower(slot.Sha256)), token))
+                        {
+                            throw NotRestorable(slot);
+                        }
+                    }
+                }
             })
             .RequireAuthorization(AdminPolicies.Admin).WithTags("Uploads").WithName("RestoreSourceFiles")
             .WithSummary("Restore deleted files within the 14-day grace (platform admin): a batch that re-adds the slots");
@@ -350,15 +372,9 @@ public static class UploadEndpoints
                     throw AdminFaults.Of(AdminErrorCodes.UploadBatchTooLarge);
                 }
 
-                // Promote each staged file to its slot's key (write-once; a retried commit finds them in place).
-                foreach (var file in files)
-                {
-                    var target = SlotKey(source.Id, file.UploadId, file.Sha256);
-                    if (!await blobs.ExistsAsync(target, ct))
-                    {
-                        await blobs.PromoteAsync(new BlobKey(file.Staged), target, ct);
-                    }
-                }
+                // Promote each staged file to its slot's key (write-once; a retried commit finds them in place). A replaced slot's file waits for
+                // the transaction of the job: an earlier version put back may be in the store, and be what the worker's purge is about to take.
+                await PromoteAsync(files.Where(f => f.Operation != UploadOperation.Replace), ct);
 
                 var manifest = new UploadBatchManifest
                 {
@@ -387,8 +403,11 @@ public static class UploadEndpoints
                     }
                 }
 
+                var replaces = files.Where(f => f.Operation == UploadOperation.Replace).ToList();
                 var result = await admin.WriteAsync(async attempt =>
                 {
+                    await HoldSlotsAsync(admin, replaces.Select(f => f.UploadId), attempt);
+                    await PromoteAsync(replaces, attempt);
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
                     var job = SyncJob(collection, source, batchId);
                     return new AdminChange<UploadCommitted>(new UploadCommitted(batchId, job.Id, manifest.Entries.Count), "upload-commit", AuditEntityTypes.Source, source.Id,
@@ -404,6 +423,18 @@ public static class UploadEndpoints
                 await blobs.DeletePrefixAsync(new BlobKey($"tmp/upload-batches/{batchId:D}/data"), ct);
                 await blobs.DeletePrefixAsync(new BlobKey($"tmp/upload-batches/{batchId:D}/files"), ct);
                 return result with { JobId = await JobIdAsync(admin, batchId, result.JobId, ct) };
+
+                async Task PromoteAsync(IEnumerable<StagedFile> promoted, CancellationToken token)
+                {
+                    foreach (var file in promoted)
+                    {
+                        var target = SlotKey(source.Id, file.UploadId, file.Sha256);
+                        if (!await blobs.ExistsAsync(target, token))
+                        {
+                            await blobs.PromoteAsync(new BlobKey(file.Staged), target, token);
+                        }
+                    }
+                }
             })
             .RequireAuthorization(AdminPolicies.Edit).WithName("CommitUploadBatch").WithSummary("Commit a batch: manifest and the upload sync");
 
@@ -500,6 +531,20 @@ public static class UploadEndpoints
         }
 
         return false;
+    }
+
+    /// <summary>Holds the slots from the worker's purge to the end of the config write (<see cref="UploadSlotLock"/>); <c>config_busy</c> when it has one for too long.</summary>
+    private static async Task HoldSlotsAsync(AdminContext admin, IEnumerable<Guid> slots, CancellationToken ct)
+    {
+        try
+        {
+            await UploadSlotLock.HoldAsync((NpgsqlConnection)admin.Db.Database.GetDbConnection(),
+                (NpgsqlTransaction)admin.Db.Database.CurrentTransaction!.GetDbTransaction(), slots, ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            throw new ConfigBusyException(ex);
+        }
     }
 
     private static BlobKey BatchKey(Guid batchId) => new($"tmp/upload-batches/{batchId:D}/batch.json");

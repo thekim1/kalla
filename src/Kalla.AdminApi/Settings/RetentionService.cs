@@ -27,9 +27,9 @@ public sealed partial class RetentionService(IServiceScopeFactory scopes, IOptio
     /// <summary>Advisory lock key of the config step ("RAG0" + 0x13; #624: 0x11 is the model sync's).</summary>
     /// <remarks>
     /// The advisory lock keys in use, each held by one job only: 0x01 job reaper, 0x02 content cleanup, 0x03 content
-    /// retention, 0x10 organisation sync, 0x11 model sync, 0x12 chat retention step, 0x13 this step, 0x14 handbook sync,
-    /// 0x15 the drift leader's per-server seed, 0x16 the audit retention step, 0x17 the drift leader's writes, 0x21
-    /// feedback import. <c>AdvisoryLockKeyTests</c> checks that no two are equal (#1613).
+    /// retention, 0x04 the upload slots' seed (<c>UploadSlotLock</c>), 0x10 organisation sync, 0x11 model sync, 0x12 chat
+    /// retention step, 0x13 this step, 0x14 handbook sync, 0x15 the drift leader's per-server seed, 0x16 the audit
+    /// retention step, 0x17 the drift leader's writes, 0x21 feedback import. <c>AdvisoryLockKeyTests</c> checks that no two are equal (#1613).
     /// </remarks>
     public const long ConfigStepLockKey = 0x5241_4730_0013;
 

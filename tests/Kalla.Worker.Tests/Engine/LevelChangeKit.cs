@@ -60,12 +60,17 @@ internal static class LevelChangeKit
         }
     }
 
-    /// <summary>The night's sweeps, as the maintenance runs them, with every tombstone past the purge delay.</summary>
+    /// <summary>The night's sweeps, as the maintenance runs them on the weekly night of every upload source, with every tombstone past the purge delay.</summary>
     public static async Task SweepAsync(RagDatabaseFixture database, IServiceProvider services)
     {
         await services.GetRequiredService<DocumentPurge>().RunAsync(Ct);
         await services.GetRequiredService<QuarantinePurge>().RunAsync(Ct);
         await services.GetRequiredService<LeftLevelSweep>().RunAsync(Ct);
+        foreach (var source in await Sql.ScalarAsync<Guid[]>(database.Connection(null), """SELECT coalesce(array_agg("Id"), '{}') FROM config."Sources" WHERE "Type" = 'upload'"""))
+        {
+            await services.GetRequiredService<UnusedUploads>().OfSourceAsync(source, Ct);
+        }
+
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."BlobTombstones" SET "DeletedAt" = "DeletedAt" - interval '40 days'""");
         await services.GetRequiredService<BlobPurgeSweep>().RunAsync(Ct);
     }

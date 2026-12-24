@@ -3,11 +3,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Config;
+using Kalla.Infrastructure.Jobs;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Jobs;
@@ -320,6 +322,8 @@ public sealed partial class HandbookSync(IServiceScopeFactory scopes, IConfigura
             .GroupBy(u => u.FileName, StringComparer.Ordinal).ToList();
         var slots = stored.ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var listed = manifest.Files.Where(f => HandbookSyncBundle.Ingested(f.Path)).GroupBy(f => f.Path, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        // A page put back is found in the store: the worker's purge takes none of them until the syncs' jobs are written.
+        await UploadSlotLock.HoldAsync((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)transaction.GetDbTransaction(), slots.Values.Select(s => s.Id), ct);
         var entries = new List<UploadManifestEntry>();
         int added = 0, replaced = 0;
         foreach (var file in listed)
