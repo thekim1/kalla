@@ -11,26 +11,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropPrimaryKey(
-                name: "PK_NodeOutputs",
-                schema: "content",
-                table: "NodeOutputs");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Documents_SourceId_Live",
-                schema: "content",
-                table: "Documents");
-
-            migrationBuilder.DropIndex(
-                name: "IX_ChunkSets_Key",
-                schema: "content",
-                table: "ChunkSets");
-
-            migrationBuilder.AddPrimaryKey(
-                name: "PK_NodeOutputs",
-                schema: "content",
-                table: "NodeOutputs",
-                columns: new[] { "CacheKey", "Classification" });
+            // Every index is built beside the one it replaces, under a name of its own: that lets everything read, and only writes to the
+            // table wait. A drop locks out the reads too, to the end of the transaction, so the drops come last, below.
+            migrationBuilder.Sql("""CREATE UNIQUE INDEX "PK_NodeOutputs_New" ON content."NodeOutputs" ("CacheKey", "Classification")""");
 
             migrationBuilder.CreateIndex(
                 name: "IX_NodeOutputs_InputHash",
@@ -51,14 +34,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 columns: new[] { "ContentHash", "Classification" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_Documents_SourceId_Live",
+                name: "IX_Documents_SourceId_Live_New",
                 schema: "content",
                 table: "Documents",
                 columns: new[] { "SourceId", "Classification" },
                 filter: "\"DeletedAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_ChunkSets_Key",
+                name: "IX_ChunkSets_Key_New",
                 schema: "content",
                 table: "ChunkSets",
                 columns: new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey", "Classification" },
@@ -99,6 +82,15 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                                    AND (j."Payload" ->> 'sourceId' = source::text
                                         OR EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = source AND d."Id"::text = j."Payload" ->> 'documentId')))
                 $$;
+                """);
+
+            // The old indexes go and the new ones take their names: nothing here reads a row, so the tables are locked for a moment.
+            migrationBuilder.Sql("""
+                ALTER TABLE content."NodeOutputs" DROP CONSTRAINT "PK_NodeOutputs", ADD CONSTRAINT "PK_NodeOutputs" PRIMARY KEY USING INDEX "PK_NodeOutputs_New";
+                DROP INDEX content."IX_ChunkSets_Key";
+                ALTER INDEX content."IX_ChunkSets_Key_New" RENAME TO "IX_ChunkSets_Key";
+                DROP INDEX content."IX_Documents_SourceId_Live";
+                ALTER INDEX content."IX_Documents_SourceId_Live_New" RENAME TO "IX_Documents_SourceId_Live";
                 """);
         }
 

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -189,5 +190,21 @@ internal static class LevelChangeKit
                 await Task.Delay(5, CancellationToken.None);
             }
         }
+    }
+}
+
+/// <summary>A gateway that refuses for good the embeddings of a text.</summary>
+internal sealed class Refusals
+{
+    public volatile string? Text;
+
+    public DelegatingHandler Handler() => new Refuser(this);
+
+    private sealed class Refuser(Refusals refusals) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            refusals.Text is { } text && request.Content is not null && (await request.Content.ReadAsStringAsync(cancellationToken)).Contains(text, StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":{"message":"refused","type":"invalid_request_error","code":"refused"}}""") }
+                : await base.SendAsync(request, cancellationToken);
     }
 }

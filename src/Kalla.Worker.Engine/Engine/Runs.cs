@@ -105,6 +105,10 @@ public sealed class RunStore(JobDatabase database)
 
     private const string ReportSql = """UPDATE content."Runs" SET "Report" = coalesce("Report", '{}'::jsonb) || $2::jsonb WHERE "Id" = $1""";
 
+    /// <summary>
+    /// Opens the run. It keeps the level it applies to the whole source, for <see cref="SettingsEffects"/>; an upload batch's applies it to
+    /// the batch's files only, so it keeps none.
+    /// </summary>
     public async Task<RunRow> OpenAsync(Guid runId, SourceContext source, SyncPayload payload, Guid? pipelineVersionId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -115,7 +119,7 @@ public sealed class RunStore(JobDatabase database)
             Parameters =
             {
                 Db.P(runId), Db.P(source.SourceId), Db.P(source.Classification), Db.P(Text(payload.Kind)), Db.P(Text(payload.Trigger)),
-                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings, source.Classification)),
+                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings, payload.BatchId is null ? source.Classification : null)),
                 Db.P(payload.ContinuesRunId),
             },
         })

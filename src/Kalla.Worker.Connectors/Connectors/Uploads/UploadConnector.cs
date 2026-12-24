@@ -37,6 +37,7 @@ public sealed class UploadConnector(IBlobStore blobs, IMalwareScanner scanner, I
     public const string BlobMissing = "upload.blob_missing";
     public const string HashMismatch = "upload.hash_mismatch";
     public const string BlobDamaged = "upload.blob_damaged";
+    public const string TooLarge = "upload.too_large";
 
     /// <summary>The platform cap of an upload (connectors design §9.1, answered 3).</summary>
     public const long MaxBytes = 50L * 1024 * 1024;
@@ -191,6 +192,33 @@ public sealed class UploadConnector(IBlobStore blobs, IMalwareScanner scanner, I
     }
 
     /// <summary>
+    /// The upload's bytes stored at <paramref name="level"/> (engine design §15) and nothing more: they are not scanned and not refused,
+    /// because what they are is known, from a document that has them or from the finding on them. The content has
+    /// <paramref name="mediaType"/>, or the sniffed type without one; any other outcome says that the bytes can't be read at any level.
+    /// </summary>
+    public async Task<FetchOutcome> StoreAsync(Guid sourceId, UploadHint upload, string level, string? mediaType, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(upload);
+        var (key, body, failure) = await ReadAsync(sourceId, upload, level, cancellationToken);
+        if (body is null)
+        {
+            return failure ?? new FetchOutcome.Failed(BlobMissing);
+        }
+
+        await using (body)
+        {
+            if (mediaType is null)
+            {
+                await using var stream = body.OpenRead();
+                mediaType = FileTypeSniffer.Sniff(stream, upload.FileName).MediaType ?? "application/octet-stream";
+            }
+
+            return new FetchOutcome.Content(new RawContentRef(key, body.Sha256, HtmlNoiseNormalizer.RulesVersion, mediaType, body.Length), Validators.None,
+                new FetchFacts(null, IdentityOf(upload.UploadId), [], null));
+        }
+    }
+
+    /// <summary>
     /// The slot's bytes at <paramref name="level"/>, with the key they are stored under there. A slot whose source had another level when
     /// its file was stored (engine design §15) is read at that one and written again at this one, beside it (<see cref="LevelBlobKeys"/>):
     /// the SHA-256 says that the bytes are the slot's, at whichever level they are found.
@@ -221,7 +249,7 @@ public sealed class UploadConnector(IBlobStore blobs, IMalwareScanner scanner, I
 
             if (body is null)
             {
-                failure ??= new FetchOutcome.Refused(RunItemOutcome.TooLarge, "upload.too_large");
+                failure ??= new FetchOutcome.Refused(RunItemOutcome.TooLarge, TooLarge);
                 continue;
             }
 

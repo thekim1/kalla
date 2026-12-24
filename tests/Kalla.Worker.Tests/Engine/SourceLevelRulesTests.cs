@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -7,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
-using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors.Uploads;
@@ -37,6 +35,7 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
     private readonly ConcurrentDictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _notModified = new();
     private readonly EmbeddingGate _gate = new();
+    private string _more = string.Empty;
     private Hold? _hold;
 
     [Fact]
@@ -494,34 +493,82 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
     }
 
     [Fact]
-    public async Task A_quarantined_file_is_stored_again_at_the_sources_level()
+    public async Task The_nightly_sweep_keeps_what_a_document_a_deleted_one_within_its_grace_and_a_kept_set_were_made_from()
     {
+        // Long enough that another chunk size gives other chunks.
+        _more = string.Concat(Enumerable.Repeat("Bygglov krävs för nya byggnader, tillbyggnader och vissa ändringar av fasaden. Handläggaren granskar ritningar och situationsplan. ", 40));
         await using var site = await SiteAsync();
         await using var worker = await StartAsync(site);
-        var seed = await SetLevelAsync(database, await EngineKit.SeedUploadAsync(database, Classification.Public), Classification.Public);
-        await EngineKit.PauseOtherSourcesAsync(database, seed);
+        var seed = await UrlListAsync(site, Classification.Internal, "a", "b", "c", "d");
         try
         {
-            var eicar = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
-            await EngineKit.WaitForRunAsync(database, await UploadKit.CommitAsync(database, BlobRoot, seed, (UploadOperation.Add, Guid.NewGuid(), "virus.txt", eicar)));
-            var blobs = TestBlobKeys.Store(BlobRoot);
-            (await blobs.ExistsAsync(LevelBlobKeys.Quarantine(seed.SourceId, Hash(eicar), Classification.Public), Ct)).ShouldBeTrue();
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
+            var earlier = await ContentAsync(seed, "b");
+            // b has a new text and its first one in a kept set, c is deleted, and the others were chunked in another way since. c and d have
+            // no copy that answers, as when the embedding failed: only the document says that what it was made from is of use.
+            _texts["b"] = "changed";
+            _status["c"] = 404;
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Updated.ShouldBe(1);
+            (await StateAsync(seed)).ShouldBe(["a internal live", "b internal live", "c internal deleted", "d internal live"]);
+            var published = await EngineKit.PublishAsync(database, seed, "url-list", """{"chunkTokens":200}""");
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed, SyncKind.Reprocess))).Updated.ShouldBe(3);
+            await Sql.ExecuteAsync(database.Connection(null), $"""
+                UPDATE content."Documents" SET "LiveChunkSetId" = NULL WHERE "SourceId" = '{seed.SourceId}' AND "CanonicalIdentity" ~ '/[cd]$';
+                DELETE FROM content."ChunkSets" WHERE "DocumentId" IN (SELECT "Id" FROM content."Documents" WHERE "SourceId" = '{seed.SourceId}' AND "CanonicalIdentity" ~ '/[cd]$');
+                """);
+            var (rows, files) = (await OutputsAsync(), await FilesAsync());
+            foreach (var content in new[] { await ContentAsync(seed, "a"), await ContentAsync(seed, "b"), await ContentAsync(seed, "c"), await ContentAsync(seed, "d"), earlier })
+            {
+                rows.ShouldContain(r => r.StartsWith("detect " + content, StringComparison.Ordinal));
+            }
 
-            seed = await SetLevelAsync(database, seed, Classification.Internal);
-            await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed));
             await SweepAsync(database, worker.Services);
 
-            (await AtAsync(database, seed, BlobRoot, Classification.Public)).Where(l => l.Contains("quarantine", StringComparison.Ordinal)).ShouldBeEmpty();
-            await using var stored = await blobs.OpenReadAsync(LevelBlobKeys.Quarantine(seed.SourceId, Hash(eicar), Classification.Internal), null, Ct);
-            using var content = new MemoryStream();
-            await stored.ShouldNotBeNull().CopyToAsync(content, Ct);
-            content.ToArray().ShouldBe(eicar);
+            (await OutputsAsync()).ShouldBe(rows);
+            (await FilesAsync()).ShouldBe(files);
+
+            // The pipeline goes back, b's first text comes back, and c is there again: nothing is read, parsed or embedded anew.
+            var requests = _gate.Requests;
+            await Sql.ExecuteAsync(database.Connection(null), $"""
+                UPDATE config."PipelineVersions" SET "State" = 'superseded' WHERE "Id" = '{published}';
+                UPDATE config."PipelineVersions" SET "State" = 'published' WHERE "Id" = '{seed.VersionId}';
+                UPDATE config."Pipelines" SET "PublishedVersionId" = '{seed.VersionId}' WHERE "Id" = '{seed.PipelineId}';
+                """);
+            var back = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed, SyncKind.Reprocess));
+            (back.Updated, back.Added).ShouldBe((2, 1));
+            var second = await ContentAsync(seed, "b");
+            _texts.Clear();
+            _status.Clear();
+            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
+            (await StateAsync(seed)).ShouldBe(["a internal live", "b internal live", "c internal live", "d internal live"]);
+            (await ContentAsync(seed, "b")).ShouldBe(earlier);
+            _gate.Requests.ShouldBe(requests);
+            (await OutputsAsync()).ShouldBe(rows, "no stage ran either");
+
+            // Once the kept sets are gone, so is what only they had.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                DELETE FROM content."ChunkSets" s USING content."Documents" d WHERE d."Id" = s."DocumentId" AND d."SourceId" = $1 AND s."State" = 'superseded'
+                """, seed.SourceId);
+            await SweepAsync(database, worker.Services);
+            var left = await OutputsAsync();
+            left.ShouldNotContain(r => r.StartsWith("detect " + second, StringComparison.Ordinal));
+            left.ShouldContain(r => r.StartsWith("detect " + earlier, StringComparison.Ordinal));
         }
         finally
         {
             await EngineKit.PauseAsync(database, seed);
         }
+
+        Task<string[]> OutputsAsync() => Sql.ScalarAsync<string[]>(database.Connection(null), """
+            SELECT array_agg("NodeType" || ' ' || encode("InputHash", 'hex') || ' ' || "BlobPath" ORDER BY "NodeType", "BlobPath") FROM content."NodeOutputs"
+            """);
+
+        async Task<string[]> FilesAsync() => [.. (await AtAsync(database, seed, BlobRoot, Classification.Internal)).Where(l => l.StartsWith("file ", StringComparison.Ordinal))];
     }
+
+    private Task<string> ContentAsync(SourceSeed seed, string page) => Sql.ScalarAsync<string>(database.Connection(null), """
+        SELECT encode("ContentHash", 'hex') FROM content."Documents" WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%/' || $2
+        """, seed.SourceId, page);
 
     [Fact]
     public async Task A_change_waits_for_a_write_that_holds_the_level_and_refuses_the_ones_after_it()
@@ -653,7 +700,7 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
         }
 
         context.Response.Headers.ETag = tag;
-        return pdf ? Results.Bytes(Pdf(name), "application/pdf") : EngineKit.Html(EngineKit.Page($"{text} {name}{_tag}"));
+        return pdf ? Results.Bytes(Pdf(name), "application/pdf") : EngineKit.Html(EngineKit.Page($"{text} {name}{_tag}", _more));
     }));
 
     private byte[] Pdf(string marker) => Encoding.ASCII.GetBytes($"%PDF-1.7\n% {marker}{_tag}\n%%EOF\n");
@@ -671,22 +718,6 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
         public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    /// <summary>A gateway that refuses for good the embeddings of a text.</summary>
-    private sealed class Refusals
-    {
-        public volatile string? Text;
-
-        public DelegatingHandler Handler() => new Refuser(this);
-
-        private sealed class Refuser(Refusals refusals) : DelegatingHandler
-        {
-            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-                refusals.Text is { } text && request.Content is not null && (await request.Content.ReadAsStringAsync(cancellationToken)).Contains(text, StringComparison.Ordinal)
-                    ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":{"message":"refused","type":"invalid_request_error","code":"refused"}}""") }
-                    : await base.SendAsync(request, cancellationToken);
-        }
     }
 
     /// <summary>A parser that answers a page at a time and waits at one.</summary>

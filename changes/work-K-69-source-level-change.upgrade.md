@@ -5,4 +5,5 @@
   were left in the store, so its first run can take longer; the files go after the usual delay for deleted content (35
   days unless changed).
 - **The database migration rebuilds three indexes** on the documents, the chunk sets and the output cache, and adds
-  three. On a large knowledge base it takes some minutes.
+  three. It takes some seconds: about three with half a million documents, a million chunk sets and 2.5 million cached
+  outputs. Questions are answered meanwhile; what the worker stores waits.

@@ -54,11 +54,13 @@ internal static partial class SettingsEffects
 
     // Idle sources with a published pipeline, their settings and the hashes of their newest sync run. A config-change sync
     // that failed before opening a run since then (a refused version) is not enqueued again every pass: the next sync applies it.
-    // The level is the one the run opened with; for a run from before it was kept, the source's documents tell whether it changed. One
-    // run per change either way: a document that cannot be brought to the level is met by the source's next syncs, not by one a minute.
-    private const string ChangedSql = """
+    // The level is the one the run opened with. A run that kept none, an upload batch's or one from before it was kept, says nothing of the
+    // other documents: what the source has tells whether it changed. One run per change either way: a document that cannot be brought to
+    // the level is met by the source's next syncs (an upload source's nightly one is LevelCatchUp's), not by one a minute.
+    private const string ChangedSql = $"""
         SELECT s."Id", s."Type", s."Classification", c."DepartmentId", s."Settings"::text, r."SettingsHashes"::text,
                CASE WHEN r."SettingsHashes" ? 'level' THEN r."SettingsHashes" ->> 'level' <> s."Classification"
+                    WHEN s."Type" = 'upload' THEN EXISTS (SELECT 1 FROM {LevelCatchUp.Left} l WHERE {LevelCatchUp.Movable})
                     ELSE EXISTS (SELECT 1 FROM (VALUES ('public'), ('internal'), ('sensitive')) l(level)
                                   WHERE l.level <> s."Classification"
                                     AND EXISTS (SELECT 1 FROM content."Documents" d
