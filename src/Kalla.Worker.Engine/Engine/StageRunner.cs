@@ -1,3 +1,4 @@
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Definitions;
 using Kalla.Worker.Processing.Html;
 using Kalla.Worker.Processing;
@@ -74,6 +75,12 @@ public sealed record StagePlan(ResolvedPipeline Pipeline, string Level, string C
 
     /// <summary>The parse's progress store for a ranged parse (a <c>parse</c> job), by parse key.</summary>
     public Func<byte[], ParseProgress?> Progress { get; init; } = _ => null;
+
+    /// <summary>
+    /// Whether the store has what a cached parse left outside its output, an e-mail's attachments (a <c>parse</c> job). When not, the parse runs
+    /// again for them, and the cached output stands.
+    /// </summary>
+    public Func<ParsedDocument, CancellationToken, Task<bool>> PartsStored { get; init; } = (_, _) => Task.FromResult(true);
 
     public string RequestId { get; init; } = Guid.CreateVersion7().ToString("N");
 }
@@ -204,13 +211,16 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         if (await store.GetAsync<ParsedDocument>(StageNames.Parse, parseKey, cancellationToken) is { } cachedParse)
         {
             (state.Parsed, state.ParsedHash, hit) = (cachedParse.Value, cachedParse.OutputHash, true);
+            if (!await plan.PartsStored(cachedParse.Value, cancellationToken))
+            {
+                await ParseAttachmentsAsync();
+            }
         }
         else
         {
             var limited = plan.LimitParse(detected);
             state.ParseLimited = !ReferenceEquals(limited, detected);
-            state.Parsed = await parser.ParseAsync(await state.RawAsync(cancellationToken), limited, context.SiteProfile?.Profile, StageInputs.Parse(pipeline),
-                plan.RequestId, cancellationToken, plan.Progress(parseKey), context.Rules);
+            state.Parsed = await ParseAsync(limited);
             state.ParsedHash = await store.PutAsync(StageNames.Parse, parseKey, parseSettings, plan.ContentHash, state.Parsed, cancellationToken);
             hit = false;
         }
@@ -277,6 +287,32 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
 
         await observer.DoneAsync(StageNames.PersonalData, hit, state, cancellationToken);
         return state;
+
+        async Task<ParsedDocument> ParseAsync(DetectResult pages) =>
+            await parser.ParseAsync(await state.RawAsync(cancellationToken), pages, context.SiteProfile?.Profile, StageInputs.Parse(pipeline),
+                plan.RequestId, cancellationToken, plan.Progress(parseKey), context.Rules);
+
+        // What is known of the e-mail stands when it can't be read any more, because its own file is gone or damaged or the parser refuses it:
+        // only the attachments are missing then. A parser that is busy is asked again, as for any parse.
+        async Task ParseAttachmentsAsync()
+        {
+            try
+            {
+                await state.RawAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is StageTransientException or BlobIntegrityException)
+            {
+                return;
+            }
+
+            try
+            {
+                await ParseAsync(detected);
+            }
+            catch (StageFatalException)
+            {
+            }
+        }
 
         bool Wants(string stage)
         {

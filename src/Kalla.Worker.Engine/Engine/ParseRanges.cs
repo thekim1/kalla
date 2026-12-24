@@ -51,9 +51,10 @@ internal sealed class BlobParseRanges(IBlobStore blobs, string classification, b
 /// <summary>
 /// An e-mail's attachment parts as raw blobs (connectors §10 step 1): <c>raw/{level}/{sha256}</c>, write-once like every
 /// raw blob, so an attachment that was stored before (the same file in another e-mail, a re-run) is not written again.
+/// <paramref name="reclaim"/> takes its tombstone first, when it waited for the purge.
 /// A part is at most the parser's 90 MB attachment total and is held in memory once while it is hashed.
 /// </summary>
-internal sealed class RawAttachmentBlobs(IBlobStore blobs, string classification) : IAttachmentBlobs
+internal sealed class RawAttachmentBlobs(IBlobStore blobs, string classification, Func<BlobKey, CancellationToken, Task>? reclaim = null) : IAttachmentBlobs
 {
     public async Task<string> PutAsync(Stream body, CancellationToken cancellationToken)
     {
@@ -62,6 +63,7 @@ internal sealed class RawAttachmentBlobs(IBlobStore blobs, string classification
         await body.CopyToAsync(buffer, cancellationToken);
         var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
         buffer.Position = 0;
+        await (reclaim?.Invoke(Key(classification, sha), cancellationToken) ?? Task.CompletedTask);
         await blobs.PutAsync(Key(classification, sha), buffer, buffer.Length, cancellationToken);
         return sha;
     }

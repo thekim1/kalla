@@ -325,6 +325,57 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         (await File.ReadAllBytesAsync(stored, Ct))[..4].ShouldBe("URB2"u8.ToArray());
     }
 
+    /// <summary>
+    /// The worker closes a batch nobody finished by removing its <c>batch.json</c>, and removes the rest a night later. A commit that began before
+    /// has all its files and ends as any other; every request after it is answered that there is no such batch.
+    /// </summary>
+    [Fact]
+    public async Task A_commit_that_began_before_the_batch_was_closed_ends_and_one_after_it_finds_none()
+    {
+        var (sourceId, code) = await UploadSourceAsync();
+        var bytes = "%PDF-1.7 taxa"u8.ToArray();
+        var slot = new Upload
+        {
+            SourceId = sourceId, Classification = Classification.Internal, BatchId = Guid.CreateVersion7(), FileName = "taxa.pdf", Bytes = 1, Sha256 = RandomNumberGenerator.GetBytes(32),
+            State = UploadStates.Indexed, UploadedBy = "anna", UploadedAt = DateTimeOffset.UtcNow.AddDays(-9),
+        };
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.Uploads.Add(slot);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        using var create = await admin.PostAsync($"/api/sources/{sourceId}/upload-batches", null, Ct);
+        var batch = (await Json(create)).GetProperty("batchId").GetGuid();
+        (await PutFileAsync(admin, batch, 1, "taxa.pdf", bytes, slot.Id)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The commit is held in its last step, where it stores a replaced file.
+        await using var connection = new NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var hold = await connection.BeginTransactionAsync(Ct);
+        await UploadSlotLock.TakeAsync(connection, hold, [slot.Id], Ct);
+        var commit = admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1 } }, Ct);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        await using var waiting = new NpgsqlCommand("""
+            SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """, connection, hold);
+        while (await waiting.ExecuteScalarAsync(Ct) is 0L)
+        {
+            commit.IsCompleted.ShouldBeFalse();
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+            await Task.Delay(20, Ct);
+        }
+
+        File.Delete(Path.Combine(host.Blobs, "tmp", "upload-batches", batch.ToString("D"), "batch.json"));
+        await hold.CommitAsync(Ct);
+
+        (await commit).StatusCode.ShouldBe(HttpStatusCode.OK);
+        File.Exists(Path.Combine(host.Blobs, "uploads", sourceId.ToString("D"), slot.Id.ToString("D"), Convert.ToHexStringLower(SHA256.HashData(bytes)))).ShouldBeTrue();
+        (await PutFileAsync(admin, batch, 2, "sen.pdf", bytes)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1 } }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     private static void ContractSchemaCheck(JsonElement manifest) =>
         Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.UploadBatchManifest)).Validate(manifest).ShouldBeEmpty();
 

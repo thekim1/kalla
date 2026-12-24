@@ -12,7 +12,9 @@ namespace Kalla.Worker.Jobs;
 /// (<see cref="IndexWriter.SweepOrphansAsync"/>), soft-deleted documents past their grace, of a live source or a deleted one
 /// (<see cref="DocumentPurge"/>, which tombstones their raw blobs), quarantined files past their retention
 /// (<see cref="QuarantinePurge"/>, which tombstones theirs), what sources left at a level they no longer have and the stage outputs
-/// nothing uses (<see cref="LeftLevelSweep"/>), the uploaded files nothing uses (<see cref="UnusedUploads"/>), a sync for each upload source with files its level has not reached (<see cref="LevelCatchUp"/>) and the
+/// nothing uses (<see cref="LeftLevelSweep"/>), the uploaded files nothing uses (<see cref="UnusedUploads"/>), the raw
+/// files nothing uses (<see cref="UnusedRaw"/>), the upload batches nobody finished (<see cref="UnfinishedUploads"/>), a sync for each upload source
+/// with files its level has not reached (<see cref="LevelCatchUp"/>) and the
 /// blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
 /// drift sweep runs at 01:30 on the same instance (<see cref="DriftSweepService"/>, registered with the engine). Then every
 /// collection's keyword statistics are checked (<see cref="KeywordStatistics.CheckAllAsync"/>, knowledge design §6.2), and the
@@ -32,7 +34,9 @@ public sealed partial class MaintenanceService(
     QuarantinePurge? quarantinePurge = null,
     LeftLevelSweep? leftLevels = null,
     LevelCatchUp? catchUp = null,
-    UnusedUploads? unusedUploads = null) : BackgroundService
+    UnusedUploads? unusedUploads = null,
+    UnusedRaw? unusedRaw = null,
+    UnfinishedUploads? unfinishedUploads = null) : BackgroundService
 {
     public static readonly TimeOnly RunAt = new(2, 0);
 
@@ -145,6 +149,31 @@ public sealed partial class MaintenanceService(
             }
         }
 
+        if (unusedRaw is not null)
+        {
+            try
+            {
+                LogUnusedRaw(logger, await unusedRaw.RunAsync(cancellationToken));
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogStepFailed(logger, ex, "unused raw files");
+            }
+        }
+
+        if (unfinishedUploads is not null)
+        {
+            try
+            {
+                var batches = await unfinishedUploads.RunAsync(cancellationToken);
+                LogUnfinishedUploads(logger, batches.Closed, batches.Removed);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogStepFailed(logger, ex, "unfinished uploads");
+            }
+        }
+
         if (catchUp is not null)
         {
             try
@@ -220,6 +249,12 @@ public sealed partial class MaintenanceService(
 
     [LoggerMessage(LogLevel.Information, "Tombstoned {Count} uploaded files nothing uses any more")]
     private static partial void LogUnusedUploads(ILogger logger, long count);
+
+    [LoggerMessage(LogLevel.Information, "Tombstoned {Count} raw files nothing uses")]
+    private static partial void LogUnusedRaw(ILogger logger, long count);
+
+    [LoggerMessage(LogLevel.Information, "Upload batches untouched for a day: {Closed} closed, {Removed} closed earlier removed")]
+    private static partial void LogUnfinishedUploads(ILogger logger, int closed, int removed);
 
     [LoggerMessage(LogLevel.Information, "Queued a sync for {Count} upload sources with files their level has not reached")]
     private static partial void LogCatchUp(ILogger logger, int count);

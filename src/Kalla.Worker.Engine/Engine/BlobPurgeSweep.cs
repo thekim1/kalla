@@ -18,7 +18,7 @@ public sealed record PurgeResult(long Purged, long Kept, long Left);
 /// finds its blobs. A tombstoned key that a row references again (the same content fetched or uploaded since, a cache row
 /// re-created) is <b>never purged</b>: its tombstone is dropped. Otherwise the blob is deleted (idempotent) and then its row.
 /// The reference checks by area: <c>raw/</c> a document of that level and content hash (soft-deleted ones count: they may be
-/// revived), <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
+/// revived) or a chunk set made from it, <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
 /// prefix: its ranges go with it), <c>uploads/</c> the rule of <see cref="UploadUse"/>, <c>quarantine/</c> its <c>QuarantinedFiles</c> row. For the last two <see cref="UploadUse.Reads"/> says which copy is the one read (<see cref="LevelBlobKeys"/>).
 /// <para>
 /// A tombstone is left as it is, for the next night to ask again, when nothing uses the file but an upload of its source has not had its
@@ -38,7 +38,11 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
          ORDER BY "DeletedAt", "Key" LIMIT $2 FOR UPDATE SKIP LOCKED
         """;
 
-    private const string RawSql = """SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)""";
+    // A set answers with a content its document has left when the new one was refused; a change of the level reads it again.
+    internal const string RawSql = """
+        SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)
+            OR EXISTS (SELECT 1 FROM content."ChunkSets" WHERE "Classification" = $1 AND "ContentHash" = $2)
+        """;
 
     private const string OutputSql = """SELECT EXISTS (SELECT 1 FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2)""";
 
@@ -228,7 +232,7 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     }
 
     /// <summary>The 32-byte hash a key segment starts with (<c>{hex}</c>, <c>{hex}.json.gz</c>, <c>{hex}.links.json.gz</c>), or null.</summary>
-    private static byte[]? Hash(string segment)
+    internal static byte[]? Hash(string segment)
     {
         var dot = segment.IndexOf('.', StringComparison.Ordinal);
         var hex = dot < 0 ? segment : segment[..dot];

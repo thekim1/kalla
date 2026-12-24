@@ -218,6 +218,8 @@ internal sealed class MailConverter : IParserConverter
 
     public void Refuse(byte[] bytes, string code) => _refused[Sha(bytes)] = code;
 
+    public void Accept(byte[] bytes) => _refused.TryRemove(Sha(bytes), out _);
+
     public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken) =>
         ConvertAsync(file, options, null, cancellationToken);
 
