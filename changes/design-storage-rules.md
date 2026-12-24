@@ -1,0 +1,1 @@
+- **Design:** what a changed information class moves, and when an uploaded file is gone for good (#1708, #1712).

@@ -259,6 +259,7 @@ Cross-rule V40, “The level of a closed source”, is checked on: the mark; sou
 - [`closed_never_public`](error-codes.md#closed_never_public) (HTTP 400): “This website isn’t open to everyone, so its content can’t be public. Choose Internal or higher for the source and its knowledge base.”
 - [`closed_level_lowered`](error-codes.md#closed_level_lowered) (HTTP 400): “Some of the content comes from a website that isn’t open to everyone, so the information class can’t be lowered.”
 - [`closed_fetched_lower`](error-codes.md#closed_fetched_lower) (HTTP 409): “Pages of this source are still stored with a lower information class, such as Public. If the source is Public, raise its information class first: its pages are then fetched again, and it can be marked when none is left with the old class. Deleted pages are left for 14 days.”
+- [`closed_fetching_again`](error-codes.md#closed_fetching_again) (HTTP 409): “The source’s pages are being fetched again with its new information class. Try again when the source’s page no longer says that documents are stored with the old one.”
 
 ## V41: The answers that mark a source closed
 

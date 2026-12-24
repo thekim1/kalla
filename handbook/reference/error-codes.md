@@ -85,6 +85,8 @@ The cross-rules that answer with `closed_fetched_lower`: [V40](v-rules.md#v40-th
 
 The error code `closed_fetching_again` comes with HTTP status 409. The admin UI shows “The source’s pages are being fetched again with its new information class. Try again when the source’s page no longer says that documents are stored with the old one.” The admin API's own text is “The source's pages are being fetched again at its new level. Mark it when none is left at the old one.”
 
+The cross-rules that answer with `closed_fetching_again`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
+
 ## closed_host_manage_only
 
 The error code `closed_host_manage_only` comes with HTTP status 403. The admin UI shows “Only a department administrator can add another website ({host}) to a source that isn’t open to everyone.” The admin API's own text is “Only an administrator of the department can add another website ({host}) to a source that isn't open to everyone.”
