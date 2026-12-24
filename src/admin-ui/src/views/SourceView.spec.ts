@@ -49,19 +49,22 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
       const result = {
         primary: h1.findAll('.bg-accent').map((b) => b.text().replace(/^[a-z_]+/, '')),
         pause: h1.find('[data-test=pause]').exists(),
+        edit: h1.find('[data-test=edit-source]').exists(),
         menu: h1.find('[data-test=menu-button]').exists(),
       }
       if (h1.find('[data-test=upload-files]').exists()) await h1.get('[data-test=upload-files]').trigger('click')
       wrapper.unmount()
       return result
     }
-    expect(await header(['rag-editor'], {})).toEqual({ primary: ['Fetch now'], pause: true, menu: false })
-    expect(await header(['rag-editor'], { type: 'url-list' })).toEqual({ primary: ['Fetch now'], pause: true, menu: false })
-    expect(await header(['rag-editor'], { type: 'upload', settings: {} })).toEqual({ primary: ['Upload files'], pause: false, menu: false })
+    expect(await header(['rag-editor'], {})).toEqual({ primary: ['Fetch now'], pause: true, edit: false, menu: false })
+    expect(await header(['rag-editor'], { type: 'url-list' })).toEqual({ primary: ['Fetch now'], pause: true, edit: false, menu: false })
+    expect(await header(['rag-editor'], { type: 'upload', settings: {} })).toEqual({ primary: ['Upload files'], pause: false, edit: true, menu: false })
+    // Only an upload source has Edit there: the others have it in their Settings card. Never without the right to edit.
+    expect(await header(['rag-viewer'], { type: 'upload', settings: {} })).toEqual({ primary: [], pause: false, edit: false, menu: false })
     expect(upload).toHaveBeenCalledOnce() // Upload files opens the Files card's own picker
-    expect(await header(['rag-editor'], { state: 'paused', nextRunAt: null })).toEqual({ primary: ['Resume'], pause: false, menu: false })
-    expect(await header(['rag-department-admin'], {})).toEqual({ primary: ['Fetch now'], pause: true, menu: true })
-    expect(await header(['rag-viewer'], {})).toEqual({ primary: [], pause: false, menu: false })
+    expect(await header(['rag-editor'], { state: 'paused', nextRunAt: null })).toEqual({ primary: ['Resume'], pause: false, edit: false, menu: false })
+    expect(await header(['rag-department-admin'], {})).toEqual({ primary: ['Fetch now'], pause: true, edit: false, menu: true })
+    expect(await header(['rag-viewer'], {})).toEqual({ primary: [], pause: false, edit: false, menu: false })
   })
 
   it('shows the settings, runs with their counts, the personal-data report, and starts a sync', async () => {
@@ -365,6 +368,41 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     }
   })
 
+  it('reads the source again when that run ended before the page saw it going, also when files were being processed at the save', async () => {
+    vi.useFakeTimers()
+    try {
+      signedInAs('rag-editor')
+      const files: Source = { ...source, type: 'upload', settings: {}, scheduleInForce: null, nextRunAt: null }
+      const get = vi.spyOn(api.sources, 'get').mockResolvedValue({ ...files, documentsAtOldLevel: 0 })
+      const runs = vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+      vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+      const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub, FilesPanel: true } } })
+      await flushPromises()
+
+      // The upload's own run began after the page read the list, and ends with the save.
+      const upload = run({ id: 'r1', trigger: 'upload', state: 'succeeded' })
+      runs.mockResolvedValue({ items: [upload], next: null })
+      const raised: Source = { ...files, classification: 'internal', documentsAtOldLevel: 3, version: '4' }
+      get.mockResolvedValue(raised)
+      wrapper.findComponent({ name: 'SourceEditDrawer' }).vm.$emit('saved', raised)
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(wrapper.get('[data-test=old-level]').text()).toContain('3 documents are still stored')
+
+      get.mockResolvedValue({ ...raised, documentsAtOldLevel: 0 })
+      runs.mockResolvedValue({ items: [run({ id: 'r2', state: 'succeeded' }), upload], next: null })
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(wrapper.find('[data-test=old-level]').exists()).toBe(false)
+      const read = runs.mock.calls.length
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(runs.mock.calls.length).toBe(read)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('pauses and resumes with the source’s version, shows the paused state, and hides both without Edit (B-70)', async () => {
     const auth = signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
@@ -467,6 +505,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     const header = wrapper.get('header')
     expect(header.find('[data-test=upload-files]').exists()).toBe(false)
     expect(header.find('[data-test=sync]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=edit-source]').exists()).toBe(false)
     expect(header.find('[data-test=menu-button]').exists()).toBe(false)
     expect(wrapper.get('[data-test=built-in-note]').text()).toBe('The handbook’s files come with each release. Nobody uploads, replaces or deletes them here.')
     expect(wrapper.findComponent({ name: 'FilesPanel' }).props('canEdit')).toBe(false)
@@ -554,6 +593,33 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     expect(collection).toHaveBeenCalledWith('c1')
     expect(document.body.querySelector('#edit-name')).not.toBeNull()
     expect([...document.body.querySelectorAll<HTMLOptionElement>('#edit-level option')].map((o) => o.value)).toEqual(['public', 'internal'])
+    wrapper.unmount()
+  })
+
+  it('edits an upload source from its header, up to its knowledge base’s class, and says what is saved in words about files', async () => {
+    signedInAs('rag-editor')
+    const files: Source = { ...source, type: 'upload', name: 'Files', settings: {}, scheduleInForce: null, nextRunAt: null }
+    vi.spyOn(api.sources, 'get').mockResolvedValue(files)
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+    vi.spyOn(api.collections, 'get').mockResolvedValue({ id: 'c1', classification: 'internal' } as never)
+    const notify = vi.spyOn(useUiStore(), 'notify')
+    const wrapper = mount(SourceView, { props: { id: 's1' }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub, FilesPanel: true } } })
+    await flushPromises()
+    await wrapper.get('header [data-test=edit-source]').trigger('click')
+    await flushPromises()
+    expect([...document.body.querySelectorAll<HTMLOptionElement>('#edit-level option')].map((o) => o.value)).toEqual(['public', 'internal'])
+
+    const drawer = wrapper.findComponent({ name: 'SourceEditDrawer' }).vm
+    drawer.$emit('saved', { ...files, name: 'Riktlinjer', version: '4' })
+    await flushPromises()
+    expect(notify).toHaveBeenLastCalledWith('The source has been saved.')
+    expect(wrapper.get('h1').text()).toBe('Riktlinjer')
+
+    drawer.$emit('saved', { ...files, classification: 'internal', documentsAtOldLevel: 12, version: '5' })
+    await flushPromises()
+    expect(notify).toHaveBeenLastCalledWith(SOURCE_EDIT.savedLevel)
+    expect(wrapper.get('[data-test=old-level]').text()).toContain('12 documents are still stored with the information class the source had before. They are processed again and stored as Internal.')
     wrapper.unmount()
   })
 

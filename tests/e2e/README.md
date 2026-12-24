@@ -26,7 +26,9 @@ Playwright tests of the admin UI (admin design §10.1, §11.4; repo-and-deployme
   address and a 403 from the API. Needs nothing before it.
 - `specs/upload.spec.ts`: uploads into a knowledge base of files it creates (admin design §5.5.7): a file with a known
   name replaces it by default and keeps its slot and document, *Keep both* adds a new file, and the same name in a folder
-  is another file.
+  is another file. A knowledge base with files is raised to another information class, and then its files with *Edit* on
+  the source's page: the drawer says what it takes, the page how many documents are left, and an assistant's draft finds
+  every file until none is (it leaves pictures of both in `test-results/`).
 
 ## Running them
 

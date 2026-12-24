@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
+import { ApiError } from '@/api/client'
 import { collectionUser } from '@/test/fixtures'
 import type { Collection, Source } from '@/api/types'
 import SourceEditDrawer from './SourceEditDrawer.vue'
@@ -177,5 +178,96 @@ describe('Edit source (admin design §5.5.3, V25)', () => {
     expect(update).toHaveBeenCalledWith('s1', expect.objectContaining({ name: 'Bygga och bo', version: '7' }))
     expect(update.mock.calls[0]![1]).not.toHaveProperty('impactToken')
     wrapper.unmount()
+  })
+
+  describe('of a source with uploaded files', () => {
+    const files: Source = { ...source, type: 'upload', name: 'Files', schedule: null, scheduleInForce: null, settings: { maxFileSizeMb: 20 } }
+    const openFiles = async (classification: Collection['classification']) => {
+      const wrapper = mount(SourceEditDrawer, { props: { open: false, source: files, collection: { ...collection, classification } }, attachTo: document.body })
+      await wrapper.setProps({ open: true })
+      await flushPromises()
+      return wrapper
+    }
+    const fields = () => [...document.body.querySelectorAll('dialog input, dialog select, dialog textarea')].map((f) => f.id)
+    const choose = (selector: string, value: string) => {
+      const select = document.body.querySelector<HTMLSelectElement>(selector)!
+      select.value = value
+      select.dispatchEvent(new Event('change'))
+    }
+
+    it('has its name and information class and nothing to fetch, and saves a new name at once with its other settings kept', async () => {
+      const impact = vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: [], liveDocuments: 12, usedBy: [], impactToken: null })
+      const update = vi.spyOn(api.sources, 'update').mockResolvedValue({ ...files, version: '8' })
+      const wrapper = await openFiles('internal')
+      expect(fields()).toEqual(['edit-name', 'edit-level'])
+
+      input('#edit-name', ' ')
+      click('save-source')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Enter a name for the source.')
+      expect(impact).not.toHaveBeenCalled()
+
+      input('#edit-name', 'Riktlinjer')
+      click('save-source')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith('s1', { name: 'Riktlinjer', classification: 'public', settings: { maxFileSizeMb: 20 }, schedule: null, version: '7' })
+      wrapper.unmount()
+    })
+
+    it('says that another class processes the files again, in words about files, and saves it with the token', async () => {
+      vi.spyOn(api.sources, 'impact').mockResolvedValue({
+        effects: ['level'], liveDocuments: 1200, impactToken: 'tok', usedBy: [collectionUser({ id: 'a1', name: 'Personalassistenten', classification: 'internal' })],
+      })
+      const update = vi.spyOn(api.sources, 'update').mockResolvedValue({ ...files, classification: 'internal', version: '8' })
+      const wrapper = await openFiles('internal')
+      choose('#edit-level', 'internal')
+      click('save-source')
+      await flushPromises()
+      expect(update).not.toHaveBeenCalled()
+      const text = document.body.querySelector('[data-test=impact]')!.textContent!.replace(/\u00a0/g, ' ')
+      expect(text).toContain('Every file of the source (1 200 documents now) is processed again and stored as Internal.')
+      expect(text).toContain('Answers use a file’s old copy until the new one is ready.')
+      expect(text).toContain('Personalassistenten')
+      expect(document.body.querySelector('dialog')!.textContent).not.toMatch(/fetch|page|website|address/i)
+
+      click('save-source')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith('s1', expect.objectContaining({ classification: 'internal', settings: { maxFileSizeMb: 20 }, impactToken: 'tok' }))
+      wrapper.unmount()
+    })
+
+    it('has the personal-data choice in a public knowledge base, as when it was added', async () => {
+      vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: ['cosmetic'], liveDocuments: 12, usedBy: [], impactToken: null })
+      const update = vi.spyOn(api.sources, 'update').mockResolvedValue(files)
+      const wrapper = await openFiles('public')
+      expect(fields()).toEqual(['edit-name', 'edit-level', 'edit-pii'])
+      choose('#edit-pii', 'report')
+      click('save-source')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith('s1', expect.objectContaining({ settings: { maxFileSizeMb: 20, piiMode: 'report' } }))
+      wrapper.unmount()
+    })
+
+    it('shows a refusal of the class at its field, and another one under the form', async () => {
+      const refusal = (status: number, problem: object) => new ApiError(status, 'POST', { title: 'Refused', status, ...problem } as never)
+      const impact = vi.spyOn(api.sources, 'impact').mockRejectedValueOnce(refusal(400, {
+        errors: { classification: ['x'] },
+        errorCodes: { classification: [{ code: 'source_above_collection', params: { collection: 'Personal', level: 'public' } }] },
+      }))
+      const wrapper = await openFiles('internal')
+      choose('#edit-level', 'internal')
+      click('save-source')
+      await flushPromises()
+      expect(document.body.querySelector('#edit-level')!.getAttribute('aria-invalid')).toBe('true')
+      expect(document.body.textContent).toContain('A source cannot have a higher information class than its knowledge base Personal')
+
+      impact.mockResolvedValue({ effects: [], liveDocuments: 0, usedBy: [], impactToken: null })
+      vi.spyOn(api.sources, 'update').mockRejectedValue(refusal(409, { code: 'concurrent_change' }))
+      click('save-source')
+      await flushPromises()
+      expect(document.body.querySelector('dialog')!.textContent).toContain('Someone else changed this while you were working.')
+      expect(wrapper.emitted('saved')).toBeUndefined()
+      wrapper.unmount()
+    })
   })
 })
