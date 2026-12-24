@@ -303,7 +303,9 @@ only: it changes no rule, and nothing on it can be edited. How a document is mar
 
 *Retention*, under *Data protection*, governs how long records are kept. *Deleted files kept (days)* is how long a
 deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges older
-files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
+files at the next clean-up, which cannot be undone. For an uploaded file that was removed or replaced, the days count
+from when it can no longer be restored, 14 days after the removal
+([When is a removed or replaced file gone for good?](collection-content.md#when-is-a-removed-or-replaced-file-gone-for-good)). *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
 it for ever) is how long audit log entries are kept: older ones are removed each night. *Quarantined files kept (days)*
 (default 30 days) is how long a file held back by the malware scan is kept: it sets each file's removal date when the
 file is held back, so a change applies to files held back after it, and those already held keep their date. The next
