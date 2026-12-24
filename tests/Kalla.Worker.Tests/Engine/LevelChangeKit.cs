@@ -162,7 +162,8 @@ internal static class LevelChangeKit
         }
 
         // The stage outputs of those files, and of files that are gone.
-        left.AddRange(files.Select(f => "file " + f).Order(StringComparer.Ordinal));
+        left.AddRange(files.Select(f => "file " + f));
+        left.Sort(StringComparer.Ordinal);
         return left;
     }
 
