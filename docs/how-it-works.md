@@ -217,8 +217,9 @@ A personal-data check records only which types it found and how many, never the 
 
 The nightly maintenance removes what has passed its time. For uploaded files it lists a source's files in the store,
 in the nights after a file of the source was deleted or replaced 14 days ago and otherwise one night a week, and marks
-the files that nothing uses. So an uploaded file is gone about seven weeks after it was deleted, eight at most when nights
-were missed. Copies outside the store have times of their own ([Upload copy](backup-and-restore.md#upload-copy)).
+the files that nothing uses. So an uploaded file is gone about seven weeks after it was deleted, or some days later when
+nights were missed, an upload of the same source was waiting or the store failed. Copies outside the store have times
+of their own ([Upload copy](backup-and-restore.md#upload-copy)).
 
 | Data | Kept |
 |---|---|

@@ -1,6 +1,8 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
@@ -366,8 +368,8 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
         await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM config."Sources" WHERE "Id" = $1""", gone.SourceId);
 
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var counting = new CountingBlobs(Blobs());
-        var step = new UnusedUploads(database.Database(RagDatabase.Worker), counting, clock);
+        var listed = new List<string>();
+        var step = Step(new HookedBlobs(Blobs()) { Listing = listed.Add }, clock);
         for (var night = 0; night < 7; night++)
         {
             await step.RunAsync(Ct);
@@ -376,7 +378,7 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
 
         foreach (var seed in new[] { live, deleted, gone })
         {
-            counting.Listed.Count(l => l == $"uploads/{seed.SourceId:D}").ShouldBe(1, "a source with nothing new is listed one night a week");
+            listed.Count(l => l == $"uploads/{seed.SourceId:D}").ShouldBe(1, "a source with nothing new is listed one night a week");
         }
 
         (await WaitingAsync(live)).ShouldBe(["live-replaced/before", "live-deleted/old", "live-twice/twice"], ignoreOrder: true);
@@ -482,11 +484,185 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
         await purge;
         (await StoredAsync(seed)).ShouldBe(["a/before", "a/now"], ignoreOrder: true);
 
-        // Without a commit on its way the same tombstone takes it.
+        // Without a commit on its way the same tombstone takes it, the next night and not after another delay.
+        (await WaitingAsync(seed)).ShouldBe(["a/before"]);
         await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" """);
-        await TombstoneAllAsync(seed);
         await Purge().RunAsync(Ct);
         (await StoredAsync(seed)).ShouldBe(["a/now"]);
+    }
+
+    [Fact]
+    public async Task An_unrelated_upload_that_waits_holds_a_due_file_for_the_night_and_not_for_another_delay()
+    {
+        var seed = await SeedAsync();
+        await SlotRowAsync(seed, Slot("a"), File("now"), replaced: 100);
+        await StoreAsync(seed, Slot("a"), File("before"));
+        await TombstoneAllAsync(seed);
+        var date = await DateAsync();
+        await UploadKit.CommitAsync(database, BlobRoot, seed, (UploadOperation.Add, Slot("other"), "b.md", File("other")));
+
+        for (var night = 0; night < 3; night++)
+        {
+            (await Purge().RunAsync(Ct)).Left.ShouldBe(1);
+            (await StoredAsync(seed)).ShouldContain("a/before");
+            (await DateAsync()).ShouldBe(date);
+        }
+
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" """);
+        await Purge().RunAsync(Ct);
+        (await StoredAsync(seed)).ShouldBe(["other/other"]);
+
+        Task<DateTime> DateAsync() => Sql.ScalarAsync<DateTime>(database.Connection(null), """
+            SELECT "DeletedAt" FROM content."BlobTombstones" WHERE "Key" = $1
+            """, UploadConnector.BlobKeyOf(seed.SourceId, Slot("a"), Hash(File("before"))).Value);
+    }
+
+    [Fact]
+    public async Task A_source_that_cannot_be_listed_holds_up_no_other_and_is_named_in_the_log()
+    {
+        SourceSeed[] seeds = [.. new[] { await SeedAsync(), await SeedAsync(), await SeedAsync() }.OrderBy(s => s.SourceId.ToString("D"), StringComparer.Ordinal)];
+        foreach (var seed in seeds)
+        {
+            var slot = Slot("a" + seed.SourceId);
+            await SlotRowAsync(seed, slot, File("old"), deleted: 15);
+            await StoreAsync(seed, slot, File("old"));
+        }
+
+        var fails = true;
+        var logs = new FakeLogCollector();
+        var step = Step(new HookedBlobs(Blobs())
+        {
+            Listing = prefix =>
+            {
+                if (fails && prefix == $"uploads/{seeds[0].SourceId:D}")
+                {
+                    throw new IOException("Input/output error");
+                }
+            },
+        }, TimeProvider.System, logs);
+
+        await step.RunAsync(Ct);
+
+        (await WaitingAsync(seeds[0])).ShouldBeEmpty();
+        (await WaitingAsync(seeds[1])).ShouldHaveSingleItem();
+        (await WaitingAsync(seeds[2])).ShouldHaveSingleItem();
+        logs.GetSnapshot().Where(l => l.Level == LogLevel.Error).ShouldHaveSingleItem().Message.ShouldContain(seeds[0].SourceId.ToString("D"));
+
+        fails = false;
+        await step.RunAsync(Ct);
+        (await WaitingAsync(seeds[0])).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Files_that_cannot_be_removed_hold_up_no_other_and_are_tried_once_a_night()
+    {
+        // More than a batch of them, and older than the one that can be removed.
+        const int Stuck = BlobPurgeSweep.BatchSize + 20;
+        var (stuck, free) = (await SeedAsync(), await SeedAsync());
+        for (var i = 0; i < Stuck; i++)
+        {
+            await StoreAsync(stuck, Slot("stuck" + i), File("same"));
+        }
+
+        await TombstoneAllAsync(stuck);
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."BlobTombstones" SET "DeletedAt" = "DeletedAt" - interval '5 days'""");
+        await StoreAsync(free, Slot("free"), File("same"));
+        await TombstoneAllAsync(free);
+        var fails = true;
+        var tried = new List<string>();
+        var logs = new FakeLogCollector();
+        var purge = Purge(new HookedBlobs(Blobs())
+        {
+            Deleting = key =>
+            {
+                tried.Add(key);
+                return fails && key.Contains(stuck.SourceId.ToString("D"), StringComparison.Ordinal) ? throw new IOException("Input/output error") : Task.CompletedTask;
+            },
+        }, logs);
+
+        (await purge.RunAsync(Ct)).Left.ShouldBe(Stuck);
+
+        (await StoredAsync(free)).ShouldBeEmpty();
+        (await WaitingAsync(stuck)).Length.ShouldBe(Stuck);
+        tried.Count.ShouldBe(Stuck + 1);
+        var errors = logs.GetSnapshot().Where(l => l.Level == LogLevel.Error).Select(l => l.Message).ToList();
+        errors.Count.ShouldBe(2, "one line for each batch");
+        errors.ShouldAllBe(m => m.Contains($"uploads/{stuck.SourceId:D}", StringComparison.Ordinal));
+
+        fails = false;
+        (await purge.RunAsync(Ct)).Left.ShouldBe(0);
+        (await StoredAsync(stuck)).ShouldBeEmpty();
+        (await WaitingAsync(stuck)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_deleted_sources_content_leaves_the_search_though_the_store_fails()
+    {
+        var seed = await SeedAsync();
+        await SlotRowAsync(seed, Slot("a"), File("one"));
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "DeletedAt" = now() WHERE "Id" = $1""", seed.SourceId);
+        await using var runner = new CommandRunner(database, s => s.AddSingleton<IBlobStore>(new HookedBlobs(Blobs()) { Listing = _ => throw new IOException("Input/output error") }));
+
+        (await runner.RunAsync(new DeleteSourceCommand { SourceId = seed.SourceId }, seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+
+        (await WaitingAsync(seed)).ShouldContain("a/one");
+    }
+
+    [Fact]
+    public async Task A_copy_the_purge_is_taking_while_the_source_goes_back_to_its_level_is_stored_again()
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await LevelAsync(await SeedAsync(), Classification.Public);
+        try
+        {
+            await CommitAsync(seed, (UploadOperation.Add, Slot("a"), "a.md", File("one")));
+            foreach (var level in new[] { Classification.Internal, Classification.Public })
+            {
+                seed = await LevelAsync(seed, level);
+                await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
+            }
+
+            // Public again, and the internal copy is due: the purge has seen that nothing uses it, and has not removed it yet.
+            (await StoredAsync(seed)).ShouldContain("a/one.internal");
+            await TombstoneAllAsync(seed);
+            var (reached, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+            var purge = Purge(new HookedBlobs(Blobs())
+            {
+                Deleting = async key =>
+                {
+                    if (key.EndsWith(".internal", StringComparison.Ordinal))
+                    {
+                        reached.TrySetResult();
+                        await release.Task;
+                    }
+                },
+            }).RunAsync(Ct);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+            seed = await LevelAsync(seed, Classification.Internal);
+            var run = await EngineKit.SyncNowAsync(database, seed);
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (await EngineKit.RunAsync(database, run) is null or { State: RunStates.Running } && await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'DELETE FROM content."BlobTombstones"%'
+                """) == 0)
+            {
+                waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+                await Task.Delay(20, Ct);
+            }
+
+            release.TrySetResult();
+            await purge;
+
+            (await EngineKit.WaitForRunAsync(database, run)).State.ShouldBe(RunStates.Succeeded);
+            (await StoredAsync(seed)).ShouldContain("a/one.internal");
+            (await WaitingAsync(seed)).ShouldNotContain("a/one.internal");
+            (await AnsweringAsync(seed)).ShouldBe(["a/one"]);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
     }
 
     [Theory]
@@ -643,11 +819,14 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
 
     private FileSystemBlobStore Blobs() => new(Options.Create(new BlobStoreOptions { Root = BlobRoot.FullName }), TimeProvider.System);
 
-    private BlobPurgeSweep Purge()
+    private BlobPurgeSweep Purge(IBlobStore? blobs = null, FakeLogCollector? logs = null)
     {
         var db = database.Database(RagDatabase.Worker);
-        return new BlobPurgeSweep(db, Blobs(), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), NullLogger<BlobPurgeSweep>.Instance);
+        return new BlobPurgeSweep(db, blobs ?? Blobs(), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), new FakeLogger<BlobPurgeSweep>(logs));
     }
+
+    private UnusedUploads Step(IBlobStore blobs, TimeProvider time, FakeLogCollector? logs = null) =>
+        new(database.Database(RagDatabase.Worker), blobs, time, new FakeLogger<UnusedUploads>(logs));
 
     private Task<WorkerHost> StartAsync(TestSite site) => EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: LevelChangeKit.QuietScheduler, services: s =>
     {
@@ -684,27 +863,33 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
 
-    /// <summary>A store that notes what is listed.</summary>
-    private sealed class CountingBlobs(IBlobStore inner) : IBlobStore
+    /// <summary>A store that says what is listed and deleted before it is, or fails then.</summary>
+    private sealed class HookedBlobs(IBlobStore inner) : IBlobStore
     {
-        public List<string> Listed { get; } = [];
+        public Action<string>? Listing { get; init; }
+
+        public Func<string, Task>? Deleting { get; init; }
 
         public IAsyncEnumerable<BlobInfo> ListAsync(BlobKey prefix, CancellationToken cancellationToken)
         {
-            Listed.Add(prefix.Value);
+            Listing?.Invoke(prefix.Value);
             return inner.ListAsync(prefix, cancellationToken);
         }
 
-        public Task<BlobWriteResult> PutAsync(BlobKey key, Stream content, long? length, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public async Task DeleteAsync(BlobKey key, CancellationToken cancellationToken)
+        {
+            await (Deleting?.Invoke(key.Value) ?? Task.CompletedTask);
+            await inner.DeleteAsync(key, cancellationToken);
+        }
 
-        public Task<Stream?> OpenReadAsync(BlobKey key, BlobRange? range, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<BlobWriteResult> PutAsync(BlobKey key, Stream content, long? length, CancellationToken cancellationToken) => inner.PutAsync(key, content, length, cancellationToken);
 
-        public Task<bool> ExistsAsync(BlobKey key, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Stream?> OpenReadAsync(BlobKey key, BlobRange? range, CancellationToken cancellationToken) => inner.OpenReadAsync(key, range, cancellationToken);
 
-        public Task<BlobWriteResult> PromoteAsync(BlobKey from, BlobKey to, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(BlobKey key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
 
-        public Task DeleteAsync(BlobKey key, CancellationToken cancellationToken) => throw new NotSupportedException("the step deletes nothing");
+        public Task<BlobWriteResult> PromoteAsync(BlobKey from, BlobKey to, CancellationToken cancellationToken) => inner.PromoteAsync(from, to, cancellationToken);
 
-        public Task DeletePrefixAsync(BlobKey prefix, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeletePrefixAsync(BlobKey prefix, CancellationToken cancellationToken) => inner.DeletePrefixAsync(prefix, cancellationToken);
     }
 }

@@ -99,8 +99,8 @@ internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue,
         }
 
         // The files without a live slot too, from the store: an upload whose sync had not run yet has no row, and once the source's own row is
-        // gone nothing leads to them. Before the commit, so that a job that stops here runs again; a deleted source uses none of its files.
-        await uploadedFiles.OfSourceAsync(delete.SourceId, cancellationToken);
+        // gone nothing leads to them. A store that fails does not keep the source's documents in the search.
+        await uploadedFiles.TryOfSourceAsync(delete.SourceId, cancellationToken);
 
         var now = time.GetUtcNow();
         var at = now.ToUniversalTime();

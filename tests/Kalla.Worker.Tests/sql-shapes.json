@@ -71,7 +71,7 @@
   "Engine.AttachmentChildren.UpsertSql": ["Id uuid", "ContentHash bytea", "?column? boolean"],
   "Engine.AttachmentSource.ChildSql": ["CanonicalIdentity text"],
   "Engine.AttachmentSource.FindingSql": ["Signature character varying"],
-  "Engine.BlobPurgeSweep.BatchSql": ["Key character varying"],
+  "Engine.BlobPurgeSweep.BatchSql": ["Key character varying", "DeletedAt timestamp with time zone"],
   "Engine.BlobPurgeSweep.OutputSql": ["exists boolean"],
   "Engine.BlobPurgeSweep.QuarantinedSql": ["Classification character varying"],
   "Engine.BlobPurgeSweep.RawSql": ["exists boolean"],

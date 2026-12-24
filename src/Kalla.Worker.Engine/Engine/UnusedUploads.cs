@@ -20,7 +20,7 @@ namespace Kalla.Worker.Engine;
 /// The delete of a source lists it at once (<see cref="Commands.DeleteSourceHandler"/>), since its row may be gone the next night.
 /// Part of the nightly <c>MaintenanceService</c> (the host's), after the purge of chunk sets and documents and before the blob purge.
 /// </summary>
-public sealed class UnusedUploads(JobDatabase database, IBlobStore blobs, TimeProvider time)
+public sealed partial class UnusedUploads(JobDatabase database, IBlobStore blobs, TimeProvider time, ILogger<UnusedUploads> logger)
 {
     public const int BatchSize = 1000;
 
@@ -77,7 +77,7 @@ public sealed class UnusedUploads(JobDatabase database, IBlobStore blobs, TimePr
         long total = 0;
         foreach (var sourceId in sources)
         {
-            total += await OfSourceAsync(sourceId, cancellationToken);
+            total += await TryOfSourceAsync(sourceId, cancellationToken);
         }
 
         return total;
@@ -86,6 +86,20 @@ public sealed class UnusedUploads(JobDatabase database, IBlobStore blobs, TimePr
     /// <summary>Whether tonight is the source's night of the week.</summary>
     internal static bool IsWeekly(Guid sourceId, DateTimeOffset now) =>
         DateOnly.FromDateTime(now.UtcDateTime).DayNumber % 7 == sourceId.ToByteArray()[^1] % 7;
+
+    /// <summary>One source's files; a source whose files can't be listed is logged and left to its next night, and holds up nothing else.</summary>
+    internal async Task<long> TryOfSourceAsync(Guid sourceId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await OfSourceAsync(sourceId, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogNotListed(logger, ex, sourceId);
+            return 0;
+        }
+    }
 
     /// <summary>One source's files.</summary>
     internal async Task<long> OfSourceAsync(Guid sourceId, CancellationToken cancellationToken)
@@ -137,4 +151,7 @@ public sealed class UnusedUploads(JobDatabase database, IBlobStore blobs, TimePr
 
         return total;
     }
+
+    [LoggerMessage(LogLevel.Error, "The uploaded files of source {SourceId} could not be looked through; they are tried again on its next night")]
+    private static partial void LogNotListed(ILogger logger, Exception exception, Guid sourceId);
 }

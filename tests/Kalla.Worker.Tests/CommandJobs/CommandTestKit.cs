@@ -78,6 +78,7 @@ internal sealed class CommandRunner(RagDatabaseFixture database, Action<IService
         services.AddSingleton<WorkerIdentity>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new RunStore(database.Database(RagDatabase.Worker)));
+        services.AddLogging();
         services.AddSingleton<UnusedUploads>();
         services.AddSingleton<IBlobStore>(new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = Path.Combine(Path.GetTempPath(), "kalla-commands-without-blobs") }), TimeProvider.System));
         services.AddRagCommands();

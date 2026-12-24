@@ -32,11 +32,14 @@ internal sealed class UploadSource(
     DocumentStore documents,
     FileLevels levels,
     LevelCatchUp catchUp,
+    IBlobStore blobs,
     IJobQueue queue,
     JobDatabase database,
     TimeProvider time)
 {
     private const string LevelSql = """UPDATE content."Uploads" SET "Classification" = $2 WHERE "Id" = $1 AND "Sha256" = $3 AND "Classification" <> $2""";
+
+    private const string ReclaimSql = """DELETE FROM content."BlobTombstones" WHERE "Key" = $1""";
 
     private const string DeletedLevelSql = """
         UPDATE content."Uploads" SET "Classification" = $2 WHERE "SourceId" = $1 AND "DeletedAt" IS NOT NULL AND "Classification" <> $2
@@ -160,6 +163,24 @@ internal sealed class UploadSource(
         // Whatever comes of it: a file that is refused, infected or waits for its scan was read too, and so it is stored at the level.
         async Task<FetchOutcome> ReadAsync(byte[] version, bool known, string? mediaType)
         {
+            while (true)
+            {
+                var (read, stored) = await ReadOnceAsync(version, known, mediaType);
+                if (stored is null)
+                {
+                    return read;
+                }
+
+                if (await ReclaimAsync(stored, cancellationToken))
+                {
+                    await AtLevelAsync(source, slot, Convert.ToHexStringLower(version), stored, cancellationToken);
+                    return read;
+                }
+            }
+        }
+
+        async Task<(FetchOutcome Read, BlobKey? Stored)> ReadOnceAsync(byte[] version, bool known, string? mediaType)
+        {
             var current = version.AsSpan().SequenceEqual(sha);
             var hint = new UploadHint(slot.Id, Convert.ToHexStringLower(version), slot.FileName, current ? slot.DeclaredMediaType : null);
             var read = known
@@ -167,13 +188,23 @@ internal sealed class UploadSource(
                 : await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, false),
                     new WorkItem(IdentityKind.Upload, slot.Identity, null, 0, new WorkHints(Upload: hint)), cancellationToken);
             var stored = known || read is FetchOutcome.Content ? read : await connector.StoreAsync(source.SourceId, hint, source.Classification, null, cancellationToken);
-            if (stored is FetchOutcome.Content { Raw.Key: var key })
-            {
-                await AtLevelAsync(source, slot, hint.Sha256, key, cancellationToken);
-            }
-
-            return read;
+            return (read, stored is FetchOutcome.Content { Raw.Key: var key } ? key : null);
         }
+    }
+
+    /// <summary>
+    /// Takes the tombstone from a stored file that is about to be used, an earlier copy found in the store, which the blob purge may be
+    /// removing: the row is what the two wait for each other on. False when the purge came first; the file is then stored again from another copy.
+    /// </summary>
+    private async Task<bool> ReclaimAsync(BlobKey key, CancellationToken cancellationToken)
+    {
+        await using (var connection = await database.OpenAsync(cancellationToken))
+        await using (var command = new NpgsqlCommand(ReclaimSql, connection) { Parameters = { Db.P(key.Value) } })
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return await blobs.ExistsAsync(key, cancellationToken);
     }
 
     /// <summary>

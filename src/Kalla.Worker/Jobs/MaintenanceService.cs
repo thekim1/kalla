@@ -160,7 +160,7 @@ public sealed partial class MaintenanceService(
         try
         {
             var result = await purge.RunAsync(cancellationToken);
-            LogPurged(logger, result.Purged, result.Kept);
+            LogPurged(logger, result.Purged, result.Kept, result.Left);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -224,8 +224,8 @@ public sealed partial class MaintenanceService(
     [LoggerMessage(LogLevel.Information, "Queued a sync for {Count} upload sources with files their level has not reached")]
     private static partial void LogCatchUp(ILogger logger, int count);
 
-    [LoggerMessage(LogLevel.Information, "Blob purge: {Purged} blobs purged, {Kept} tombstones dropped for keys referenced again")]
-    private static partial void LogPurged(ILogger logger, long purged, long kept);
+    [LoggerMessage(LogLevel.Information, "Blob purge: {Purged} blobs purged, {Kept} tombstones dropped for keys referenced again, {Left} left for the next night")]
+    private static partial void LogPurged(ILogger logger, long purged, long kept, long left);
 
     [LoggerMessage(LogLevel.Information, "Content retention removed {Count} rows (another instance held the lock: {Skipped})")]
     private static partial void LogContentRetention(ILogger logger, long count, bool skipped);

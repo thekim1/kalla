@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Npgsql;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
@@ -8,7 +9,8 @@ namespace Kalla.Worker.Engine;
 /// <summary>What one purge sweep did.</summary>
 /// <param name="Purged">Blobs deleted from the store, their tombstones removed.</param>
 /// <param name="Kept">Tombstones dropped without a purge because the key is referenced again.</param>
-public sealed record PurgeResult(long Purged, long Kept);
+/// <param name="Left">Tombstones left for the next night: an upload of their source is on its way, or the store failed.</param>
+public sealed record PurgeResult(long Purged, long Kept, long Left);
 
 /// <summary>
 /// The blob-tombstone purge (data-model §8, §9; issue #34): tombstones older than <c>Settings.BlobPurgeDelayDays</c> (35),
@@ -17,9 +19,12 @@ public sealed record PurgeResult(long Purged, long Kept);
 /// re-created) is <b>never purged</b>: its tombstone is dropped. Otherwise the blob is deleted (idempotent) and then its row.
 /// The reference checks by area: <c>raw/</c> a document of that level and content hash (soft-deleted ones count: they may be
 /// revived), <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
-/// prefix: its ranges go with it), <c>uploads/</c> the rule of <see cref="UploadUse"/>, and also an upload whose sync has not ended, which may
-/// have put the same bytes in the slot again (its commit holds the slot, <see cref="UploadSlotLock"/>, so it is not missed), <c>quarantine/</c>
-/// its <c>QuarantinedFiles</c> row. For the last two <see cref="UploadUse.Reads"/> says which copy is the one read (<see cref="LevelBlobKeys"/>).
+/// prefix: its ranges go with it), <c>uploads/</c> the rule of <see cref="UploadUse"/>, <c>quarantine/</c> its <c>QuarantinedFiles</c> row. For the last two <see cref="UploadUse.Reads"/> says which copy is the one read (<see cref="LevelBlobKeys"/>).
+/// <para>
+/// A tombstone is left as it is, for the next night to ask again, when nothing uses the file but an upload of its source has not had its
+/// sync yet, which may have put the same bytes in the slot (its commit holds the slot, <see cref="UploadSlotLock"/>, so it is not missed),
+/// and when the store fails for the key. Each tombstone is looked at once a night, so one that is left holds up no other.
+/// </para>
 /// </summary>
 public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blobs, EngineSettings settings, ILogger<BlobPurgeSweep> logger)
 {
@@ -28,8 +33,9 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     private const long LockKey = 0x5241_4731_0003;
 
     private const string BatchSql = """
-        SELECT "Key" FROM content."BlobTombstones" WHERE "DeletedAt" < now() - make_interval(days => $1)
-        ORDER BY "DeletedAt" LIMIT $2 FOR UPDATE SKIP LOCKED
+        SELECT "Key", "DeletedAt" FROM content."BlobTombstones"
+         WHERE "DeletedAt" < now() - make_interval(days => $1) AND "DeletedAt" >= $3 AND ("DeletedAt", "Key") > ($3, $4)
+         ORDER BY "DeletedAt", "Key" LIMIT $2 FOR UPDATE SKIP LOCKED
         """;
 
     private const string RawSql = """SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)""";
@@ -43,7 +49,9 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     public async Task<PurgeResult> RunAsync(CancellationToken cancellationToken)
     {
         var days = (await settings.GetAsync(cancellationToken)).BlobPurgeDelayDays;
-        long purged = 0, kept = 0;
+        long purged = 0, kept = 0, left = 0;
+        // The last tombstone looked at; an empty time is before every row's.
+        var (lastAt, lastKey) = (DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc), string.Empty);
         while (true)
         {
             await using var connection = await database.OpenAsync(cancellationToken);
@@ -52,17 +60,18 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
             {
                 if (await lockCommand.ExecuteScalarAsync(cancellationToken) is not true)
                 {
-                    return new PurgeResult(purged, kept);
+                    return new PurgeResult(purged, kept, left);
                 }
             }
 
             var keys = new List<string>();
-            await using (var batch = new NpgsqlCommand(BatchSql, connection, transaction) { Parameters = { Db.P(days), Db.P(BatchSize) } })
+            await using (var batch = new NpgsqlCommand(BatchSql, connection, transaction) { Parameters = { Db.P(days), Db.P(BatchSize), Db.P(lastAt), Db.P(lastKey) } })
             await using (var reader = await batch.ExecuteReaderAsync(cancellationToken))
             {
                 while (await reader.ReadAsync(cancellationToken))
                 {
-                    keys.Add(reader.GetString(0));
+                    keys.Add(lastKey = reader.GetString(0));
+                    lastAt = reader.GetFieldValue<DateTime>(1);
                 }
             }
 
@@ -74,25 +83,49 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
                 committed = await UploadUse.CommittedAsync(connection, transaction, cancellationToken);
             }
 
+            var done = new List<string>();
+            var failed = new Dictionary<string, (int Count, Exception First)>(StringComparer.Ordinal);
             foreach (var key in keys)
             {
-                if (await ReferencedAsync(connection, transaction, key, committed, cancellationToken))
+                try
                 {
-                    kept++;
-                    LogKept(logger, key);
-                }
-                else
-                {
-                    if (BlobKey.TryCreate(key, out var blob) && blob.IsBlob)
+                    if (await ReferencedAsync(connection, transaction, key, cancellationToken))
                     {
-                        await DeleteAsync(blob, cancellationToken);
+                        kept++;
+                        LogKept(logger, key);
+                    }
+                    else if (UploadFile.Of(key) is { } file && committed.Contains(file.SourceId))
+                    {
+                        left++;
+                        continue;
+                    }
+                    else
+                    {
+                        if (BlobKey.TryCreate(key, out var blob) && blob.IsBlob)
+                        {
+                            await DeleteAsync(blob, cancellationToken);
+                        }
+
+                        purged++;
                     }
 
-                    purged++;
+                    done.Add(key);
+                }
+                catch (Exception ex) when (ex is not DbException && !cancellationToken.IsCancellationRequested)
+                {
+                    // The store's failure; the database's own ends the transaction, and the night's purge with it.
+                    left++;
+                    var place = string.Join('/', key.Split('/').Take(2));
+                    failed[place] = failed.TryGetValue(place, out var before) ? (before.Count + 1, before.First) : (1, ex);
                 }
             }
 
-            await using (var delete = new NpgsqlCommand(DeleteRowsSql, connection, transaction) { Parameters = { Db.P(keys.ToArray()) } })
+            foreach (var (place, (count, first)) in failed)
+            {
+                LogNotPurged(logger, first, count, place);
+            }
+
+            await using (var delete = new NpgsqlCommand(DeleteRowsSql, connection, transaction) { Parameters = { Db.P(done.ToArray()) } })
             {
                 await delete.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -100,7 +133,7 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
             await transaction.CommitAsync(cancellationToken);
             if (keys.Count < BatchSize)
             {
-                return new PurgeResult(purged, kept);
+                return new PurgeResult(purged, kept, left);
             }
         }
     }
@@ -128,13 +161,11 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     }
 
     /// <summary>Whether a row still references the key (see the class remarks); an unparsable key is unreferenced.</summary>
-    private async Task<bool> ReferencedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string key, IReadOnlySet<Guid> committed,
-        CancellationToken cancellationToken)
+    private async Task<bool> ReferencedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string key, CancellationToken cancellationToken)
     {
         if (UploadFile.Of(key) is { } file)
         {
-            return committed.Contains(file.SourceId) ||
-                await IsReadAsync(await UploadUse.OfAsync(connection, transaction, file, cancellationToken), key, file.Level, cancellationToken);
+            return await IsReadAsync(await UploadUse.OfAsync(connection, transaction, file, cancellationToken), key, file.Level, cancellationToken);
         }
 
         if (UploadFile.ManifestOf(key) is { } manifestOf)
@@ -218,4 +249,7 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
 
     [LoggerMessage(LogLevel.Information, "Tombstoned blob {Key} is referenced again; it is kept and its tombstone dropped")]
     private static partial void LogKept(ILogger logger, string key);
+
+    [LoggerMessage(LogLevel.Error, "{Count} blobs under {Place} could not be purged; their tombstones stay and they are tried again tomorrow")]
+    private static partial void LogNotPurged(ILogger logger, Exception exception, int count, string place);
 }
