@@ -53,8 +53,8 @@ internal sealed partial class SyncJobHandler(
 
     private static readonly TimeSpan RunInProgressDelay = TimeSpan.FromMinutes(1);
 
-    /// <summary>How long the removal of a source's claims at an earlier level may take after its sync; the nightly maintenance does the rest.</summary>
-    private static readonly TimeSpan ClaimsRemoval = TimeSpan.FromMinutes(1);
+    /// <summary>How long what follows a sync's last commit may take; the claims it leaves, the nightly maintenance removes.</summary>
+    private static readonly TimeSpan AfterCommit = TimeSpan.FromMinutes(1);
 
     // Each document's latest answer. A blocked item is a redirect whose target could not be asked (robots.disallow of another
     // page, often the sign-in host's), so it says nothing of the page itself.
@@ -325,18 +325,18 @@ internal sealed partial class SyncJobHandler(
         }
 
         await commit.CommitAsync(cancellationToken);
+        // The job is completed, so the next heartbeat finds no lease to renew and cancels the job's token; what follows goes on without it.
+        using var after = new CancellationTokenSource(AfterCommit, time);
         if (crawlReport is not null)
         {
             // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.
-            await crawls.RecordIncompleteRunsAsync(cancellationToken);
+            await crawls.RecordIncompleteRunsAsync(after.Token);
         }
 
         if (source.Type != SourceTypes.Upload)
         {
-            // What the source claimed at a level it had before: the run has claimed its addresses at this one. The job is completed, so the
-            // next heartbeat finds no lease to renew and cancels the job's token; this goes on without it.
-            using var removal = new CancellationTokenSource(ClaimsRemoval, time);
-            await leftLevels.ClaimsAsync(source.SourceId, removal.Token);
+            // What the source claimed at a level it had before: the run has claimed its addresses at this one.
+            await leftLevels.ClaimsAsync(source.SourceId, after.Token);
         }
 
         return new JobResult.Committed();
