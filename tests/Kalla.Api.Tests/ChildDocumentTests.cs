@@ -179,7 +179,8 @@ public sealed class ChildDocumentTests(KnowledgeFixture db) : IClassFixture<Know
         // who may see both, and not for one who may not see the e-mail.
         await writer.ExecuteAsync($"""UPDATE content."Documents" SET "Classification" = 'sensitive' WHERE "Id" = '{mail.Id}'""", Ct);
         var knowledge = _api.Services.GetRequiredService<KnowledgeService>();
-        var upToInternal = db.Who(db.IntegrationClient, db.MailSnapshot());
+        var who = db.Who(db.InternalClient, db.MailSnapshot());
+        var upToInternal = who with { Client = who.Client with { Ceiling = "internal" } };
         (await Should.ThrowAsync<RetrievalDeniedException>(() => knowledge.GetDocumentAsync(upToInternal, child.Id, Ct))).Status.ShouldBe(404);
         await writer.ExecuteAsync($"""UPDATE content."Documents" SET "Classification" = 'internal' WHERE "Id" = '{mail.Id}'""", Ct);
         (await knowledge.GetDocumentAsync(upToInternal, child.Id, Ct)).ShouldNotBeNull();

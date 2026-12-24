@@ -77,6 +77,14 @@ public sealed class SourceLevelChangeTests(RagDatabaseFixture database, FakeGate
             (await EngineKit.DocumentsAsync(database, changed)).ShouldBe(documents);
             (await EngineKit.StrayChunksAsync(database, changed)).ShouldBe(0);
 
+            // What the old level had, the new one has, and has not taken from it: the stages ran again there.
+            var after = await AtAsync(database, changed, BlobRoot, to);
+            after.Count(l => l.StartsWith("document ", StringComparison.Ordinal)).ShouldBe(documents);
+            foreach (var stage in new[] { "file parse/", $"file stages/{to}/detect/", $"file stages/{to}/chunk/", $"file stages/{to}/personal-data/" })
+            {
+                after.Count(l => l.StartsWith(stage, StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(documents, stage);
+            }
+
             // At the new level the source goes on as before: the next sync finds it unchanged.
             if (type != SourceTypes.Upload)
             {
