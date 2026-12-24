@@ -183,6 +183,12 @@ const oldLevelText = computed(() => {
   if (!current?.documentsAtOldLevel) return null
   return (current.type === 'upload' ? SOURCE_PAGE.oldLevelFiles : SOURCE_PAGE.oldLevel)(current.documentsAtOldLevel, LEVEL_LABEL[current.classification])
 })
+/** The run that a new information class starts by itself, within a minute: looked for until it is there, then followed as any run. */
+let newestAtSave: string | undefined
+const startPoll = usePoll(async (current) => {
+  await loadRuns()
+  return !current() || runs.items.value[0]?.id !== newestAtSave
+})
 async function refreshSource(): Promise<void> {
   const id = props.id
   const fresh = await api.sources.get(id).catch(() => null)
@@ -197,7 +203,11 @@ async function edit(): Promise<void> {
 
 function saved(updated: Source): void {
   source.data.value = updated
-  ui.notify(SOURCE_EDIT.saved)
+  const level = !!oldLevelText.value
+  ui.notify(level ? SOURCE_EDIT.savedLevel : SOURCE_EDIT.saved)
+  if (!level || paused.value) return
+  newestAtSave = runs.items.value[0]?.id
+  startPoll.start(false)
 }
 
 async function loadRuns(): Promise<void> {

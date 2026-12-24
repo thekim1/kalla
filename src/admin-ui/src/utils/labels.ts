@@ -1359,6 +1359,7 @@ export const SOURCE_EDIT = {
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
+  savedLevel: 'The source has been saved. Its documents are stored again with the new information class.',
   scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',
   usedBy: (names: string) => `Affects the assistants: ${names}.`,

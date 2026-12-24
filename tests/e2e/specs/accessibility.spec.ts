@@ -1078,8 +1078,7 @@ test('a source’s information class: the drawer says what a new one does, the p
   const source = await (await post(page, `/api/collections/${created.id}/sources`, { type: 'url-list', name: 'Webbplatsen', classification: 'public', settings })).json()
   const documents = async () => (await getJson(page, `/api/collections/${created.id}/sources`)).find((s: { id: string }) => s.id === source.id).documents as number
   await post(page, `/api/sources/${source.id}/sync`, {})
-  await expect.poll(documents, { timeout: 120_000 }).toBeGreaterThan(0)
-  const before = await documents()
+  await expect.poll(documents, { timeout: 120_000 }).toBe(2)
 
   await ready(page, `/sources/${source.id}`)
   await page.getByTestId('edit-source').click()
@@ -1103,7 +1102,7 @@ test('a source’s information class: the drawer says what a new one does, the p
 
   // The documents answer all the time, and are brought over without anybody asking.
   await expect.poll(async () => {
-    expect(await documents()).toBe(before)
+    expect(await documents()).toBe(2)
     return (await getJson(page, `/api/sources/${source.id}`)).documentsAtOldLevel as number
   }, { timeout: 240_000, intervals: [1000] }).toBe(0)
   await ready(page, `/sources/${source.id}`)

@@ -5,7 +5,7 @@ import { api } from '@/api'
 import type { PiiReport, RunSummary, Source } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { useUiStore } from '@/stores/ui'
-import { PII_DECISION, SOURCE_PAGE } from '@/utils/labels'
+import { PII_DECISION, SOURCE_EDIT, SOURCE_PAGE } from '@/utils/labels'
 import { bffUser } from '@/test/fixtures'
 import SourceView from './SourceView.vue'
 import { openMenu, signedInAs } from '@/test/helpers'
@@ -328,6 +328,37 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
       await flushPromises()
       expect(get).toHaveBeenCalledTimes(2)
       expect(wrapper.find('[data-test=old-level]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('follows the fetch that a new information class starts by itself', async () => {
+    vi.useFakeTimers()
+    try {
+      signedInAs('rag-editor')
+      vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, documentsAtOldLevel: 0 })
+      const runs = vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ id: 'r1', state: 'succeeded' })], next: null })
+      vi.spyOn(api.runs, 'get').mockResolvedValue({ run: run({ id: 'r2', state: 'running' }) } as never)
+      vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+      const notify = vi.spyOn(useUiStore(), 'notify')
+      const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+      await flushPromises()
+      expect(wrapper.find('[data-test=old-level]').exists()).toBe(false)
+
+      wrapper.findComponent({ name: 'SourceEditDrawer' }).vm.$emit('saved', { ...source, classification: 'internal', documentsAtOldLevel: 1, version: '4' })
+      await flushPromises()
+      expect(notify).toHaveBeenCalledWith(SOURCE_EDIT.savedLevel)
+      expect(wrapper.get('[data-test=old-level]').text()).toContain('1 document is still stored')
+      await vi.advanceTimersByTimeAsync(4000) // nothing yet: the scheduler starts it within a minute
+      runs.mockResolvedValue({ items: [run({ id: 'r2', state: 'running' }), run({ id: 'r1', state: 'succeeded' })], next: null })
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(wrapper.find('[data-test=run-progress]').exists() || wrapper.text().includes('Running')).toBe(true)
+      const read = runs.mock.calls.length
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(runs.mock.calls.length).toBe(read)
       wrapper.unmount()
     } finally {
       vi.useRealTimers()
