@@ -348,6 +348,36 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
     }
 
     [Fact]
+    public async Task A_page_another_source_has_at_the_new_level_is_fetched_in_full_all_the_same()
+    {
+        // The address has an answer at the new level, with an ETag and the very content the source's document has: a 304, or no request at
+        // all for a listed page that hasn't changed, would leave the document where it is.
+        await using var site = await SiteAsync();
+        await using var worker = await StartAsync(site);
+        var there = await UrlListAsync(site, Classification.Internal, "a", "b");
+        var raised = await UrlListAsync(site, Classification.Public, "a", "b");
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "State" = 'active' WHERE "Id" = $1""", there.SourceId);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, there))).Added.ShouldBe(2);
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, raised))).Added.ShouldBe(2);
+            _notModified.Clear();
+
+            raised = await SetLevelAsync(database, raised, Classification.Internal);
+            (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, raised))).Updated.ShouldBe(2);
+
+            _notModified.ShouldBeEmpty();
+            await SweepAsync(database, worker.Services);
+            (await AtAsync(database, raised, BlobRoot, Classification.Public)).ShouldBeEmpty();
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, there);
+            await EngineKit.PauseAsync(database, raised);
+        }
+    }
+
+    [Fact]
     public async Task A_document_whose_embedding_fails_answers_with_its_old_copy_until_the_next_sync()
     {
         var refuse = new Refusals();

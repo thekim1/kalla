@@ -1069,3 +1069,50 @@ test('a website that isn’t open to everyone: added with its answers, refused a
     await context.close()
   }
 })
+
+test('a source’s information class: the drawer says what a new one does, the page how many documents are left, and then it can be marked, with axe', async ({ page }) => {
+  await login(page, 'rag-department-admin')
+  const departments = await getJson(page, '/api/organisation/departments')
+  const created = await (await post(page, '/api/collections', { name: `Klassbyte ${Date.now()}`, departmentId: (departments.items ?? departments)[0].id, classification: 'internal' })).json()
+  const settings = { urls: [`${fixtureSiteUrl}/webbplats/`, `${fixtureSiteUrl}/webbplats/sidor/library.html`] }
+  const source = await (await post(page, `/api/collections/${created.id}/sources`, { type: 'url-list', name: 'Webbplatsen', classification: 'public', settings })).json()
+  const documents = async () => (await getJson(page, `/api/collections/${created.id}/sources`)).find((s: { id: string }) => s.id === source.id).documents as number
+  await post(page, `/api/sources/${source.id}/sync`, {})
+  await expect.poll(documents, { timeout: 120_000 }).toBeGreaterThan(0)
+  const before = await documents()
+
+  await ready(page, `/sources/${source.id}`)
+  await page.getByTestId('edit-source').click()
+  const drawer = page.getByRole('dialog', { name: 'Edit source' })
+  await drawer.getByRole('combobox', { name: 'Information class' }).selectOption('internal')
+  await drawer.getByRole('button', { name: 'Save' }).press('Enter')
+  await expect(drawer.getByTestId('impact-level')).toContainText('The information class changes to Internal.')
+  for (const theme of themes) {
+    await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await scan(page, `edit source: another information class, ${theme} ${width}px`)
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), `${theme} ${width}px: sideways scrolling`).toBe(false)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await drawer.getByRole('button', { name: 'Save anyway' }).press('Enter')
+  await expect(drawer).toBeHidden()
+  await expect(page.getByTestId('old-level')).toContainText('still stored with the information class the source had before')
+  await scan(page, 'a source with documents left at the class it had')
+
+  // The documents answer all the time, and are brought over without anybody asking.
+  await expect.poll(async () => {
+    expect(await documents()).toBe(before)
+    return (await getJson(page, `/api/sources/${source.id}`)).documentsAtOldLevel as number
+  }, { timeout: 240_000, intervals: [1000] }).toBe(0)
+  await ready(page, `/sources/${source.id}`)
+  await expect(page.getByTestId('old-level')).toHaveCount(0)
+
+  // Fetched as Public once, it can now be marked as not open to everyone.
+  const closed = { readers: 'everyone', everyoneGetsAnswers: true, ownerAgreed: true, ownerAgreedBy: 'Webbredaktionen', ownerAgreedOn: '2026-12-01' }
+  await expect.poll(async () => {
+    const { version } = await getJson(page, `/api/sources/${source.id}`)
+    return (await post(page, `/api/sources/${source.id}/close`, { closed, version })).status()
+  }, { timeout: 60_000, intervals: [2000] }).toBe(200)
+})

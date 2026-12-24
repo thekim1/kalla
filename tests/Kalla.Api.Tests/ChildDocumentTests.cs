@@ -178,13 +178,11 @@ public sealed class ChildDocumentTests(KnowledgeFixture db) : IClassFixture<Know
         // While the source's new level reaches the e-mail before its attachment, they are at two levels: the attachment answers on for a caller
         // who may see both, and not for one who may not see the e-mail.
         await writer.ExecuteAsync($"""UPDATE content."Documents" SET "Classification" = 'sensitive' WHERE "Id" = '{mail.Id}'""", Ct);
-        using (var below = Client(db.IntegrationKey))
-        using (var hidden = await below.GetAsync(new Uri($"/v1/documents/{child.Id}", UriKind.Relative), Ct))
-        {
-            hidden.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        }
-
+        var knowledge = _api.Services.GetRequiredService<KnowledgeService>();
+        var upToInternal = db.Who(db.IntegrationClient, db.MailSnapshot());
+        (await Should.ThrowAsync<RetrievalDeniedException>(() => knowledge.GetDocumentAsync(upToInternal, child.Id, Ct))).Status.ShouldBe(404);
         await writer.ExecuteAsync($"""UPDATE content."Documents" SET "Classification" = 'internal' WHERE "Id" = '{mail.Id}'""", Ct);
+        (await knowledge.GetDocumentAsync(upToInternal, child.Id, Ct)).ShouldNotBeNull();
         (await DocumentAsync(child.Id))["parent"]!["title"]!.GetValue<string>().ShouldBe("Gammalt ärende");
 
         // Outside the mail collection (the default snapshot) it is not visible, as its e-mail is not.
