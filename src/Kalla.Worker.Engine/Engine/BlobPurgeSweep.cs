@@ -12,7 +12,7 @@ public sealed record PurgeResult(long Purged, long Kept);
 
 /// <summary>
 /// The blob-tombstone purge (data-model §8, §9; issue #34): tombstones older than <c>Settings.BlobPurgeDelayDays</c> (35),
-/// oldest first, 1,000 per transaction under an advisory lock, so every restore point within the backup retention still
+/// oldest first, 100 per transaction under an advisory lock (a commit that replaces one of their files waits for it), so every restore point within the backup retention still
 /// finds its blobs. A tombstoned key that a row references again (the same content fetched or uploaded since, a cache row
 /// re-created) is <b>never purged</b>: its tombstone is dropped. Otherwise the blob is deleted (idempotent) and then its row.
 /// The reference checks by area: <c>raw/</c> a document of that level and content hash (soft-deleted ones count: they may be
@@ -23,7 +23,7 @@ public sealed record PurgeResult(long Purged, long Kept);
 /// </summary>
 public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blobs, EngineSettings settings, ILogger<BlobPurgeSweep> logger)
 {
-    public const int BatchSize = 1000;
+    public const int BatchSize = 100;
 
     private const long LockKey = 0x5241_4731_0003;
 

@@ -298,8 +298,8 @@ the file again.
 
 ### When is a removed or replaced file gone for good?
 
-A removed file is gone for good about seven weeks after it was removed. It leaves the search at once. For 14 days a
-*Platform administrator* can restore it. Then its document and passages are deleted, and the stored file is kept for as
+A removed file is gone for good about seven weeks after it was removed. It leaves the search with the fetch that
+the removal starts. For 14 days a *Platform administrator* can restore it. Then its document and passages are deleted, and the stored file is kept for as
 long as the database backups are, 35 days unless the platform team has changed *Deleted files kept (days)*. A file that
 was refused or infected goes the same way. An e-mail's searchable attachments go with it. The file's name stays in the
 list of removed files and in the audit log.

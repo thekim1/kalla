@@ -18,6 +18,7 @@ using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Embedding;
 using Kalla.Worker.Processing.Parse;
+using Kalla.Worker.Tests.CommandJobs;
 using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Processing;
 
@@ -403,6 +404,24 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
     }
 
     [Fact]
+    public async Task A_source_deleted_before_its_first_sync_leaves_no_file()
+    {
+        var seed = await SeedAsync();
+        await StoreAsync(seed, Slot("a"), File("one"));
+        await Blobs().PutAsync(UploadConnector.ManifestKey(seed.SourceId, Guid.NewGuid()), new MemoryStream("{}"u8.ToArray()), 2, Ct);
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "DeletedAt" = now() WHERE "Id" = $1""", seed.SourceId);
+        await using var runner = new CommandRunner(database, s => s.AddSingleton<IBlobStore>(Blobs()));
+
+        (await runner.RunAsync(new DeleteSourceCommand { SourceId = seed.SourceId }, seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+
+        // Before the night: the source's own row waits for these.
+        (await WaitingAsync(seed)).ShouldBe(["a/one", "batches"], ignoreOrder: true);
+        await TombstoneAllAsync(seed);
+        await Purge().RunAsync(Ct);
+        (await StoredAsync(seed)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task The_purge_takes_nothing_that_is_used_however_old_its_tombstone_is()
     {
         await using var site = await TestSite.StartAsync(_ => { });
@@ -442,11 +461,15 @@ public sealed class UnusedUploadsTests(RagDatabaseFixture database, FakeGatewayF
 
         // The commit has looked in the store and has not written its job.
         Task<PurgeResult> purge;
-        await using (await UploadSlotLock.HoldAsync(database.Database(RagDatabase.Admin), [slot], Ct))
+        await using (var connection = await database.Database(RagDatabase.Admin).OpenAsync(Ct))
         {
+            await UploadSlotLock.HoldAsync(connection, await connection.BeginTransactionAsync(Ct), [slot], Ct);
             purge = Purge().RunAsync(Ct);
             var waited = System.Diagnostics.Stopwatch.StartNew();
-            while (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted""") == 0)
+            while (await Sql.ScalarAsync<long>(database.Connection(null), """
+                    SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                    """) == 0)
             {
                 purge.IsCompleted.ShouldBeFalse("the purge waits for the commit");
                 waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));

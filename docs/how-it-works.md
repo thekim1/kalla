@@ -224,7 +224,7 @@ were missed. Copies outside the store have times of their own ([Upload copy](bac
 |---|---|
 | Documents and chunks | While the source exists. A page that disappears from its website leaves the search at the next fetch. |
 | The previous version of a document's chunks | 14 days, so a publication can be rolled back |
-| A deleted uploaded file | Out of the search at once and can be restored for 14 days; then its document is removed for good, and the stored file after the blob purge delay (35 days). A file that was refused or infected goes the same way. Its name stays in the list of removed files. |
+| A deleted uploaded file | Out of the search with the fetch that the delete starts, and can be restored for 14 days; then its document is removed for good, and the stored file after the blob purge delay (35 days). A file that was refused or infected goes the same way. Its name stays in the list of removed files. |
 | The earlier version of a replaced file | While it answers (until the new version is processed, or for as long as the new one is refused), then 14 days for a rollback; the stored file after the blob purge delay (35 days) |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
 | Parser and pipeline outputs | 30 days after their last use, then made again when needed |

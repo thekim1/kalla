@@ -8,6 +8,7 @@ using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Processing;
 using Kalla.TestKit;
@@ -77,6 +78,8 @@ internal sealed class CommandRunner(RagDatabaseFixture database, Action<IService
         services.AddSingleton<WorkerIdentity>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new RunStore(database.Database(RagDatabase.Worker)));
+        services.AddSingleton<UnusedUploads>();
+        services.AddSingleton<IBlobStore>(new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = Path.Combine(Path.GetTempPath(), "kalla-commands-without-blobs") }), TimeProvider.System));
         services.AddRagCommands();
         configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });

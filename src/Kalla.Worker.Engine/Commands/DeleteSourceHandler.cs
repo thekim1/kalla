@@ -14,11 +14,13 @@ namespace Kalla.Worker.Commands;
 /// the admin queues it with its delete of a source. The source's running runs are cancelled as <c>cancel-run</c> cancels
 /// one; then, with the job, its documents are soft-deleted as removed ones are (<c>DeletedAt</c>, <c>PurgeAfter</c> after the
 /// 14-day grace, the chunks of each live set deleted, so nothing of it is found), and its upload slots are deleted with a
-/// tombstone for each blob (<c>source.deleted</c>), which <see cref="BlobPurgeSweep"/> purges after the blob purge delay.
+/// tombstone for each blob (<c>source.deleted</c>; its other stored files and manifests by
+/// <see cref="UnusedUploads"/>), which <see cref="BlobPurgeSweep"/> purges after the blob purge delay.
 /// <see cref="DocumentPurge"/> removes the documents after their grace. Idempotent: a second run finds nothing left.
 /// Refused for a source that is not deleted. Result <see cref="DeleteSourceResult"/>.
 /// </summary>
-internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue, RunStore runs, TimeProvider time) : ICommandHandler
+internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue, RunStore runs, UnusedUploads uploadedFiles, TimeProvider time)
+    : ICommandHandler
 {
     public const string SourceNotFound = "source.not_found";
     public const string SourceNotDeleted = "source.not_deleted";
@@ -95,6 +97,10 @@ internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue,
             cancelled += await queue.CancelRunAsync(runId, CancelRunCommand.CancelledReason, context.Job.Id, cancellationToken);
             await runs.CancelAsync(runId, cancellationToken);
         }
+
+        // The files without a live slot too, from the store: an upload whose sync had not run yet has no row, and once the source's own row is
+        // gone nothing leads to them. Before the commit, so that a job that stops here runs again; a deleted source uses none of its files.
+        await uploadedFiles.OfSourceAsync(delete.SourceId, cancellationToken);
 
         var now = time.GetUtcNow();
         var at = now.ToUniversalTime();

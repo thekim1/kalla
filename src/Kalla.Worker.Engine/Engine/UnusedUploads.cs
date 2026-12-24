@@ -9,13 +9,15 @@ namespace Kalla.Worker.Engine;
 /// The uploaded files nothing uses any more (data-model §8, §9), by the one rule of <see cref="UploadUse"/>: the earlier version of a replaced
 /// file, a deleted file that can no longer be restored, their copies at other levels, bytes that never got a slot (the same file uploaded
 /// twice, a commit that failed), and all of a deleted source, its batches' manifests too. Each is tombstoned, and <see cref="BlobPurgeSweep"/>
-/// removes it after the blob purge delay. A file that is used again has its tombstone taken away, so the delay always counts from its last use.
+/// removes it after the blob purge delay. A file found in use again has its tombstone taken away, so the delay
+/// counts from its last use and not from an earlier one.
 /// <para>
 /// The database knows no replaced hash, so the store is asked: <c>uploads/{sourceId}/</c> is listed, one source at a time, in the nights after
 /// one of its files was deleted or replaced 14 days ago, when a file can no longer be restored and an earlier version is no longer kept
 /// for a rollback, and otherwise one night a week. The weekly listing finds the rest: what waited longer than that, and what was left before there was
 /// this step.
 /// </para>
+/// The delete of a source lists it at once (<see cref="Commands.DeleteSourceHandler"/>), since its row may be gone the next night.
 /// Part of the nightly <c>MaintenanceService</c> (the host's), after the purge of chunk sets and documents and before the blob purge.
 /// </summary>
 public sealed class UnusedUploads(JobDatabase database, IBlobStore blobs, TimeProvider time)

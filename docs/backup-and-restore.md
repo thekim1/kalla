@@ -319,7 +319,8 @@ journalctl -u rag-upload-backup.service --since today
 The upload copy holds every file below `uploads/` of the blob store, under the same key
 (`<backup target>/uploads/uploads/`, or `uploads/` in the volume `kalla-upload-copy` with a `local` target). Keys are
 written once, so copying back only what is missing is always safe. It also brings back files that were removed for good
-and are still in the copy; the nightly maintenance finds within a week that nothing uses them and removes them again. With the stack running:
+and are still in the copy; the nightly maintenance finds within a week that nothing uses them and removes them again
+after the same 35 days. With the stack running:
 
 ```bash
 dir="$(sed -n "s/^KALLA_UPLOAD_BACKUP_DIR='\(.*\)'$/\1/p" /etc/kalla/.env)"
