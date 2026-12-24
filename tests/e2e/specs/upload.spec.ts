@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { accepted, eventually, getJson, login, post, put, ready, scan } from '../helpers'
+import { accepted, eventually, getJson, login, post, put, ready, remove, scan } from '../helpers'
 
 // Uploads into a knowledge base of files (admin design §5.5.7): a file whose name and folder match a live file of the source
 // replaces it by default, so the document keeps its id (point 6; support case SA-11, B-83); Keep both adds a new file; the
@@ -170,4 +170,8 @@ test('a knowledge base with files gets another information class, and then its f
   expect(await found()).toEqual([...uploaded].sort())
   await expect(left).toHaveCount(0, { timeout: 60_000 }) // the page follows the run by itself
   await expect(page.locator('header').getByText('Internal', { exact: true })).toBeVisible()
+
+  // Its documents are on the platform's shared files processing, whose publish plan the accessibility spec opens: not left there.
+  const { version } = await getJson(page, `/api/sources/${source.id}`)
+  expect((await remove(page, `/api/sources/${source.id}?version=${version}`)).status()).toBe(204)
 })

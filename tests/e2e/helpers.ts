@@ -180,6 +180,7 @@ async function send(page: Page, method: 'POST' | 'PUT' | 'DELETE', path: string,
 
 export const post = (page: Page, path: string, body?: unknown) => send(page, 'POST', path, body)
 export const put = (page: Page, path: string, body?: unknown) => send(page, 'PUT', path, body)
+export const remove = (page: Page, path: string) => send(page, 'DELETE', path)
 
 /** The E2E stack seeds the fixture site's port in Settings.Crawl.AllowedPorts (connectors §7). Platform admin only. */
 export async function expectFixturePortAllowed(page: Page): Promise<void> {
