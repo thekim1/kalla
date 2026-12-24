@@ -4,7 +4,7 @@ kind: page
 route: source
 policy: read
 topics: [sources, knowledge-bases, processing]
-also: [source page, website, address list, upload source, fetch now, pause a source, schedule, crawl, processing, källa, källor, webbplats, adresslista, hämta nu, pausa källa, schema, webbkrypning, bearbetning, körning, karantän, ingen hämta nu-knapp, hämtningen misslyckades, väntar på beslut om borttagning, bekräfta påverkan, starta källan igen, återuppta källan]
+also: [source page, website, address list, upload source, fetch now, pause a source, schedule, crawl, processing, källa, källor, webbplats, adresslista, hämta nu, pausa källa, schema, webbkrypning, bearbetning, körning, karantän, ingen hämta nu-knapp, hämtningen misslyckades, väntar på beslut om borttagning, bekräfta påverkan, starta källan igen, återuppta källan, ändra källa med filer, ändra informationsklass på filer]
 since: 0.13.0
 generated: false
 ---
@@ -21,7 +21,7 @@ A source is where a knowledge base's documents come from: a *Website* followed f
 *Content* or *Overview* tab, and its breadcrumb leads back to the knowledge base.
 
 The page reads from the top down. The header has the source's actions: *Fetch now* and *Pause* for a website or an
-address list, *Upload files* for an upload source, and *Delete…* in the ⋯ menu. *Settings* says what a website or an
+address list, *Upload files* and *Edit* for an upload source, and *Delete…* in the ⋯ menu. *Settings* says what a website or an
 address list fetches and when it is fetched again. *Processing* names how the documents are turned into searchable
 passages, with *Edit processing*. *Runs* lists every fetch, newest first, each a link to the run's page with its
 documents and failures. An upload source then has its *Files* card. *Personal data* reports the documents the
@@ -161,8 +161,8 @@ shows and the knowledge base's page opens. *Cancel* closes the dialog.
 ### Settings
 
 *Settings*, the first card of a website's or an address list's *Source* page, shows what the source fetches:
-*Start addresses* (a website) or *Addresses* (an address list), and the fields described below. An upload source has no
-*Settings* card. *Edit*, at the bottom of the card, opens the *Edit source* drawer for the
+*Start addresses* (a website) or *Addresses* (an address list), and the fields described below. An upload source has nothing to fetch and no
+*Settings* card; its *Edit* is in the header. *Edit*, at the bottom of the card, opens the *Edit source* drawer for the
 *Platform administrator*, *Department administrator* and *Editor* roles.
 
 ### Sitemaps
@@ -207,6 +207,16 @@ information class, addresses, *Fetch pages with*, *Fetch again* and, for a websi
 as when the source was added. It is shown to the *Platform administrator*, *Department administrator* and *Editor*
 roles.
 
+### Edit an upload source
+
+*Edit*, beside *Upload files* in the header of an upload source's *Source* page, opens the *Edit source* drawer with what
+a source with files has: its name, its information class and, in a *Public* knowledge base, *If a document may contain
+personal data*. It is shown to the *Platform administrator*, *Department administrator* and *Editor* roles. To replace or
+delete a file, use the *Files* card. The handbook's own source can't be edited.
+
+To raise the information class of a knowledge base with files, raise the knowledge base first, with *Edit name and
+contact* on its page, and then the files with *Edit* here. The files keep their old class until you do.
+
 ### Name of the source
 
 *Name of the source*, in the *Edit source* drawer, is the source's name; it is required ("Enter a name for the source.")
@@ -218,13 +228,17 @@ and can be at most 200 characters.
 as the knowledge base." A higher class is refused
 ([source_above_collection](../reference/error-codes.md#source_above_collection)).
 
-The class decides how the documents are stored, so with another class, higher or lower, every document is stored
-again. Saving says so first: all documents of the source are fetched again, processed and stored with the new class,
-which takes about as long as the first fetch and uses the embedding model as much. It starts within a minute. A
-website that is only fetched at night waits for the night, and a paused source until it is resumed. A run that is
-going is stopped. Answers use a document's old copy until the new one is ready, and what was stored with the old class
-is then removed, after the same delay as other deleted content. The settings for reading the website's pages come
-along; a parse rule belongs to one class, so a rule made for the old one is made again for the new one.
+The class decides how the documents are stored, so with another class, higher or lower, every document is stored again,
+and saving says so first. It starts within a minute, and a run that is going is stopped. Answers use a document's old
+copy until the new one is ready, and what was stored with the old class is then removed, after the same delay as other
+deleted content.
+
+- **Files** are processed again, and nobody needs to upload them again. That takes about as long as when they were
+  uploaded and uses the embedding model as much.
+- **A website or an address list** is fetched and processed again, which takes about as long as the first fetch and uses
+  the embedding model as much. A website that is only fetched at night waits for the night, and a paused source until it
+  is resumed. The settings for reading the website's pages come along; a parse rule belongs to one class, so a rule made
+  for the old one is made again for the new one.
 
 ### Documents with the old information class
 
@@ -270,8 +284,10 @@ search and lists it in the *Personal data* card. A change applies as each docume
 *Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or
 the scope shows *The change affects what is fetched*: how many documents the source has, of which those that end up
 outside are removed at the next fetch, whether addresses are recognised in a new way, whether every page is fetched
-again, and which assistants are affected. The button then reads *Save anyway*, which saves. Otherwise the change is
-saved at once. Either way the notice "The source has been saved. The change applies from the next fetch." shows. A scope
+again, and which assistants are affected. Another information class is shown in the same way, for files under *The change
+affects the files*. The button then reads *Save anyway*, which saves. Otherwise the change is saved at once. The notice
+"The source has been saved. The change applies from the next fetch." shows, or for files "The source has been saved."
+After another information class it says that the documents are stored again. A scope
 change saved without its impact is refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a
 refused value shows under its field ([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
 

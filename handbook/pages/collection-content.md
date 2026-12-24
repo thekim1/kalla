@@ -103,7 +103,8 @@ source is resumed with *Resume* on its page.
 ### Open the source
 
 *Open the source*, on the one line above the file list when an upload source is the knowledge base's only source, opens
-that source's page, with its processing, its runs and the same *Files* card. Every role sees it.
+that source's page, with its processing, its runs and the same *Files* card. Every role sees it. The files' information
+class and the source's name are changed there, with *Edit* beside *Upload files*.
 
 ### Upload source
 

@@ -62,6 +62,22 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
 
     private static object UrlList(params string[] urls) => new { urls };
 
+    /// <summary>The platform's files processing, which an upload source takes.</summary>
+    private async Task FilesPipelineAsync()
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        if (!await db.Pipelines.AnyAsync(p => p.DepartmentId == null && p.TemplateId == "files" && p.PublishedVersionId != null, Ct))
+        {
+            var pipeline = new Pipeline { Name = "files", TemplateId = "files", UpdatedAt = DateTimeOffset.UtcNow };
+            var version = new PipelineVersion { PipelineId = pipeline.Id, Number = 1, State = PipelineVersionStates.Published, Definition = "{}", PublishedAt = DateTimeOffset.UtcNow };
+            db.Pipelines.Add(pipeline);
+            db.PipelineVersions.Add(version);
+            await db.SaveChangesAsync(Ct);
+            pipeline.PublishedVersionId = version.Id;
+            await db.SaveChangesAsync(Ct);
+        }
+    }
+
     [Fact]
     public async Task The_first_website_source_turns_on_age_decay_for_pdfs_unless_recency_is_set()
     {
@@ -560,24 +576,103 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
     }
 
     [Fact]
+    public async Task An_upload_source_gets_another_name_and_level_and_refuses_what_its_page_does_not_offer()
+    {
+        var (collection, code) = await CollectionAsync();
+        await FilesPipelineAsync();
+        using var editor = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Editor, code);
+        using var created = await editor.PostAsJsonAsync($"/api/collections/{collection}/sources",
+            new { type = "upload", name = "Files", classification = "public", settings = new { maxFileSizeMb = 20 } }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
+        var source = await Json(created);
+        var id = source.GetProperty("id").GetGuid();
+        await using var db = TestPostgres.Context(database.Connection(null));
+        async Task<Guid> AddAsync(string kind, string identity, Guid? parent = null, bool deleted = false)
+        {
+            var document = Guid.CreateVersion7();
+            var depth = parent is null ? 0 : 1;
+            int? ordinal = parent is null ? null : 0;
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt",
+                                                 "ParentDocumentId", "AttachmentOrdinal", "Depth", "DeletedAt", "PurgeAfter")
+                VALUES ({document}, {id}, 'public', {kind}, {identity}, {Guid.NewGuid().ToByteArray()}, 1, now(), now(), {parent}, {ordinal}, {depth},
+                        CASE WHEN {deleted} THEN now() END, CASE WHEN {deleted} THEN now() + interval '14 days' END)
+                """, Ct);
+            return document;
+        }
+
+        // An e-mail with an attachment, and a deleted file, all stored as public.
+        await AddAsync("attachment", "upload:email#att/0", await AddAsync("upload", "upload:email"));
+        await AddAsync("upload", "upload:gone", deleted: true);
+
+        var kept = new { maxFileSizeMb = 20 };
+        async Task<(HttpStatusCode Status, JsonElement Body)> SaveAsync(HttpClient client, string name, string level, object settings, string? token = null, string? version = null)
+        {
+            using var response = await client.PutAsJsonAsync($"/api/sources/{id}",
+                new { name, classification = level, settings, version = version ?? source.GetProperty("version").GetString(), impactToken = token }, Ct);
+            return (response.StatusCode, await Json(response));
+        }
+
+        async Task<(HttpStatusCode Status, JsonElement Body)> ImpactAsync(HttpClient client, string level, object settings)
+        {
+            using var response = await client.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = level }, Ct);
+            return (response.StatusCode, await Json(response));
+        }
+
+        static string? Refused(JsonElement body, string field) => body.GetProperty("errorCodes").GetProperty(field)[0].GetProperty("code").GetString();
+
+        // A name and the personal-data choice need no token: no file is processed again for them.
+        var renamed = await SaveAsync(editor, "Riktlinjer", "public", kept);
+        (renamed.Status, renamed.Body.GetProperty("name").GetString()).ShouldBe((HttpStatusCode.OK, "Riktlinjer"));
+        var stale = source.GetProperty("version").GetString();
+        source = renamed.Body;
+        var choice = await ImpactAsync(editor, "public", new { maxFileSizeMb = 20, piiMode = "report" });
+        choice.Body.GetProperty("effects").EnumerateArray().Select(e => e.GetString()).ShouldBe(["cosmetic"]);
+        choice.Body.GetProperty("impactToken").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // What a website has, an upload source has not; a level above its knowledge base's is refused, before it says what it does.
+        var website = await SaveAsync(editor, "Riktlinjer", "public", UrlList("https://a.se/"));
+        (website.Status, Refused(website.Body, "settings.urls")).ShouldBe((HttpStatusCode.BadRequest, "source_settings_invalid"));
+        Refused((await ImpactAsync(editor, "public", UrlList("https://a.se/"))).Body, "settings.urls").ShouldBe("source_settings_invalid");
+
+        Refused((await ImpactAsync(editor, "sensitive", kept)).Body, "classification").ShouldBe("source_above_collection");
+        Refused((await SaveAsync(editor, "Riktlinjer", "sensitive", kept)).Body, "classification").ShouldBe("source_above_collection");
+
+        // Another level: an e-mail's attachment is not a file of its own in the impact, but it is a document to bring over.
+        var unconfirmed = await SaveAsync(editor, "Riktlinjer", "internal", kept);
+        (unconfirmed.Status, unconfirmed.Body.GetProperty("code").GetString()).ShouldBe((HttpStatusCode.Conflict, "impact_not_confirmed"));
+        var (_, impact) = await ImpactAsync(editor, "internal", kept);
+        (string.Join(',', impact.GetProperty("effects").EnumerateArray().Select(e => e.GetString())), impact.GetProperty("liveDocuments").GetInt32()).ShouldBe(("level", 1));
+        var token = impact.GetProperty("impactToken").GetString();
+        token.ShouldNotBeNullOrEmpty();
+
+        // Someone else saved meanwhile: refused whatever the token, and the token is for the version it was asked at.
+        var late = await SaveAsync(editor, "Files", "internal", kept, token, stale);
+        (late.Status, late.Body.GetProperty("code").GetString()).ShouldBe((HttpStatusCode.Conflict, "concurrent_change"));
+        source = (await SaveAsync(editor, "Riktlinjer HR", "public", kept)).Body;
+        (await SaveAsync(editor, "Riktlinjer HR", "internal", kept, token)).Body.GetProperty("code").GetString().ShouldBe("impact_not_confirmed");
+
+        // Only for whoever may edit it, in its own department.
+        using var reader = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, code);
+        using var stranger = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, "OTHER" + code);
+        foreach (var (client, status) in new[] { (reader, HttpStatusCode.Forbidden), (stranger, HttpStatusCode.NotFound) })
+        {
+            (await ImpactAsync(client, "internal", kept)).Status.ShouldBe(status);
+            (await SaveAsync(client, "Tagen", "public", kept)).Status.ShouldBe(status);
+        }
+
+        token = (await ImpactAsync(editor, "internal", kept)).Body.GetProperty("impactToken").GetString();
+        var raised = await SaveAsync(editor, "Riktlinjer HR", "internal", kept, token);
+        raised.Status.ShouldBe(HttpStatusCode.OK, raised.Body.GetRawText());
+        (raised.Body.GetProperty("name").GetString(), raised.Body.GetProperty("classification").GetString(), raised.Body.GetProperty("documentsAtOldLevel").GetInt32(),
+            raised.Body.GetProperty("settings").GetRawText(), raised.Body.GetProperty("scheduleInForce").ValueKind).ShouldBe(("Riktlinjer HR", "internal", 2, """{"maxFileSizeMb":20}""", JsonValueKind.Null));
+    }
+
+    [Fact]
     public async Task An_upload_run_s_items_carry_the_file_name_and_are_found_by_it()
     {
         var (collection, code) = await CollectionAsync();
-        await using (var setup = TestPostgres.Context(database.Connection(null)))
-        {
-            // An upload source takes the platform's files processing.
-            if (!await setup.Pipelines.AnyAsync(p => p.DepartmentId == null && p.TemplateId == "files" && p.PublishedVersionId != null, Ct))
-            {
-                var pipeline = new Pipeline { Name = "files", TemplateId = "files", UpdatedAt = DateTimeOffset.UtcNow };
-                var version = new PipelineVersion { PipelineId = pipeline.Id, Number = 1, State = PipelineVersionStates.Published, Definition = "{}", PublishedAt = DateTimeOffset.UtcNow };
-                setup.Pipelines.Add(pipeline);
-                setup.PipelineVersions.Add(version);
-                await setup.SaveChangesAsync(Ct);
-                pipeline.PublishedVersionId = version.Id;
-                await setup.SaveChangesAsync(Ct);
-            }
-        }
-
+        await FilesPipelineAsync();
         using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
         using var created = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources",
             new { type = "upload", name = "Dokument", classification = "internal", settings = new { } }, Ct);

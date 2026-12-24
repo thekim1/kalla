@@ -204,7 +204,7 @@ async function edit(): Promise<void> {
 function saved(updated: Source): void {
   source.data.value = updated
   const level = !!oldLevelText.value
-  ui.notify(level ? SOURCE_EDIT.savedLevel : SOURCE_EDIT.saved)
+  ui.notify(level ? SOURCE_EDIT.savedLevel : updated.type === 'upload' ? SOURCE_EDIT.savedFiles : SOURCE_EDIT.saved)
   if (!level || paused.value) return
   newestAtSave = runs.items.value[0]?.id
   startPoll.start(false)
@@ -307,11 +307,13 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
           {{ SOURCE_PAGE.resume }}
         </UiButton>
         <!-- The primary action follows the type (admin design §5.5.3, §5.12 rule 1): Fetch now for a website or an address
-             list, beside Pause; Upload files for an upload source, which has neither. Delete is in the ⋯ menu. -->
+             list, beside Pause; Upload files for an upload source, which has neither, beside Edit (it has no Settings card to
+             hold it). Delete is in the ⋯ menu. -->
         <template v-if="canEdit && !paused">
           <UiButton v-if="pausable" variant="primary" icon="sync" :loading="syncing" data-test="sync" @click="syncNow">{{ SOURCE_PAGE.syncNow }}</UiButton>
           <UiButton v-else variant="primary" icon="upload_file" data-test="upload-files" @click="filesPanel?.upload()">{{ SOURCE_PAGE.uploadFiles }}</UiButton>
           <UiButton v-if="pausable" :loading="pausing" data-test="pause" @click="togglePause">{{ SOURCE_PAGE.pause }}</UiButton>
+          <UiButton v-else icon="edit" data-test="edit-source" @click="edit">{{ SOURCE_EDIT.edit }}</UiButton>
         </template>
         <ContinueRunButton v-if="continuable && !activeRun && !paused && !builtIn" :run-id="continuable" can-continue @started="loadRuns()" />
         <CancelRunButton v-if="activeRun && !builtIn" :run-id="activeRun.id" :state="activeRun.state" @cancelled="loadRuns()" />

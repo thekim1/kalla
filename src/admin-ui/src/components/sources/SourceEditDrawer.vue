@@ -22,7 +22,8 @@ import { CLOSED, COMMON, LEVEL_LABEL, SOURCE, SOURCE_EDIT } from '@/utils/labels
 // assistants that use the collection) and saves only with Spara ändå, sending the impact token; a fetch change
 // (refetch: every page fetched again in the new way) is shown the same way and needs no token; another information class
 // (level: every document fetched and stored again) needs it. Fetch again sets the source's own schedule (empty: the platform
-// default, engine design §9.6); a schedule has no impact. Settings the form does not show are kept as they are.
+// default, engine design §9.6); a schedule has no impact. Settings the form does not show are kept as they are. A source with
+// uploaded files has nothing to fetch: its name, its level and, in a public knowledge base, the personal-data mode.
 const props = defineProps<{ open: boolean; source: Source; collection: Collection | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved', source: Source): void }>()
 
@@ -51,6 +52,7 @@ const form = useFormErrors({
 })
 
 const crawl = computed(() => props.source.type === 'crawl')
+const upload = computed(() => props.source.type === 'upload')
 const levelOptions = computed(() => {
   const ceiling = props.collection?.classification ?? 'sensitive'
   return LEVELS.slice(0, LEVELS.indexOf(ceiling) + 1)
@@ -112,8 +114,9 @@ function demoteRules(): { pattern: string; factor: number }[] | null {
 }
 
 function settings(): Record<string, unknown> {
-  const base = withFetchSettings(props.source.settings, { fetchMode: fetchMode.value, readySelector: readySelector.value, scrollToLoad: scrollToLoad.value })
+  const base = upload.value ? { ...props.source.settings } : withFetchSettings(props.source.settings, { fetchMode: fetchMode.value, readySelector: readySelector.value, scrollToLoad: scrollToLoad.value })
   if (props.collection?.classification === 'public') base.piiMode = piiMode.value
+  if (upload.value) return base
   if (!crawl.value) return { ...base, urls: lines(urls.value) }
   return {
     ...base, startUrls: lines(urls.value), sitemaps: lines(sitemaps.value), include: lines(include.value), exclude: lines(exclude.value), demote: demoteRules() ?? [],
@@ -122,6 +125,7 @@ function settings(): Record<string, unknown> {
 }
 
 function valid(): boolean {
+  if (upload.value) return form.validate({ name: !name.value.trim() && SOURCE.nameRequired })
   const addresses = lines(urls.value)
   const integer = (v: string) => /^\d+$/.test(v.trim())
   return form.validate({
@@ -137,8 +141,9 @@ function valid(): boolean {
 }
 
 async function put(token: string | null): Promise<void> {
+  const schedule = upload.value ? props.source.schedule : scheduleValue(schedulePreset.value, scheduleCustom.value)
   const saved = await api.sources.update(props.source.id, {
-    name: name.value.trim(), classification: level.value, settings: settings(), schedule: scheduleValue(schedulePreset.value, scheduleCustom.value), version: props.source.version,
+    name: name.value.trim(), classification: level.value, settings: settings(), schedule, version: props.source.version,
     ...(token ? { impactToken: token } : {}),
   })
   emit('saved', saved)
@@ -169,18 +174,20 @@ async function save(): Promise<void> {
     <form id="source-edit" class="grid gap-5" novalidate @submit.prevent="save">
       <TextField id="edit-name" v-model="name" :label="SOURCE.name" :error="form.errors.name" autocomplete="off" />
       <SelectField id="edit-level" v-model="level" :label="SOURCE.level" :hint="source.closed ? CLOSED.levelStays : SOURCE.levelHint" :options="levelOptions" :error="form.errors.classification" />
-      <TextAreaField
-        id="edit-urls" v-model="urls" :label="crawl ? SOURCE.startUrls : SOURCE.urls" :hint="crawl ? SOURCE.startUrlsHint : SOURCE.urlsHint"
-        :error="form.errors.urls" mono
-      />
-      <FetchModeFields
-        v-model:fetch-mode="fetchMode" v-model:ready-selector="readySelector" v-model:scroll-to-load="scrollToLoad" id-prefix="edit"
-        :ready-selector-error="form.errors.readySelector"
-      />
-      <ScheduleField
-        v-model:preset="schedulePreset" v-model:custom="scheduleCustom" id-prefix="edit"
-        :default-schedule="source.schedule ? null : source.scheduleInForce" :error="form.errors.schedule"
-      />
+      <template v-if="!upload">
+        <TextAreaField
+          id="edit-urls" v-model="urls" :label="crawl ? SOURCE.startUrls : SOURCE.urls" :hint="crawl ? SOURCE.startUrlsHint : SOURCE.urlsHint"
+          :error="form.errors.urls" mono
+        />
+        <FetchModeFields
+          v-model:fetch-mode="fetchMode" v-model:ready-selector="readySelector" v-model:scroll-to-load="scrollToLoad" id-prefix="edit"
+          :ready-selector-error="form.errors.readySelector"
+        />
+        <ScheduleField
+          v-model:preset="schedulePreset" v-model:custom="scheduleCustom" id-prefix="edit"
+          :default-schedule="source.schedule ? null : source.scheduleInForce" :error="form.errors.schedule"
+        />
+      </template>
       <template v-if="crawl">
         <TextAreaField id="edit-sitemaps" v-model="sitemaps" :label="SOURCE.sitemaps" :hint="SOURCE.sitemapsHint" :error="form.errors.sitemaps" mono />
         <TextAreaField id="edit-include" v-model="include" :label="SOURCE.include" :hint="SOURCE.includeHint" mono />
@@ -192,8 +199,8 @@ async function save(): Promise<void> {
       <SelectField v-if="collection?.classification === 'public'" id="edit-pii" v-model="piiMode" :label="SOURCE.piiMode" :options="piiOptions" />
 
       <div v-if="impact" role="alert" class="rounded-card border border-warn p-4" data-test="impact">
-        <p class="font-medium">{{ SOURCE_EDIT.impactTitle }}</p>
-        <p v-if="impact.effects.includes('level')" class="mt-1" data-test="impact-level">{{ SOURCE_EDIT.level(impact.liveDocuments, LEVEL_LABEL[level]) }}</p>
+        <p class="font-medium">{{ upload ? SOURCE_EDIT.impactTitleFiles : SOURCE_EDIT.impactTitle }}</p>
+        <p v-if="impact.effects.includes('level')" class="mt-1" data-test="impact-level">{{ (upload ? SOURCE_EDIT.levelFiles : SOURCE_EDIT.level)(impact.liveDocuments, LEVEL_LABEL[level]) }}</p>
         <p v-if="impact.effects.includes('scope')" class="mt-1">{{ SOURCE_EDIT.scope(impact.liveDocuments) }}</p>
         <p v-if="impact.effects.includes('identity')" class="mt-1">{{ SOURCE_EDIT.identity }}</p>
         <p v-if="impact.effects.includes('refetch')" class="mt-1" data-test="impact-refetch">{{ SOURCE_EDIT.refetch }}</p>

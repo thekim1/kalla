@@ -1353,12 +1353,16 @@ export const SOURCE_EDIT = {
   edit: 'Edit',
   identity: 'Addresses are recognised in a new way. Documents may be fetched again and old ones removed.',
   impactTitle: 'The change affects what is fetched',
+  impactTitleFiles: 'The change affects the files',
   level: (n: number, level: string) =>
     `The information class changes to ${level}. Every document of the source (${formatNumber(n)} now) is fetched again, and processed and stored as ${level}. That takes about as long as the first fetch. Answers use a document’s old copy until the new one is ready.`,
+  levelFiles: (n: number, level: string) =>
+    `The information class changes to ${level}. Every file of the source (${formatNumber(n)} ${n === 1 ? 'document' : 'documents'} now) is processed again and stored as ${level}. That takes about as long as when the files were uploaded. Answers use a file’s old copy until the new one is ready.`,
   refetch: 'Pages are fetched in a new way: every page of the source is fetched again now. A browser is slower than HTTP, so this fetch takes longer.',
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
+  savedFiles: 'The source has been saved.',
   savedLevel: 'The source has been saved. Its documents are stored again with the new information class.',
   scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',

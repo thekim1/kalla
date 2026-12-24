@@ -98,6 +98,8 @@ class ([assistant_below_collection](../reference/error-codes.md#assistant_below_
 website that isn't open to everyone only gets a higher class: the lower ones are greyed out
 ([closed_level_lowered](../reference/error-codes.md#closed_level_lowered)).
 
+A higher class for the knowledge base does not change its sources: websites, address lists and files keep the class they
+have. Raise each of them afterwards with *Edit* on its page ([Source](source.md)).
 
 ### Contact person
 
