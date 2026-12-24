@@ -325,18 +325,18 @@ internal sealed partial class SyncJobHandler(
         }
 
         await commit.CommitAsync(cancellationToken);
+        if (crawlReport is not null)
+        {
+            // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.
+            await crawls.RecordIncompleteRunsAsync(cancellationToken);
+        }
+
         if (source.Type != SourceTypes.Upload)
         {
             // What the source claimed at a level it had before: the run has claimed its addresses at this one. The job is completed, so the
             // next heartbeat finds no lease to renew and cancels the job's token; this goes on without it.
             using var removal = new CancellationTokenSource(ClaimsRemoval, time);
             await leftLevels.ClaimsAsync(source.SourceId, removal.Token);
-        }
-
-        if (crawlReport is not null)
-        {
-            // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.
-            await crawls.RecordIncompleteRunsAsync(cancellationToken);
         }
 
         return new JobResult.Committed();
