@@ -356,8 +356,16 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         await using var hold = await connection.BeginTransactionAsync(Ct);
         await UploadSlotLock.TakeAsync(connection, hold, [slot.Id], Ct);
         var commit = admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1 } }, Ct);
-        await Task.Delay(500, Ct);
-        commit.IsCompleted.ShouldBeFalse();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """) == 0)
+        {
+            commit.IsCompleted.ShouldBeFalse();
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+            await Task.Delay(20, Ct);
+        }
+
         File.Delete(Path.Combine(host.Blobs, "tmp", "upload-batches", batch.ToString("D"), "batch.json"));
         await hold.CommitAsync(Ct);
 

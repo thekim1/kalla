@@ -230,7 +230,7 @@ copy](backup-and-restore.md#upload-copy)).
 | A deleted uploaded file | Out of the search with the fetch that the delete starts, and can be restored for 14 days; then its document is removed for good, and the stored file after the blob purge delay (35 days). A file that was refused or infected goes the same way. Its name stays in the list of removed files. |
 | The earlier version of a replaced file | While it answers (until the new version is processed, or for as long as the new one is refused), then 14 days for a rollback; the stored file after the blob purge delay (35 days) |
 | An e-mail's attachment that never became a document (infected, refused, nested too deeply) | Found within a week, whether or not the e-mail is still there; the stored file after the blob purge delay (35 days). A new processing of the e-mail reads it from the e-mail again. |
-| An upload that was started and never finished | One to three days: 24 hours after its last file it is closed in the night, and removed the night after |
+| An upload that was started and never finished | Two to three days: 24 hours after its last file it is closed in the night, and removed the night after |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
 | Parser and pipeline outputs | 30 days after their last use, then made again when needed |
 | Quarantined files | 30 days; their stored copies after the blob purge delay (35 days) |

@@ -6,7 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using Kalla.Domain;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
@@ -14,6 +16,7 @@ using Kalla.TestKit;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Detect;
+using Kalla.Worker.Processing.Embedding;
 using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Processing;
@@ -36,6 +39,7 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
     private readonly string _tag = Guid.NewGuid().ToString("N")[..12];
     private readonly Dictionary<string, string> _names = [];
     private readonly MailConverter _parser = new();
+    private readonly Refusals _refuse = new();
     private int _night;
 
     [Fact]
@@ -51,7 +55,8 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, web))).Added.ShouldBe(1);
             var (kept, deleted) = (Guid.NewGuid(), Guid.NewGuid());
-            await CommitAsync(seed, (UploadOperation.Add, kept, "a.eml", Mail("kept", shared)), (UploadOperation.Add, deleted, "b.eml", Mail("deleted", shared)));
+            var mail = Mail("kept", shared);
+            await CommitAsync(seed, (UploadOperation.Add, kept, "a.eml", mail), (UploadOperation.Add, deleted, "b.eml", Mail("deleted", shared)));
             string[] documents = ["kept-file", "kept-forwarded", "kept-inner", "kept-innermost", "deleted-file", "deleted-forwarded", "deleted-inner", "deleted-innermost", "shared"];
             // The infected attachment is the same in both e-mails.
             string[] refused = ["virus", "kept-refused", "kept-deep", "deleted-refused", "deleted-deep"];
@@ -83,14 +88,34 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
             await EngineKit.WaitForRunAsync(database, reprocess);
             (await OutcomesAsync(reprocess)).ShouldBe(["malware clamav.eicar_test_signature", "skipped attachment.depth", "skipped attachment.depth", "unsupported upload.type_unknown"]);
             Raw().ShouldBe([.. documents, "virus", "kept-refused"], ignoreOrder: true);
-            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed, SyncKind.RetryFailed, RunTrigger.Retry));
-            (await AnsweringAsync(seed)).ShouldBe(answering / 2);
-            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."RunItems" WHERE "Reason" LIKE 'attachment.missing%'""")).ShouldBe(0);
-
             await NightsAsync(worker, seed, Gone);
             Raw().ShouldBe(["kept-file", "kept-forwarded", "kept-inner", "kept-innermost", "shared"], ignoreOrder: true);
-            Quarantined().ShouldBe(1, "found again by the reprocess: a retention of its own");
-            await CommitAsync(seed, (UploadOperation.Delete, kept, null, null));
+
+            // One whose embedding fails, tried again when its attachments are gone.
+            var late = Guid.NewGuid();
+            _refuse.Text = $"late {_tag}";
+            await CommitAsync(seed, (UploadOperation.Add, late, "c.eml", Mail("late", shared)));
+            (await AnsweringAsync(seed)).ShouldBe((answering / 2) + 4, "its attachments answer, and it doesn't");
+            _refuse.Text = null;
+            await NightsAsync(worker, seed, Gone);
+            Raw().ShouldNotContain("virus");
+            var retry = await EngineKit.SyncNowAsync(database, seed, SyncKind.RetryFailed, RunTrigger.Retry);
+            await EngineKit.WaitForRunAsync(database, retry);
+            (await OutcomesAsync(retry)).ShouldBe(["malware clamav.eicar_test_signature", "unsupported upload.type_unknown"]);
+            Raw().ShouldContain("virus");
+            (await AnsweringAsync(seed)).ShouldBe(answering);
+
+            // The parser can't read the first e-mail any more: it answers on as it was, and only the attachments that are gone fail.
+            await NightsAsync(worker, seed, Gone);
+            _parser.Refuse(mail, "document_corrupt");
+            await EngineKit.PublishAsync(database, seed, "files", """{"chunkTokens":250}""");
+            var corrupt = await EngineKit.SyncNowAsync(database, seed, SyncKind.Reprocess);
+            await EngineKit.WaitForRunAsync(database, corrupt);
+            (await OutcomesAsync(corrupt)).ShouldBe(["failed attachment.missing", "failed attachment.missing", "malware clamav.eicar_test_signature", .. Enumerable.Repeat("skipped attachment.depth", 4),
+                "unsupported upload.type_unknown"]);
+            (await AnsweringAsync(seed)).ShouldBe(answering);
+
+            await CommitAsync(seed, (UploadOperation.Delete, kept, null, null), (UploadOperation.Delete, late, null, null));
             await NightsAsync(worker, seed, 14 + Gone + 10);
 
             Raw().ShouldBe(["shared"], "the website's");
@@ -112,13 +137,14 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         var document = await DocumentAsync(seed, "document", "document");
         await SetAsync(document, "earlier");
         await DocumentAsync(seed, "public-document", "elsewhere", Classification.Public);
-        await Sql.ExecuteAsync(database.Connection(null), """
-            INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "ContentHash", "State")
-            VALUES ('internal', sha256(convert_to($1, 'UTF8')), $1, 'site.test', $2, 'idle')
-            """, "https://site.test/" + _tag, HashOf("noindex"));
+        // A page of a live source that is no document, and one of a deleted source.
+        var deleted = await EngineKit.SeedUploadAsync(database, Classification.Internal);
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "DeletedAt" = now() WHERE "Id" = $1""", deleted.SourceId);
+        await PageAsync(seed, "noindex");
+        await PageAsync(deleted, "of-deleted");
         foreach (var level in new[] { Classification.Public, Classification.Internal })
         {
-            foreach (var name in new[] { "document", "earlier", "elsewhere", "noindex", "left" })
+            foreach (var name in new[] { "document", "earlier", "elsewhere", "noindex", "of-deleted", "left" })
             {
                 await StoreAsync($"raw/{level}/{Hex(name)}");
                 await StoreAsync($"raw/{level}/{Hex(name)}.links.json.gz");
@@ -135,7 +161,8 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         }
 
         listed.Order(StringComparer.Ordinal).ShouldBe(["raw/internal", "raw/public", "raw/sensitive"]);
-        (await WaitingAsync()).ShouldBe(["internal/elsewhere", "internal/left", "public/document", "public/earlier", "public/left", "public/noindex"], ignoreOrder: true);
+        (await WaitingAsync()).ShouldBe(["internal/elsewhere", "internal/left", "internal/of-deleted", "public/document", "public/earlier", "public/left", "public/noindex", "public/of-deleted"],
+            ignoreOrder: true);
 
         // One of them is used while it waits: its tombstone goes with the next listing.
         await DocumentAsync(seed, "late", "left");
@@ -146,6 +173,93 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
 
         Raw(names: false).ShouldBe([.. new[] { "internal/document", "internal/earlier", "internal/noindex", "internal/left", "public/elsewhere" }.SelectMany(n => new[] { n, n + ".links.json.gz" })],
             ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("source")]
+    public async Task What_a_page_that_is_gone_or_a_deleted_website_leaves_goes_though_the_frontier_has_it(string how)
+    {
+        var there = true;
+        await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(there || name == "b" ? EngineKit.Html(EngineKit.Page(name + _tag)) : Results.NotFound()));
+        await using var worker = await StartAsync(site);
+        var web = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
+        try
+        {
+            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, web));
+            RawFiles().ShouldBeGreaterThanOrEqualTo(2);
+            if (how == "gone")
+            {
+                there = false;
+                (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, web))).State.ShouldNotBe(RunStates.Failed);
+                await Sql.ExecuteAsync(database.Connection(null), """
+                    UPDATE content."Documents" SET "DeletedAt" = now(), "PurgeAfter" = now() + interval '14 days' WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%/p/a'
+                    """, web.SourceId);
+            }
+            else
+            {
+                // The first night queues its delete.
+                await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "DeletedAt" = now() WHERE "Id" = $1""", web.SourceId);
+            }
+
+            await NightsAsync(worker, web, 14 + Gone);
+
+            RawFiles().ShouldBe(how == "gone" ? 1 : 0);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."CrawlFrontier" WHERE "Url" LIKE $1 AND "ContentHash" IS NOT NULL
+                """, site.Url("/p/") + "%")).ShouldBe(2, "the frontier keeps the hashes");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, web);
+        }
+
+        int RawFiles() => new DirectoryInfo(Path.Combine(BlobRoot.FullName, "raw")).EnumerateFiles("*", SearchOption.AllDirectories).Count(f => f.Name.Length == 64);
+    }
+
+    [Fact]
+    public async Task The_purge_leaves_a_content_that_a_chunk_set_answers_with_and_asks_by_index()
+    {
+        var seed = await EngineKit.SeedUploadAsync(database, Classification.Internal);
+        await SetAsync(await DocumentAsync(seed, "refused", "new"), "answers");
+        foreach (var name in new[] { "answers", "left" })
+        {
+            await StoreAsync($"raw/internal/{Hex(name)}");
+            await Sql.ExecuteAsync(database.Connection(null), """
+                INSERT INTO content."BlobTombstones" ("Key", "DeletedAt", "Reason") VALUES ($1, now() - interval '40 days', 'test')
+                """, $"raw/internal/{Hex(name)}");
+        }
+
+        await Purge(Blobs()).RunAsync(Ct);
+
+        Raw().ShouldBe(["answers"]);
+        var plan = new List<string>();
+        await using var connection = new NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using (var fill = new NpgsqlCommand($"""
+            SET LOCAL session_replication_role = replica;
+            SET LOCAL plan_cache_mode = force_generic_plan;
+            INSERT INTO content."ChunkSets" ("Id", "DocumentId", "Classification", "CollectionId", "PipelineVersionId", "EmbeddingProfileId", "ContentHash", "InputHash", "State", "PiiFlagged", "ChunkCount")
+            SELECT gen_random_uuid(), gen_random_uuid(), 'internal', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), sha256(g::text::bytea), sha256(g::text::bytea), 'live', false, 1
+              FROM generate_series(1, 20000) g;
+            INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt")
+            SELECT gen_random_uuid(), gen_random_uuid(), 'internal', 'url', 'x' || g, sha256(g::text::bytea), sha256(g::text::bytea), 1, now(), now() FROM generate_series(1, 20000) g;
+            ANALYZE content."Documents", content."ChunkSets";
+            PREPARE used(text, bytea) AS {BlobPurgeSweep.RawSql};
+            """, connection, transaction))
+        {
+            await fill.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var explain = new NpgsqlCommand(@"EXPLAIN EXECUTE used('internal', '\x00')", connection, transaction);
+        await using var reader = await explain.ExecuteReaderAsync(Ct);
+        while (await reader.ReadAsync(Ct))
+        {
+            plan.Add(reader.GetString(0));
+        }
+
+        plan.ShouldNotContain(l => l.Contains("Seq Scan", StringComparison.Ordinal), string.Join('\n', plan));
     }
 
     [Fact]
@@ -285,6 +399,19 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         return id;
     }
 
+    /// <summary>A page the source has claimed, with its last response, and no document.</summary>
+    private async Task PageAsync(SourceSeed seed, string content)
+    {
+        var url = $"https://site.test/{content}/{_tag}";
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "ContentHash", "State") VALUES ('internal', sha256(convert_to($1, 'UTF8')), $1, 'site.test', $2, 'idle')
+            """, url, HashOf(content));
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."CrawlClaims" ("Classification", "SourceId", "UrlHash", "State", "Depth", "Leaf", "Listed", "RemovalCheck", "RunId")
+            VALUES ('internal', $1, sha256(convert_to($2, 'UTF8')), 'idle', 0, false, true, false, gen_random_uuid())
+            """, seed.SourceId, url);
+    }
+
     private Task SetAsync(Guid document, string content) => Sql.ExecuteAsync(database.Connection(null), """
         INSERT INTO content."ChunkSets" ("Id", "DocumentId", "Classification", "CollectionId", "PipelineVersionId", "EmbeddingProfileId", "ContentHash", "InputHash", "State", "PiiFlagged", "ChunkCount",
                                         "SupersededAt")
@@ -308,6 +435,7 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
     {
         s.AddSingleton<IParserConverter>(_parser);
         s.AddSingleton<IParserBuild>(new FixedBuild("sha256:" + _tag));
+        s.AddHttpClient(EmbeddingClient.HttpClientName).SetHandlerLifetime(Timeout.InfiniteTimeSpan).AddHttpMessageHandler(() => _refuse.Handler());
         s.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
     });
 

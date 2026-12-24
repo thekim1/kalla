@@ -308,7 +308,7 @@ it. The file's name stays in the list of removed files and in the audit log.
 An e-mail's attachment that never became searchable, because it was infected, refused or attached to an e-mail inside
 another attached e-mail, is gone about six weeks after the e-mail was processed, also while the e-mail is still there.
 An infected one is kept in the source's quarantine for its own time. An upload that was started and never finished, for
-example because the browser was closed, is removed after one to three days.
+example because the browser was closed, is removed after two to three days.
 
 A replaced file's earlier version is kept while it still answers: until the new version is processed, and for as long as
 the new version is refused. After that it is kept for 14 days and then for as long as the backups. To have the text of a

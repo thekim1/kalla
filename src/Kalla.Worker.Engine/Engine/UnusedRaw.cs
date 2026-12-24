@@ -11,9 +11,10 @@ namespace Kalla.Worker.Engine;
 /// deeply or never fetched, a file whose job ended between the store and its commit, and what was left before there was this step. No row has
 /// their hash, so the store is listed, one level a night and each level once a week, a part of it at a time.
 /// <para>
-/// A content is used at a level while a document has it (a soft-deleted one too), a chunk set was made from it, or the shared frontier
-/// has it as a page's last response, which a page without a document is revalidated with. What is not used is tombstoned, whether or not its
-/// e-mail is still there: a reprocess that needs an attachment again parses the e-mail again (<see cref="ProcessingSegment"/>). A file stored
+/// A content is used at a level while a document has it (a soft-deleted one too) or a chunk set was made from it. What the shared frontier has
+/// as the last response of a page that a live source has claimed is not tombstoned here either: the links beside it stand in when a page without
+/// a document can't be read. But the frontier keeps the hash of a page that is gone, so a tombstone that such a page's document left stays.
+/// The rest is tombstoned, whether or not its e-mail is still there: a reprocess that needs an attachment again parses the e-mail again (<see cref="ProcessingSegment"/>). A file stored
 /// a moment ago is tombstoned too; the purge asks again after its delay, and the next listing takes the tombstone away.
 /// </para>
 /// Part of the nightly <c>MaintenanceService</c> (the host's), after the purge of documents and before the blob purge.
@@ -23,15 +24,25 @@ public sealed class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvid
     /// <summary>Files asked about in one statement: enough that the tables are read a few times for a large store.</summary>
     public const int BatchSize = 50_000;
 
-    // The chunk sets and the frontier have no index on the hash: with a batch this large each is read once for it.
+    // The frontier has no index on the hash: with a batch this large it is read once for it.
     private const string UsedSql = """
-        SELECT h FROM unnest($2::bytea[]) h
+        SELECT h, true FROM unnest($2::bytea[]) h
          WHERE EXISTS (SELECT 1 FROM content."Documents" d WHERE d."ContentHash" = h AND d."Classification" = $1)
         UNION
-        SELECT h FROM unnest($2::bytea[]) h JOIN content."ChunkSets" s ON s."ContentHash" = h AND s."Classification" = $1
+        SELECT h, true FROM unnest($2::bytea[]) h
+         WHERE EXISTS (SELECT 1 FROM content."ChunkSets" s WHERE s."ContentHash" = h AND s."Classification" = $1)
         UNION
-        SELECT h FROM unnest($2::bytea[]) h JOIN content."CrawlFrontier" f ON f."ContentHash" = h AND f."Classification" = $1
+        SELECT h, false FROM unnest($2::bytea[]) h JOIN content."CrawlFrontier" f ON f."ContentHash" = h AND f."Classification" = $1
+         WHERE EXISTS (SELECT 1 FROM content."CrawlClaims" c JOIN config."Sources" s ON s."Id" = c."SourceId" AND s."DeletedAt" IS NULL
+                        WHERE c."Classification" = f."Classification" AND c."UrlHash" = f."UrlHash")
         """;
+
+    private enum Use
+    {
+        None,
+        Held,
+        Used,
+    }
 
     /// <summary>Tonight's level, when it is a level's night; returns how many files were tombstoned.</summary>
     public async Task<long> RunAsync(CancellationToken cancellationToken)
@@ -64,17 +75,17 @@ public sealed class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvid
     private async Task<long> MarkAsync(string level, List<(string Key, byte[] Hash)> files, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        var used = new HashSet<string>(StringComparer.Ordinal);
+        var (used, held) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
         await using (var command = new NpgsqlCommand(UsedSql, connection) { Parameters = { Db.P(level), Db.P(files.Select(f => f.Hash).ToArray()) } })
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                used.Add(Convert.ToHexStringLower(reader.GetFieldValue<byte[]>(0)));
+                (reader.GetBoolean(1) ? used : held).Add(Convert.ToHexStringLower(reader.GetFieldValue<byte[]>(0)));
             }
         }
 
-        var inUse = files.ToLookup(f => used.Contains(Convert.ToHexStringLower(f.Hash)), f => f.Key);
-        return await UnusedUploads.MarkAsync(connection, inUse[true], inUse[false], LeftLevelSweep.UnusedReason, time.GetUtcNow(), cancellationToken);
+        var byUse = files.ToLookup(f => Convert.ToHexStringLower(f.Hash) is var hash && used.Contains(hash) ? Use.Used : held.Contains(hash) ? Use.Held : Use.None, f => f.Key);
+        return await UnusedUploads.MarkAsync(connection, byUse[Use.Used], byUse[Use.None], LeftLevelSweep.UnusedReason, time.GetUtcNow(), cancellationToken);
     }
 }

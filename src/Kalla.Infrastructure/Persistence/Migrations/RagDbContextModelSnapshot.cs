@@ -1103,6 +1103,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SupersededAt");
 
+                    b.HasIndex("ContentHash", "Classification");
+
                     b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey", "Classification" }, "IX_ChunkSets_Key")
                         .IsUnique();
 

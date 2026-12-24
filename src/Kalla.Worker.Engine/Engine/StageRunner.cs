@@ -212,7 +212,14 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
             (state.Parsed, state.ParsedHash, hit) = (cachedParse.Value, cachedParse.OutputHash, true);
             if (!await plan.PartsStored(cachedParse.Value, cancellationToken))
             {
-                await ParseAsync(detected);
+                try
+                {
+                    await ParseAsync(detected);
+                }
+                catch (StageFatalException)
+                {
+                    // The parser can't read the e-mail any more: what is known of it stands, and only the attachments are missing.
+                }
             }
         }
         else
