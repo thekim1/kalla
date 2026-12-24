@@ -2284,6 +2284,7 @@ export const SOURCE_PAGE = {
   nextRunDue: 'Due now',
   nextRunPaused: 'None: the source is paused',
   noRuns: 'No run yet. Choose Fetch now.',
+  noRunsApproval: 'No run yet. The website is fetched when it has been approved.',
   /** Documents the source's new information class has not reached yet; the count goes down as they are fetched or processed again. */
   oldLevel: (n: number, level: string) =>
     `${formatNumber(n)} ${n === 1 ? 'document is' : 'documents are'} still stored with the information class the source had before. ${n === 1 ? 'It is' : 'They are'} fetched again and stored as ${level}. A page that the website no longer has is removed instead.`,

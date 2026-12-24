@@ -1088,7 +1088,7 @@ test('a website that isn’t open to everyone: added with its answers, refused a
     await ready(platform, sourceUrl)
     await platform.getByTestId('approve').press('Enter')
     const approve = platform.getByRole('dialog', { name: 'Approve the website' })
-    await expect(approve.getByTestId('conflicts')).toContainText(`www.${host}`)
+    await expect(approve.getByTestId('conflicts')).toContainText(new RegExp(`Webbsidor in Webben .*: ${host}`))
     await approve.getByTestId('save-approval').press('Enter')
     await expect(approve.getByText('Tick the box to confirm.')).toHaveCount(2)
     for (const theme of themes) {

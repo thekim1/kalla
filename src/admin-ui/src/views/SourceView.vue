@@ -385,7 +385,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
 
       <!-- Section titles inside their cards (admin design §5.12, Every page). -->
       <UiCard :title="SOURCE_PAGE.runs" class="mb-6" data-test="runs">
-      <AsyncState :loading="runs.loading.value && runs.items.value.length === 0" :error="runs.error.value" :empty="runs.items.value.length === 0" :empty-text="SOURCE_PAGE.noRuns" @retry="loadRuns()">
+      <AsyncState :loading="runs.loading.value && runs.items.value.length === 0" :error="runs.error.value" :empty="runs.items.value.length === 0" :empty-text="fetchable ? SOURCE_PAGE.noRuns : SOURCE_PAGE.noRunsApproval" @retry="loadRuns()">
         <DataTable :columns="runColumns" :rows="runs.items.value" :row-key="(r) => r.id" :caption="SOURCE_PAGE.runs" :row-to="runTo">
           <template #cell-started="{ row }"><span class="tabular">{{ formatDateTime(row.startedAt) }}</span></template>
           <template #cell-state="{ row }"><UiBadge :tone="runStateTone(row.state)" :label="RUN_STATE_LABEL[row.state] ?? row.state" /></template>

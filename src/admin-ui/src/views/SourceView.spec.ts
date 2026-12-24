@@ -786,6 +786,7 @@ describe('A source whose website isn’t open to everyone', () => {
     const wrapper = await view('rag-editor', { closed: closedFixture({ state }) })
     expect(wrapper.find('[data-test=sync]').exists()).toBe(offered)
     expect(wrapper.find('[data-test=pause]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(offered ? SOURCE_PAGE.noRuns : SOURCE_PAGE.noRunsApproval)
     expect(wrapper.find('[data-test=approval]').exists()).toBe(true)
     wrapper.unmount()
   })
