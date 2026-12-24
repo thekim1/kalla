@@ -33,6 +33,7 @@ internal static class ClosedPreviews
             throw AdminFaults.Of(AdminErrorCodes.ClosedPreviewManageOnly);
         }
 
+        SourceApprovals.RequireAnswering(source, admin.Now);
         if (hosts.Count == 0)
         {
             return;

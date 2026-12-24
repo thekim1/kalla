@@ -270,6 +270,28 @@ public sealed class McpServerTests(KnowledgeFixture db) : IClassFixture<Knowledg
     }
 
     [Fact]
+    public async Task Content_that_is_out_of_the_answers_is_out_of_mcp_too_until_it_is_back()
+    {
+        var closed = ClosedCollectionApiTests.Closed(Snapshot(), db.DeptACollection, allowed: true);
+        PolicySnapshot From(DateTimeOffset from) => closed with
+        {
+            SourcesByCollection = closed.SourcesByCollection.ToDictionary(c => c.Key, c => c.Key == db.DeptACollection ? [new SourceEntry(db.DeptASource, from)] : c.Value),
+        };
+        var live = new ClosedCollectionApiTests.LiveSnapshot(From(DateTimeOffset.UtcNow.AddHours(1)));
+        await using var host = Host(live: live);
+        var (copilot, _) = await ConnectAsync(host, Token(UserClaims("copilot")), null);
+        await using var _c = copilot;
+        async Task<int> FoundAsync() => (await copilot.CallToolAsync("search_knowledge", Search("tomtkarta fastighetsgränser", "internt"), cancellationToken: Ct))
+            .StructuredContent!.Value.GetProperty("results").GetArrayLength();
+
+        (await FoundAsync()).ShouldBeGreaterThan(0);
+        live.Current = From(DateTimeOffset.UtcNow.AddSeconds(-1));
+        (await FoundAsync()).ShouldBe(0);
+        live.Current = From(DateTimeOffset.UtcNow.AddHours(1));
+        (await FoundAsync()).ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task No_token_or_a_bad_one_is_401_with_resource_metadata_and_the_scope()
     {
         await using var host = Host();

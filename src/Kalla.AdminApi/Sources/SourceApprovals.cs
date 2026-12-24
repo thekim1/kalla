@@ -114,6 +114,18 @@ public static class SourceApprovals
         }
     }
 
+    /// <summary>The text of a source whose content is out of the answers is not shown here either, until the source is approved again.</summary>
+    internal static async Task RequireAnsweringAsync(AdminContext admin, Guid sourceId, CancellationToken ct) =>
+        RequireAnswering(await admin.Db.Sources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct), admin.Now);
+
+    internal static void RequireAnswering(Source? source, DateTimeOffset now)
+    {
+        if (source is not null && StateOf(source, now) == SourceApprovalStates.Withheld)
+        {
+            throw AdminFaults.Of(AdminErrorCodes.ClosedNotApproved);
+        }
+    }
+
     /// <summary>
     /// A change of a closed source's settings: a host that is taken out needs no approval, and one that comes back does, so the approval keeps
     /// only what the source still has. The host stays reserved until nothing of it is left.

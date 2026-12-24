@@ -375,9 +375,24 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         (await KindAsync(until.AddMinutes(-1), RagRoles.PlatformAdmin)).ShouldBe("closed_ending approved");
         (await KindAsync(until.AddMinutes(-1), RagRoles.Editor)).ShouldBeNull(); // whoever can neither ask nor give is not told to
         (await KindAsync(until.AddMinutes(1))).ShouldBe("closed_ended ended");
-        (await KindAsync(until.AddDays(90).AddMinutes(1), RagRoles.PlatformAdmin)).ShouldBe("closed_ended withheld");
+        await PageAsync(seed.Source, Classification.Internal, $"https://{seed.Host}/a");
+        Guid document;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            document = (await db.Documents.SingleAsync(d => d.SourceId == seed.Source, Ct)).Id;
+        }
+
+        Task<HttpResponseMessage> ShownAsync(HttpClient who) => who.PostAsJsonAsync($"/api/pipelines/{seed.Pipeline}/preview",
+            new { collectionId = seed.Collection, sourceId = seed.Source, documentIds = new[] { document } }, Ct);
         using var admin = await AdminAsync(seed);
+        (await admin.GetAsync($"/api/documents/{document}/chunks", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await OkAsync(await ShownAsync(admin), HttpStatusCode.Accepted);
+
+        // Out of the answers, its text is not shown here either.
+        (await KindAsync(until.AddDays(90).AddMinutes(1), RagRoles.PlatformAdmin)).ShouldBe("closed_ended withheld");
         State(await GetAsync(admin, seed.Path)).ShouldBe(SourceApprovalStates.Withheld);
+        await RefusedAsync(await admin.GetAsync($"/api/documents/{document}/chunks", Ct), AdminErrorCodes.ClosedNotApproved);
+        await RefusedAsync(await ShownAsync(admin), AdminErrorCodes.ClosedNotApproved);
     }
 
     [Fact]

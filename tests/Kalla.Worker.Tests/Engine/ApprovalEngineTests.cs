@@ -28,7 +28,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
     [Fact]
     public async Task A_closed_source_fetches_nothing_before_it_is_approved_and_what_it_had_goes_on_answering()
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         kit.Pages[Host + "/a"] = [];
         kit.Pages[Host + "/b"] = [];
         var seed = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/a"))]);
@@ -71,7 +71,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
     [InlineData("url-list")]
     public async Task An_approval_that_ends_stops_the_run_that_is_going_and_deletes_nothing(string type)
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         string[] pages = ["/a", "/b", "/c", "/d", "/e"];
         kit.Pages[Host + "/"] = pages;
         foreach (var page in pages)
@@ -129,7 +129,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
     [Fact]
     public async Task The_time_a_source_was_stopped_is_no_failure_of_its_pages()
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         kit.Pages[Host + "/a"] = [];
         kit.Pages[Host + "/b"] = [];
         var seed = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/a")), new Uri(kit.Closed("/b"))]);
@@ -220,7 +220,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
     [InlineData("url-list")]
     public async Task A_source_whose_host_is_approved_for_another_skips_it_and_loses_nothing_until_its_admin_takes_the_host_out(string type)
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         kit.Pages[TestSite.Host + "/"] = ["/a", kit.Closed("/x")];
         kit.Pages[TestSite.Host + "/a"] = [];
         // Only pages of the reserved host lead to /y, and from there to /under on the open one.
@@ -286,7 +286,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
     [Fact]
     public async Task Two_closed_sources_that_are_approved_for_a_host_both_fetch_it()
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         kit.Pages[Host + "/a"] = [];
         var one = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/a"))]);
         var two = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/a"))]);

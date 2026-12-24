@@ -21,7 +21,7 @@ public sealed class ReservedHostPreviewTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task A_check_a_preview_and_a_learning_ask_a_reserved_host_only_for_the_source_that_is_approved_for_it()
     {
-        await using var kit = await ClosedKit.StartAsync(database);
+        await using var kit = await ClosedKit.StartAsync();
         kit.Pages[ClosedKit.ClosedHost + "/"] = ["/a"];
         kit.Pages[ClosedKit.ClosedHost + "/a"] = [];
         kit.Pages[TestSite.Host + "/"] = [];

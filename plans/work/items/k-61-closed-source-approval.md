@@ -1,13 +1,13 @@
 ---
 id: K-61
-status: waiting
+status: done
 order: 814
 waits-on: [K-60]
 area: admin
 wave: "Sources that need a sign-in (user, 2026-12-22)"
 ---
 
-# K-61 The connection is approved for a year, and its hosts are reserved (#1658)
+# K-61 The connection is approved for a year, and its hosts are reserved (#1658) (#1722)
 
 - **Do:** the proposal's *Choice 3*: the source's admin (`Manage`) states account, consent and readers; a platform admin
   approves hosts, method, account and consent for 12 months. A new host, account, method or wider readers need a new

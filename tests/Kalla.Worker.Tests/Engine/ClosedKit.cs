@@ -42,13 +42,8 @@ internal sealed class ClosedKit : IAsyncDisposable
 
     public string Closed(string path) => $"http://{ClosedHost}:{Site.Port}{path}";
 
-    public static async Task<ClosedKit> StartAsync(RagDatabaseFixture database)
+    public static async Task<ClosedKit> StartAsync()
     {
-        // The sources of earlier tests stay in the database, and would hold the host still.
-        await Sql.ExecuteAsync(database.Connection(null), """
-            UPDATE config."Sources" SET "ApprovedAt" = NULL, "ApprovedBy" = NULL, "ApprovedUntil" = NULL, "ApprovedHosts" = '{}', "ApprovedMethod" = NULL, "ApprovedReaders" = NULL,
-                "ApprovalEndedAt" = NULL, "ApprovalEndedBy" = NULL, "ReservedHosts" = '{}', "State" = 'paused' WHERE "Closed"
-            """);
         var kit = new ClosedKit();
         kit._site = await TestSite.StartAsync(app => app.MapFallback("{*path}", async (HttpContext context) =>
         {

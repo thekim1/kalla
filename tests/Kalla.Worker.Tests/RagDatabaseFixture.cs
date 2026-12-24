@@ -19,12 +19,16 @@ public sealed class RagDatabaseFixture : RagDatabase, IAsyncLifetime
     private readonly ConcurrentDictionary<string, NpgsqlDataSource> _dataSources = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Removes every job and instance, so a test sees only its own, and closes the idle pooled connections earlier tests
+    /// Removes every job and instance, and frees every host an earlier test's closed source holds (its row stays), so a test sees only its own, and closes the idle pooled connections earlier tests
     /// left in this database, so each test starts with the worker role's whole connection cap.
     /// </summary>
     public async Task ResetAsync()
     {
         await Sql.ExecuteAsync(Connection(null), """DELETE FROM content."Jobs"; DELETE FROM content."WorkerInstances";""");
+        await Sql.ExecuteAsync(Connection(null), """
+            UPDATE config."Sources" SET "ApprovedAt" = NULL, "ApprovedBy" = NULL, "ApprovedUntil" = NULL, "ApprovedHosts" = '{}', "ApprovedMethod" = NULL, "ApprovedReaders" = NULL,
+                "ApprovalEndedAt" = NULL, "ApprovalEndedBy" = NULL, "ReservedHosts" = '{}', "State" = 'paused' WHERE "Closed" AND cardinality("ReservedHosts") > 0
+            """);
         await DisposeDataSourcesAsync();
         // Only this database's pools: the other collections' connections are theirs.
         foreach (var role in Roles)
