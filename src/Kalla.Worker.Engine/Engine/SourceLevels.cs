@@ -40,13 +40,18 @@ internal static class SourceLevels
 
     /// <summary>
     /// What <c>EXISTS</c> asks of the document <c>$1</c>: that it, or an attachment below it, is not at the level <c>$2</c>, or its
-    /// answering copy is not.
+    /// answering copy is not. Asked of every file a sync reads, so the document, its attachments and theirs are three lookups by index:
+    /// one condition of all three reads the whole table.
     /// </summary>
     internal const string BehindTree = """
-        (SELECT 1 FROM content."Documents" x LEFT JOIN content."ChunkSets" c ON c."Id" = x."LiveChunkSetId"
-          WHERE (x."Id" = $1 OR x."ParentDocumentId" = $1
-                 OR x."ParentDocumentId" IN (SELECT p."Id" FROM content."Documents" p WHERE p."ParentDocumentId" = $1 AND p."DeletedAt" IS NULL))
-            AND x."DeletedAt" IS NULL AND (x."Classification" <> $2 OR c."Classification" <> $2))
+        (SELECT 1 FROM (SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" d WHERE d."Id" = $1 AND d."DeletedAt" IS NULL
+                        UNION ALL
+                        SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" d WHERE d."ParentDocumentId" = $1 AND d."DeletedAt" IS NULL
+                        UNION ALL
+                        SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" p JOIN content."Documents" d ON d."ParentDocumentId" = p."Id"
+                         WHERE p."ParentDocumentId" = $1 AND p."DeletedAt" IS NULL AND d."DeletedAt" IS NULL) x
+          LEFT JOIN content."ChunkSets" c ON c."Id" = x."LiveChunkSetId"
+         WHERE x."Classification" <> $2 OR c."Classification" <> $2)
         """;
 
     private const string HoldSql = "SELECT content.rag_hold_source_level($1, $2)";

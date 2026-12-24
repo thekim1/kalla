@@ -38,6 +38,37 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
     private string _more = string.Empty;
     private Hold? _hold;
 
+    /// <summary>Asked of every uploaded file and attachment a sync reads, also when no level ever changes: by index, whatever the table holds.</summary>
+    [Fact]
+    public async Task Whether_a_file_is_behind_its_level_is_asked_by_index()
+    {
+        await using var connection = new NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        // Rolled back at the end: e-mails without a source, enough of them that the planner chooses as for a real table.
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using (var fill = new NpgsqlCommand($"""
+            SET LOCAL session_replication_role = replica;
+            SET LOCAL plan_cache_mode = force_generic_plan;
+            INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt")
+            SELECT gen_random_uuid(), gen_random_uuid(), 'internal', 'upload', 'upload:' || g, sha256(g::text::bytea), 1, now(), now() FROM generate_series(1, 20000) g;
+            ANALYZE content."Documents";
+            PREPARE behind(uuid, text) AS SELECT EXISTS ({SourceLevels.BehindTree});
+            """, connection, transaction))
+        {
+            await fill.ExecuteNonQueryAsync(Ct);
+        }
+
+        var plan = new List<string>();
+        await using var explain = new NpgsqlCommand($"EXPLAIN EXECUTE behind('{Guid.NewGuid()}', '{Classification.Internal}')", connection, transaction);
+        await using var reader = await explain.ExecuteReaderAsync(Ct);
+        while (await reader.ReadAsync(Ct))
+        {
+            plan.Add(reader.GetString(0));
+        }
+
+        plan.ShouldNotContain(l => l.Contains("Seq Scan on \"Documents\"", StringComparison.Ordinal), string.Join('\n', plan));
+    }
+
     [Fact]
     public async Task A_fetch_in_progress_writes_nothing_at_the_old_level()
     {
