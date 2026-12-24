@@ -100,6 +100,11 @@ internal sealed class ClosedKit : IAsyncDisposable
         UPDATE config."Sources" SET "ApprovedUntil" = now(), "ApprovalEndedAt" = now(), "ApprovalEndedBy" = 'platform' WHERE "Id" = $1
         """, seed.SourceId);
 
+    /// <summary>A platform admin takes the content out of the answers now.</summary>
+    public static Task WithholdAsync(RagDatabaseFixture database, SourceSeed seed) => Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), """
+        UPDATE config."Sources" SET "WithheldAt" = now(), "WithheldBy" = 'platform' WHERE "Id" = $1
+        """, seed.SourceId);
+
     /// <summary>The source's documents that are not deleted: address, content, live set, its searchable chunks and the failure count.</summary>
     public static Task<string> DocumentsAsync(RagDatabaseFixture database, SourceSeed seed) => Sql.ScalarAsync<string>(database.Connection(null), """
         SELECT coalesce(string_agg(d."CanonicalIdentity" || ' ' || encode(d."ContentHash", 'hex') || ' ' || d."LiveChunkSetId" || ' ' || d."ConsecutiveFailures" || ' ' ||

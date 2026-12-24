@@ -245,7 +245,7 @@ public sealed partial class AnswerEvaluationService(
             return null;
         }
 
-        var questions = await QuestionsAsync(db, version, max, ct);
+        var questions = await QuestionsAsync(db, version, max, time.GetUtcNow(), ct);
         if (questions.Count == 0)
         {
             return null;
@@ -299,7 +299,7 @@ public sealed partial class AnswerEvaluationService(
     /// <c>human</c> layer first, then the newest generated ones (their ids are time-ordered). None whose document is out of the answers: it
     /// can't be found, and a generated question was made from it.
     /// </summary>
-    private async Task<List<EvaluationQuestion>> QuestionsAsync(RagDbContext db, AssistantVersion version, int max, CancellationToken ct)
+    public static async Task<List<EvaluationQuestion>> QuestionsAsync(RagDbContext db, AssistantVersion version, int max, DateTimeOffset now, CancellationToken ct)
     {
         var collections = version.LinkedCollectionIds().ToList();
         if (collections.Count == 0)
@@ -307,7 +307,7 @@ public sealed partial class AnswerEvaluationService(
             return [];
         }
 
-        Guid[] withheld = [.. (await SourceApprovals.WithheldAsync(db, collections, time.GetUtcNow(), ct)).Keys];
+        Guid[] withheld = [.. (await SourceApprovals.WithheldAsync(db, collections, now, ct)).Keys];
         var sets = db.EvaluationSets.Where(s => collections.Contains(s.CollectionId)).Select(s => s.Id);
         return await db.EvaluationQuestions.AsNoTracking()
             .Where(q => sets.Contains(q.SetId) && q.State == EvaluationQuestionStates.Active && q.RetiredAt == null

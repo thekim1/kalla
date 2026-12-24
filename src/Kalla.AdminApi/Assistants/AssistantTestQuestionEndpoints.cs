@@ -177,7 +177,7 @@ public static class AssistantTestQuestionEndpoints
     {
         var version = await admin.Db.AssistantVersions.AsNoTracking().SingleOrDefaultAsync(v => v.AssistantId == run.SubjectId && v.Number == run.SubjectVersion, ct);
         return version is not null
-            && (await SourceApprovals.WithheldAsync(admin.Db, [.. version.LinkedCollectionIds().Distinct()], admin.Now, ct)).Values.Any(from => run.StartedAt < from);
+            && (await SourceApprovals.WithheldAsync(admin.Db, [.. version.LinkedCollectionIds().Distinct()], admin.Now, ct)).Values.Any(from => run.StartedAt <= from);
     }
 
     private static ApiFaultException Invalid(string rule) => AdminFaults.Of(AdminErrorCodes.TestQuestionInvalid, new Dictionary<string, string> { ["rule"] = rule });

@@ -84,6 +84,35 @@ public sealed class ReservedHostPreviewTests(RagDatabaseFixture database, FakeGa
         }
     }
 
+    [Fact]
+    public async Task A_preview_that_runs_after_the_content_left_the_answers_makes_nothing_of_it()
+    {
+        await using var kit = await ClosedKit.StartAsync();
+        kit.Pages[ClosedKit.ClosedHost + "/a"] = [];
+        var seed = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/a"))]);
+        await ClosedKit.MarkAsync(database, seed);
+        await ClosedKit.ApproveAsync(database, seed, [ClosedKit.ClosedHost]);
+        await using var worker = await kit.StartWorkerAsync(database, gateway, BlobRoot);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
+            var document = await Sql.ScalarAsync<Guid>(database.Connection(null), """SELECT "Id" FROM content."Documents" WHERE "SourceId" = $1""", seed.SourceId);
+            var payload = new StagePreviewPayload
+            {
+                PipelineVersionId = seed.VersionId, CollectionId = seed.CollectionId, SourceId = seed.SourceId, DocumentIds = [document], PiiSpans = true,
+            };
+            await ClosedKit.EndAsync(database, seed);
+            (await RowAsync(seed, payload)).State.ShouldBe(JobStates.Succeeded, "it answers still, and is shown to its administrators");
+
+            await ClosedKit.WithholdAsync(database, seed);
+            (await RowAsync(seed, payload)).ShouldBe((JobStates.Failed, "source.withheld", null));
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
     private async Task<T> ResultAsync<T>(SourceSeed seed, object payload)
     {
         var (state, error, result) = await RowAsync(seed, payload);

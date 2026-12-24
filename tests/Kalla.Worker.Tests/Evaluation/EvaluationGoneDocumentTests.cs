@@ -111,6 +111,14 @@ public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, Fak
         var withheld = await OnDemandAsync(fixture);
         (withheld.Found, withheld.DocumentGone).ShouldBe((0, before.QuestionCount));
 
+        // Taken out by a platform admin: at once.
+        await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"]);
+        (await OnDemandAsync(fixture)).Found.ShouldBe(before.Found);
+        await ClosedKit.EndAsync(database, fixture.Seed);
+        (await OnDemandAsync(fixture)).Found.ShouldBe(before.Found);
+        await ClosedKit.WithholdAsync(database, fixture.Seed);
+        (await OnDemandAsync(fixture)).ShouldSatisfyAllConditions(r => r.Found.ShouldBe(0), r => r.DocumentGone.ShouldBe(before.QuestionCount));
+
         await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"]);
         (await OnDemandAsync(fixture)).ShouldSatisfyAllConditions(r => r.QuestionCount.ShouldBe(before.QuestionCount), r => r.Found.ShouldBe(before.Found), r => r.DocumentGone.ShouldBe(0));
     }

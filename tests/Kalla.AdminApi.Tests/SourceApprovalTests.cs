@@ -485,6 +485,132 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
     }
 
     [Fact]
+    public async Task Nothing_made_from_the_pages_is_shown_while_they_are_out_of_the_answers()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminAsync(seed);
+        using var viewer = await UserAsync(RagRoles.Viewer, seed.Code);
+        using var platform = await PlatformAsync();
+        var document = await PageAsync(seed.Source, Classification.Internal, $"https://{seed.Host}/a");
+        var set = new EvaluationSet { CollectionId = seed.Collection, Classification = Classification.Internal, CreatedAt = host.Clock.GetUtcNow() };
+        EvaluationQuestion Question(string layer, string question, params Guid[] expected) => new()
+        {
+            SetId = set.Id, Classification = Classification.Internal, Layer = layer, Question = question, ExpectedAnswer = "Svaret: " + question, ExpectedDocumentIds = expected,
+        };
+        var generated = Question(EvaluationLayers.Generated, "Vad kostar hemligheten?", document);
+        var written = Question(EvaluationLayers.Human, "Egen fråga om sidan?", document);
+        var purged = Question(EvaluationLayers.Generated, "Om en gallrad sida?", Guid.NewGuid());
+        var elsewhere = Question(EvaluationLayers.Human, "Fråga utan dokument?");
+        var assistant = new Assistant
+        {
+            Slug = "withheld-" + seed.N, Name = "Withheld " + seed.N, DepartmentId = seed.Department, Classification = Classification.Internal, UpdatedAt = host.Clock.GetUtcNow(),
+        };
+        var version = new AssistantVersion
+        {
+            AssistantId = assistant.Id, Number = 1, GatewayModel = "m", SystemPrompt = "Svara.", CollectionLinks = [CollectionLink.Whole(seed.Collection)],
+            CreatedAt = host.Clock.GetUtcNow(), UpdatedAt = host.Clock.GetUtcNow(),
+        };
+        EvaluationRun Run(string kind, Guid? ofSet = null, Guid? subject = null) => new()
+        {
+            SetId = ofSet, Classification = Classification.Internal, Kind = kind, SubjectId = subject, SubjectVersion = subject is null ? null : 1, StartedAt = host.Clock.GetUtcNow(), FinishedAt = host.Clock.GetUtcNow(),
+        };
+        var (nightly, tests, testsLater) = (Run(EvaluationRunKinds.Nightly, set.Id), Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id), Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id));
+        testsLater.StartedAt = testsLater.FinishedAt!.Value.AddHours(1);
+        testsLater.FinishedAt = testsLater.StartedAt;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.AddRange(set, generated, written, purged, elsewhere, assistant, version, nightly, tests, testsLater);
+            await db.SaveChangesAsync(Ct);
+            db.AddRange(new[] { generated, written, elsewhere }.Select(q => new EvaluationResult { RunId = nightly.Id, QuestionId = q.Id, Classification = Classification.Internal, Hit = true }));
+            db.AddRange(new[] { tests, testsLater }.Select(r => new EvaluationResult
+            {
+                RunId = r.Id, QuestionId = Guid.NewGuid(), Classification = Classification.Internal, Question = "Vad kostar det?", Answer = "hemligt svar", JudgeNote = "hemlig not", Verdict = TestVerdicts.Pass,
+            }));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var preview = (await OkAsync(await admin.PostAsJsonAsync($"/api/pipelines/{seed.Pipeline}/preview",
+            new { collectionId = seed.Collection, sourceId = seed.Source, documentIds = new[] { document } }, Ct), HttpStatusCode.Accepted)).GetProperty("jobId").GetGuid();
+        await FinishAsync(preview);
+        var evaluation = $"/api/collections/{seed.Collection}/evaluation";
+        async Task<Dictionary<Guid, (string? Question, string? Answer, bool Withheld)>> QuestionsAsync(string search = "") =>
+            (await GetAsync(viewer, $"{evaluation}/questions{search}")).GetProperty("items").EnumerateArray().ToDictionary(q => q.GetProperty("id").GetGuid(),
+                q => (q.GetProperty("question").GetString(), q.GetProperty("expectedAnswer").GetString(), q.GetProperty("withheld").GetBoolean()));
+        async Task<List<string?>> ResultsAsync() => [.. (await GetAsync(viewer, $"/api/evaluation-runs/{nightly.Id}/results")).EnumerateArray().Select(r => r.GetProperty("question").GetString())];
+        async Task<JsonElement> TestAsync(EvaluationRun run) => (await GetAsync(viewer, $"/api/assistants/{assistant.Id}/test-runs/{run.Id}")).GetProperty("results")[0];
+        async Task<HttpStatusCode> PiiAsync() => (await admin.PostAsync($"/api/documents/{document}/pii-preview", null, Ct)).StatusCode;
+        Task<HttpResponseMessage> EditAsync(EvaluationQuestion q) => admin.PutAsJsonAsync($"{evaluation}/questions/{q.Id}", new { question = q.Question, expectedAnswer = "x", expectedDocumentIds = q.ExpectedDocumentIds }, Ct);
+        async Task<List<Guid>> AskedAsync()
+        {
+            await using var db = TestPostgres.Context(database.Connection(null));
+            return [.. (await Assistants.AnswerEvaluationService.QuestionsAsync(db, version, 10, host.Clock.GetUtcNow(), Ct)).Select(q => q.Id)];
+        }
+
+        async Task ShownAsync()
+        {
+            var questions = await QuestionsAsync();
+            questions[generated.Id].ShouldBe((generated.Question, generated.ExpectedAnswer, false));
+            questions[written.Id].ShouldBe((written.Question, written.ExpectedAnswer, false));
+            questions[purged.Id].ShouldBe((null, null, true)); // whose page it was can't be told any more
+            (await QuestionsAsync("?q=hemligheten")).Keys.ShouldBe([generated.Id]);
+            (await ResultsAsync()).ShouldBe([written.Question, elsewhere.Question, generated.Question], ignoreOrder: true);
+            (await TestAsync(tests)).GetProperty("answer").GetString().ShouldBe("hemligt svar");
+            (await PiiAsync()).ShouldBe(HttpStatusCode.OK);
+            await OkAsync(await admin.GetAsync($"/api/jobs/{preview}", Ct));
+            (await admin.GetStringAsync($"/api/previews/{preview}/documents/0/stages/parse/output", Ct)).ShouldBe("hemlig text");
+            (await AskedAsync()).ShouldContain(generated.Id);
+        }
+
+        await GiveSetAsync(document, seed);
+        await ShownAsync();
+        await OkAsync(await WithholdAsync(platform, seed));
+
+        var held = await QuestionsAsync();
+        held[generated.Id].ShouldBe((null, null, true));
+        held[written.Id].ShouldBe((written.Question, null, true)); // the person's own question, without what the page says
+        held[elsewhere.Id].ShouldBe((elsewhere.Question, elsewhere.ExpectedAnswer, false));
+        (await QuestionsAsync("?q=hemligheten")).ShouldBeEmpty("a search doesn't tell of a text that isn't shown");
+        (await QuestionsAsync("?q=gallrad")).ShouldBeEmpty();
+        (await QuestionsAsync("?q=Egen")).Keys.ShouldBe([written.Id]);
+        (await ResultsAsync()).ShouldBe([written.Question, elsewhere.Question, null], ignoreOrder: true);
+        await RefusedAsync(await EditAsync(written), AdminErrorCodes.ClosedWithheld);
+        var result = await TestAsync(tests);
+        (result.GetProperty("answer").ValueKind, result.GetProperty("judgeNote").ValueKind, result.GetProperty("withheld").GetBoolean(), result.GetProperty("question").GetString())
+            .ShouldBe((JsonValueKind.Null, JsonValueKind.Null, true, "Vad kostar det?"));
+        (await TestAsync(testsLater)).GetProperty("answer").GetString().ShouldBe("hemligt svar", "the run came after, and could not use the pages");
+        await RefusedAsync(await admin.PostAsync($"/api/documents/{document}/pii-preview", null, Ct), AdminErrorCodes.ClosedWithheld);
+        foreach (var who in new[] { admin, platform })
+        {
+            await RefusedAsync(await who.GetAsync($"/api/jobs/{preview}", Ct), AdminErrorCodes.ClosedWithheld);
+            await RefusedAsync(await who.GetAsync($"/api/previews/{preview}/documents/0/stages/parse/output", Ct), AdminErrorCodes.ClosedWithheld);
+        }
+
+        (await AskedAsync()).ShouldNotContain(generated.Id);
+        // The lists of titles and addresses stay, for the department to decide on.
+        (await GetAsync(viewer, $"/api/documents?sourceId={seed.Source}")).GetProperty("items").GetArrayLength().ShouldBe(1);
+
+        await OkAsync(await ApproveAsync(platform, seed));
+        await ShownAsync();
+        await OkAsync(await EditAsync(written), HttpStatusCode.Accepted);
+    }
+
+    /// <summary>A live chunk set for the document, as its processing leaves it.</summary>
+    private async Task GiveSetAsync(Guid document, Seed seed)
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var version = (await db.Pipelines.SingleAsync(p => p.Id == seed.Pipeline, Ct)).PublishedVersionId!.Value;
+        var profile = (await db.Collections.SingleAsync(c => c.Id == seed.Collection, Ct)).EmbeddingProfileId;
+        var chunks = new ChunkSet
+        {
+            DocumentId = document, CollectionId = seed.Collection, Classification = Classification.Internal, EmbeddingProfileId = profile, PipelineVersionId = version,
+            InputHash = SHA256.HashData(document.ToByteArray()), ContentHash = SHA256.HashData(document.ToByteArray()), State = ChunkSetStates.Live, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(chunks);
+        await db.SaveChangesAsync(Ct);
+        await db.Documents.Where(d => d.Id == document).ExecuteUpdateAsync(u => u.SetProperty(d => d.LiveChunkSetId, chunks.Id), Ct);
+    }
+
+    [Fact]
     public async Task The_sources_that_would_stop_are_shown_public_pages_first_and_approving_takes_exactly_that_confirmation()
     {
         // The other department's source names the host, by its www. name; a third holds a page of it that it reached by a redirect.
