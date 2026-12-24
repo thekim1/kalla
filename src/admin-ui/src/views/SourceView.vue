@@ -187,7 +187,12 @@ const oldLevelText = computed(() => {
 let newestAtSave: string | undefined
 const startPoll = usePoll(async (current) => {
   await loadRuns()
-  return !current() || runs.items.value[0]?.id !== newestAtSave
+  if (!current() || !oldLevelText.value) return true
+  const newest = runs.items.value[0]
+  if (!newest || newest.id === newestAtSave) return false
+  // A source with a few files is done between two looks: nobody saw the run going, so its end is read here.
+  if (newest.state !== 'running') void refreshSource()
+  return true
 })
 async function refreshSource(): Promise<void> {
   const id = props.id
@@ -201,11 +206,13 @@ async function edit(): Promise<void> {
   editing.value = true
 }
 
-function saved(updated: Source): void {
+async function saved(updated: Source): Promise<void> {
   source.data.value = updated
   const level = !!oldLevelText.value
   ui.notify(level ? SOURCE_EDIT.savedLevel : updated.type === 'upload' ? SOURCE_EDIT.savedFiles : SOURCE_EDIT.saved)
   if (!level || paused.value) return
+  // The list may be from before a run that is going now, such as that of files just uploaded.
+  await loadRuns()
   newestAtSave = runs.items.value[0]?.id
   startPoll.start(false)
 }

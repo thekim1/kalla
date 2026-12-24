@@ -368,6 +368,41 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     }
   })
 
+  it('reads the source again when that run ended before the page saw it going, also when files were being processed at the save', async () => {
+    vi.useFakeTimers()
+    try {
+      signedInAs('rag-editor')
+      const files: Source = { ...source, type: 'upload', settings: {}, scheduleInForce: null, nextRunAt: null }
+      const get = vi.spyOn(api.sources, 'get').mockResolvedValue({ ...files, documentsAtOldLevel: 0 })
+      const runs = vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+      vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+      const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub, FilesPanel: true } } })
+      await flushPromises()
+
+      // The upload's own run began after the page read the list, and ends with the save.
+      const upload = run({ id: 'r1', trigger: 'upload', state: 'succeeded' })
+      runs.mockResolvedValue({ items: [upload], next: null })
+      const raised: Source = { ...files, classification: 'internal', documentsAtOldLevel: 3, version: '4' }
+      get.mockResolvedValue(raised)
+      wrapper.findComponent({ name: 'SourceEditDrawer' }).vm.$emit('saved', raised)
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(wrapper.get('[data-test=old-level]').text()).toContain('3 documents are still stored')
+
+      get.mockResolvedValue({ ...raised, documentsAtOldLevel: 0 })
+      runs.mockResolvedValue({ items: [run({ id: 'r2', state: 'succeeded' }), upload], next: null })
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(wrapper.find('[data-test=old-level]').exists()).toBe(false)
+      const read = runs.mock.calls.length
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(runs.mock.calls.length).toBe(read)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('pauses and resumes with the source’s version, shows the paused state, and hides both without Edit (B-70)', async () => {
     const auth = signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
