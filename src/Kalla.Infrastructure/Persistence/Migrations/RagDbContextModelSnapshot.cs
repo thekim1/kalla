@@ -2603,6 +2603,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.PrimitiveCollection<Guid[]>("LinkedCollectionIds")
+                        .HasColumnType("uuid[]");
+
                     b.Property<int?>("Losses")
                         .HasColumnType("integer");
 

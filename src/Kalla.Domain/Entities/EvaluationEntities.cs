@@ -140,6 +140,13 @@ public sealed class EvaluationRun
 
     public int? SubjectVersion { get; set; }
 
+    /// <summary>
+    /// The knowledge bases whose content the stored answers of a run with a subject could use: what the assistant's version, or for
+    /// <c>skill-gate</c> the assistants', linked when it answered. A draft changes in place, so its links now say nothing of a run before. Null
+    /// for a retrieval run, which stores no answer, and for one from before this was kept: then it could be any.
+    /// </summary>
+    public Guid[]? LinkedCollectionIds { get; set; }
+
     /// <summary>The run the per-question wins and losses are counted against; no foreign key.</summary>
     public Guid? ComparedRunId { get; set; }
 
@@ -217,7 +224,10 @@ public sealed class EvaluationResult
     /// <summary><c>assistant-tests</c>: the question as asked, so a later edit does not rewrite the run.</summary>
     public string? Question { get; set; }
 
-    /// <summary><c>assistant-tests</c>: the delivered answer, generated from collection content at the assistant's level.</summary>
+    /// <summary>
+    /// The delivered answer (<c>assistant-tests</c>, <c>answers</c>, <c>skill-gate</c>), generated from collection content at the assistant's level.
+    /// It goes, with the judge's note, when a closed source of a linked knowledge base has been deleted and purged.
+    /// </summary>
     public string? Answer { get; set; }
 
     /// <summary><c>assistant-tests</c>: the judge's short reason.</summary>

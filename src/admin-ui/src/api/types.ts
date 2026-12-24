@@ -1720,7 +1720,7 @@ export interface TestResult {
   expectedDocument: ExpectedDocument | null
   expectedPhrase: string | null
   expectedBehaviour: string | null
-  /** The run could use pages that are out of the answers now: its answers are left out. */
+  /** The run could use pages that are out of the answers now, or have been deleted: its answers are left out. */
   withheld?: boolean
 }
 

@@ -512,17 +512,20 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         };
         EvaluationRun Run(string kind, Guid? ofSet = null, Guid? subject = null) => new()
         {
+            LinkedCollectionIds = subject is null ? null : [seed.Collection],
             SetId = ofSet, Classification = Classification.Internal, Kind = kind, SubjectId = subject, SubjectVersion = subject is null ? null : 1, StartedAt = host.Clock.GetUtcNow(), FinishedAt = host.Clock.GetUtcNow(),
         };
         var (nightly, tests, testsLater) = (Run(EvaluationRunKinds.Nightly, set.Id), Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id), Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id));
+        var (unknown, elsewhereRun) = (Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id), Run(EvaluationRunKinds.AssistantTests, subject: assistant.Id));
+        (unknown.LinkedCollectionIds, elsewhereRun.LinkedCollectionIds) = (null, [seed.OtherCollection]);
         testsLater.StartedAt = testsLater.FinishedAt!.Value.AddHours(1);
         testsLater.FinishedAt = testsLater.StartedAt;
         await using (var db = TestPostgres.Context(database.Connection(null)))
         {
-            db.AddRange(set, generated, written, purged, elsewhere, assistant, version, nightly, tests, testsLater);
+            db.AddRange(set, generated, written, purged, elsewhere, assistant, version, nightly, tests, testsLater, unknown, elsewhereRun);
             await db.SaveChangesAsync(Ct);
             db.AddRange(new[] { generated, written, elsewhere }.Select(q => new EvaluationResult { RunId = nightly.Id, QuestionId = q.Id, Classification = Classification.Internal, Hit = true }));
-            db.AddRange(new[] { tests, testsLater }.Select(r => new EvaluationResult
+            db.AddRange(new[] { tests, testsLater, unknown, elsewhereRun }.Select(r => new EvaluationResult
             {
                 RunId = r.Id, QuestionId = Guid.NewGuid(), Classification = Classification.Internal, Question = "Vad kostar det?", Answer = "hemligt svar", JudgeNote = "hemlig not", Verdict = TestVerdicts.Pass,
             }));
@@ -551,7 +554,7 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
             var questions = await QuestionsAsync();
             questions[generated.Id].ShouldBe((generated.Question, generated.ExpectedAnswer, false));
             questions[written.Id].ShouldBe((written.Question, written.ExpectedAnswer, false));
-            questions[purged.Id].ShouldBe((null, null, true)); // whose page it was can't be told any more
+            questions[purged.Id].ShouldBe((purged.Question, purged.ExpectedAnswer, false), "an ordinary page that is gone takes no text with it");
             (await QuestionsAsync("?q=hemligheten")).Keys.ShouldBe([generated.Id]);
             (await ResultsAsync()).ShouldBe([written.Question, elsewhere.Question, generated.Question], ignoreOrder: true);
             (await TestAsync(tests)).GetProperty("answer").GetString().ShouldBe("hemligt svar");
@@ -570,7 +573,7 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         held[written.Id].ShouldBe((written.Question, null, true)); // the person's own question, without what the page says
         held[elsewhere.Id].ShouldBe((elsewhere.Question, elsewhere.ExpectedAnswer, false));
         (await QuestionsAsync("?q=hemligheten")).ShouldBeEmpty("a search doesn't tell of a text that isn't shown");
-        (await QuestionsAsync("?q=gallrad")).ShouldBeEmpty();
+        (await QuestionsAsync("?q=gallrad")).Keys.ShouldBe([purged.Id]);
         (await QuestionsAsync("?q=Egen")).Keys.ShouldBe([written.Id]);
         (await ResultsAsync()).ShouldBe([written.Question, elsewhere.Question, null], ignoreOrder: true);
         await RefusedAsync(await EditAsync(written), AdminErrorCodes.ClosedWithheld);
@@ -578,6 +581,16 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         (result.GetProperty("answer").ValueKind, result.GetProperty("judgeNote").ValueKind, result.GetProperty("withheld").GetBoolean(), result.GetProperty("question").GetString())
             .ShouldBe((JsonValueKind.Null, JsonValueKind.Null, true, "Vad kostar det?"));
         (await TestAsync(testsLater)).GetProperty("answer").GetString().ShouldBe("hemligt svar", "the run came after, and could not use the pages");
+        (await TestAsync(elsewhereRun)).GetProperty("answer").GetString().ShouldBe("hemligt svar", "it linked another knowledge base");
+        (await TestAsync(unknown)).GetProperty("answer").ValueKind.ShouldBe(JsonValueKind.Null, "what it linked isn't known, so it could be this one");
+        // The knowledge base taken out of the draft: the run used it all the same.
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            (await db.AssistantVersions.SingleAsync(v => v.Id == version.Id, Ct)).CollectionLinks = [];
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await TestAsync(tests)).GetProperty("answer").ValueKind.ShouldBe(JsonValueKind.Null);
         await RefusedAsync(await admin.PostAsync($"/api/documents/{document}/pii-preview", null, Ct), AdminErrorCodes.ClosedWithheld);
         foreach (var who in new[] { admin, platform })
         {
@@ -592,6 +605,25 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         await OkAsync(await ApproveAsync(platform, seed));
         await ShownAsync();
         await OkAsync(await EditAsync(written), HttpStatusCode.Accepted);
+
+        // Deleted and purged, whether or not it was out of the answers then: what was made from the pages went with them.
+        (await admin.DeleteAsync($"{seed.Path}?version={await VersionAsync(admin, seed.Path)}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.Documents.Where(d => d.SourceId == seed.Source).ExecuteDeleteAsync(Ct);
+            await db.Database.ExecuteSqlAsync($"SELECT config.rag_retention_config_step(1000)", Ct);
+            (await db.Sources.CountAsync(s => s.Id == seed.Source, Ct)).ShouldBe(0);
+        }
+
+        var left = await QuestionsAsync();
+        left[generated.Id].ShouldBe((null, null, true));
+        left[written.Id].ShouldBe((written.Question, null, false));
+        left[elsewhere.Id].ShouldBe((elsewhere.Question, elsewhere.ExpectedAnswer, false));
+        (await ResultsAsync()).ShouldBe([written.Question, elsewhere.Question, null], ignoreOrder: true);
+        var gone = await TestAsync(tests);
+        (gone.GetProperty("answer").ValueKind, gone.GetProperty("judgeNote").ValueKind, gone.GetProperty("withheld").GetBoolean(), gone.GetProperty("verdict").GetString())
+            .ShouldBe((JsonValueKind.Null, JsonValueKind.Null, true, TestVerdicts.Pass));
+        (await TestAsync(elsewhereRun)).GetProperty("answer").GetString().ShouldBe("hemligt svar");
     }
 
     [Fact]

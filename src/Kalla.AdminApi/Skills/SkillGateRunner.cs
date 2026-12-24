@@ -121,7 +121,7 @@ public sealed partial class SkillGateRunner(IServiceScopeFactory scopes, AdminTe
             var started = new EvaluationRun
             {
                 SetId = null, Classification = skill.Classification, Kind = EvaluationRunKinds.SkillGate, SubjectId = version.Id, K = SkillGate.K,
-                ComparedRunId = await ComparedRunAsync(db, skill, version, token), QuestionCount = questions, StartedAt = now,
+                ComparedRunId = await ComparedRunAsync(db, skill, version, token), QuestionCount = questions, StartedAt = now, LinkedCollectionIds = [],
                 FinishedAt = questions == 0 ? now : null,
             };
             db.EvaluationRuns.Add(started);
@@ -202,7 +202,11 @@ public sealed partial class SkillGateRunner(IServiceScopeFactory scopes, AdminTe
         var tested = await EntryAsync(db, version, ct);
         var skillTools = await SkillToolNamesAsync(db, version.Id, ct);
         var done = await db.EvaluationResults.AsNoTracking().Where(r => r.RunId == runId).Select(r => r.QuestionId).ToHashSetAsync(ct);
-        foreach (var (assistant, published) in await AssistantsAsync(db, skill.Id, ct))
+        var assistants = await AssistantsAsync(db, skill.Id, ct);
+        // Saved before the first answer, with those of a run that goes on after a restart.
+        var linked = run.LinkedCollectionIds?.Union(assistants.SelectMany(a => a.Published.LinkedCollectionIds())).ToArray();
+        await db.EvaluationRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(r => r.LinkedCollectionIds, linked), ct);
+        foreach (var (assistant, published) in assistants)
         {
             // §3.7: as the assistant would answer, at temperature 0.
             var answering = AtTemperatureZero(published);
@@ -279,7 +283,7 @@ public sealed partial class SkillGateRunner(IServiceScopeFactory scopes, AdminTe
     /// The assistants the gate answers as (§3.7): one active assistant per distinct model among those whose published version
     /// links the skill, the first by name.
     /// </summary>
-    internal static async Task<IReadOnlyList<(Assistant Assistant, AssistantVersion Published)>> AssistantsAsync(RagDbContext db, Guid skillId, CancellationToken ct)
+    public static async Task<IReadOnlyList<(Assistant Assistant, AssistantVersion Published)>> AssistantsAsync(RagDbContext db, Guid skillId, CancellationToken ct)
     {
         var rows = await (from a in db.Assistants.AsNoTracking()
                           join v in db.AssistantVersions.AsNoTracking() on a.PublishedVersionId equals v.Id

@@ -30,8 +30,8 @@ public sealed record SearchScope(
         [.. Collections.SelectMany(c => c.Topics.Distinct(StringComparer.Ordinal).Select(tag => (c.CollectionId, tag)))];
 
     /// <summary>
-    /// The sources whose content is out of the answers: closed ones whose approval ended 90 days ago
-    /// (<see cref="Domain.Entities.SourceApprovalTerms.WithheldFrom"/>). Nothing of them is a candidate, so nothing of them reaches a ranking,
+    /// The sources whose content is out of the answers: closed ones that nobody has approved, or approved again, for 90 days, or that a platform
+    /// admin took out (<see cref="Domain.Entities.SourceApprovalTerms.WithheldFrom"/>). Nothing of them is a candidate, so nothing of them reaches a ranking,
     /// a reranker or the coverage. Every caller says which there are; none is said, not left out.
     /// </summary>
     public required IReadOnlyList<Guid> Withheld { get; init; }

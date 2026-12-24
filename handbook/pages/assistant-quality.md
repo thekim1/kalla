@@ -60,7 +60,7 @@ the version before in brackets, how many got worse and better, and the version a
 *Questions that changed* lists the questions that got *Better than before* or *Worse than before*, with the judge's
 reason. *All questions* lists every question with *As expected* or *Not as expected*, whether the document and phrase
 were found, the judge's verdict and the *Answer* itself. An answer is not shown when the run could use the pages of a website
-that isn't open to everyone, and those pages are out of the answers now. *About the test questions* explains how the result is reached.
+that isn't open to everyone, and those pages are out of the answers now or have been deleted. *About the test questions* explains how the result is reached.
 
 ### Restore after a publish
 

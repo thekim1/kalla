@@ -2602,7 +2602,7 @@ export const ASSISTANT_TESTS = {
   started: 'The test questions are running. The report shows here when they are done.',
   summary: (questions: number, asExpected: number) => `${questions} test questions · ${asExpected} as expected`,
   verdicts: { pass: 'The judge: as expected', fail: 'The judge: not as expected', unsure: 'The judge: unsure' } as Record<string, string>,
-  withheld: 'Not shown: the run could use pages that are out of the answers now.',
+  withheld: 'Not shown: the run could use pages that are out of the answers now, or have been deleted.',
   worse: 'Worse than before',
 } as const
 

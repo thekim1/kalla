@@ -171,6 +171,100 @@ public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task Text_made_from_a_closed_sources_pages_goes_with_them_and_the_figures_stay()
+    {
+        var superuser = database.Connection(null);
+        var (closed, open) = (await SeedAsync(AdminRole), await SeedAsync(AdminRole, closed: false));
+        var ids = new Dictionary<(Guid Source, string Name), Guid>();
+        foreach (var source in new[] { closed, open })
+        {
+            await Sql.ExecuteAsync(superuser, Set(source, "\"CreatedAt\" = now() - interval '30 days'"));
+            var collection = await Sql.ScalarAsync<Guid>(superuser, $"""SELECT "CollectionId" FROM config."Sources" WHERE "Id" = '{source}'""");
+            var (set, page, kept) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            await Sql.ExecuteAsync(superuser, $"""INSERT INTO content."EvaluationSets" ("Id", "CollectionId", "Classification") VALUES ('{set}', '{collection}', 'internal')""");
+            foreach (var document in new[] { page, kept })
+            {
+                await Sql.ExecuteAsync(superuser, $"""
+                    INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "Url", "IdentityHash", "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+                    VALUES ('{document}', '{source}', 'internal', 'url', 'https://a.example/{document}', 'https://a.example/{document}', sha256('{document}'::text::bytea), 1, 0, now(), now())
+                    """);
+            }
+
+            foreach (var (name, layer, expected) in new[] { ("generated", "generated", page), ("written", "human", page), ("other", "generated", kept) })
+            {
+                var id = ids[(source, name)] = Guid.CreateVersion7();
+                await Sql.ExecuteAsync(superuser, $"""
+                    INSERT INTO content."EvaluationQuestions" ("Id", "SetId", "Classification", "Layer", "Question", "ExpectedAnswer", "ExpectedDocumentIds", "State")
+                    VALUES ('{id}', '{set}', 'internal', '{layer}', 'q {name}', 'a {name}', ARRAY['{expected}', gen_random_uuid()]::uuid[], 'active')
+                    """);
+            }
+
+            ids[(source, "page")] = page;
+            // Runs that could use the pages, one that ran before the source was there, one long after it was deleted, one of another knowledge base, and one that doesn't say.
+            foreach (var (name, kind, linked, started) in new[]
+            {
+                ("tests", "assistant-tests", $"ARRAY['{collection}']::uuid[]", "-20 days"), ("nightly", "answers", $"ARRAY[gen_random_uuid(), '{collection}']::uuid[]", "-20 days"),
+                ("gate", "skill-gate", $"ARRAY['{collection}']::uuid[]", "-20 days"), ("earlier", "assistant-tests", $"ARRAY['{collection}']::uuid[]", "-31 days"),
+                ("later", "assistant-tests", $"ARRAY['{collection}']::uuid[]", "-1 day"), ("elsewhere", "assistant-tests", "ARRAY[gen_random_uuid()]", "-20 days"),
+            })
+            {
+                var id = ids[(source, name)] = Guid.CreateVersion7();
+                await Sql.ExecuteAsync(superuser, $"""
+                    INSERT INTO content."EvaluationRuns" ("Id", "Classification", "Kind", "SubjectId", "K", "Reranked", "Candidate", "StartedAt", "LinkedCollectionIds")
+                    VALUES ('{id}', 'internal', '{kind}', gen_random_uuid(), 10, false, false, now() + interval '{started}', {linked});
+                    INSERT INTO content."EvaluationResults" ("RunId", "QuestionId", "Classification", "Hit", "Verdict", "Question", "Answer", "JudgeNote")
+                    VALUES ('{id}', gen_random_uuid(), 'internal', true, 'pass', 'q', 'a', 'n')
+                    """);
+            }
+        }
+
+        var unknown = Guid.CreateVersion7();
+        await Sql.ExecuteAsync(superuser, $"""
+            INSERT INTO content."EvaluationRuns" ("Id", "Classification", "Kind", "SubjectId", "K", "Reranked", "Candidate", "StartedAt") VALUES ('{unknown}', 'internal', 'assistant-tests', gen_random_uuid(), 10, false, false, now() - interval '20 days');
+            INSERT INTO content."EvaluationResults" ("RunId", "QuestionId", "Classification", "Hit", "Answer") VALUES ('{unknown}', gen_random_uuid(), 'internal', true, 'a')
+            """);
+        Task<string> QuestionAsync(Guid source, string name) => Sql.ScalarAsync<string>(superuser,
+            $"""SELECT "Question" || '|' || coalesce("ExpectedAnswer", '-') || '|' || "State" || '|' || ("RetiredAt" IS NOT NULL)::text FROM content."EvaluationQuestions" WHERE "Id" = '{ids[(source, name)]}'""");
+        Task<string> ResultAsync(Guid run) => Sql.ScalarAsync<string>(superuser,
+            $"""SELECT coalesce("Question", '-') || '|' || coalesce("Answer", '-') || '|' || coalesce("JudgeNote", '-') || '|' || "Hit"::text FROM content."EvaluationResults" WHERE "RunId" = '{run}'""");
+
+        // One page purged, as the worker does it, from a source that goes on.
+        foreach (var source in new[] { closed, open })
+        {
+            await Sql.ExecuteAsync(database.Connection(Worker), $"""WITH gone AS (DELETE FROM content."Documents" WHERE "Id" = '{ids[(source, "page")]}' RETURNING "Id") SELECT count(*) FROM gone""");
+        }
+
+        (await QuestionAsync(closed, "generated")).ShouldBe("|-|retired|true");
+        (await QuestionAsync(closed, "written")).ShouldBe("q written|-|active|false");
+        (await QuestionAsync(closed, "other")).ShouldBe("q other|a other|active|false");
+        (await QuestionAsync(open, "generated")).ShouldBe("q generated|a generated|active|false");
+        (await ResultAsync(ids[(closed, "tests")])).ShouldBe("q|a|n|true", "the source is there still");
+
+        foreach (var source in new[] { closed, open })
+        {
+            await Sql.ExecuteAsync(AdminRole, Set(source, "\"DeletedAt\" = now() - interval '14 days'"));
+            await Sql.ExecuteAsync(superuser, $"""DELETE FROM content."Documents" WHERE "SourceId" = '{source}'""");
+        }
+
+        await Sql.ExecuteAsync(AdminRole, "SELECT config.rag_retention_config_step(10000)");
+        (await Sql.ScalarAsync<long>(AdminRole, $"""SELECT count(*) FROM config."Sources" WHERE "Id" IN ('{closed}', '{open}')""")).ShouldBe(0);
+        (await QuestionAsync(closed, "other")).ShouldBe("|-|retired|true");
+        (await ResultAsync(ids[(closed, "tests")])).ShouldBe("q|-|-|true"); // the question is somebody's own, and the figure stays
+        (await ResultAsync(ids[(closed, "gate")])).ShouldBe("q|-|-|true");
+        (await ResultAsync(ids[(closed, "nightly")])).ShouldBe("-|-|-|true"); // which can be a generated question
+        (await ResultAsync(unknown)).ShouldBe("-|-|-|true");
+        foreach (var name in new[] { "earlier", "later", "elsewhere" })
+        {
+            (await ResultAsync(ids[(closed, name)])).ShouldBe("q|a|n|true", name);
+        }
+
+        foreach (var name in new[] { "tests", "nightly", "gate" })
+        {
+            (await ResultAsync(ids[(open, name)])).ShouldBe("q|a|n|true", name);
+        }
+    }
+
+    [Fact]
     public async Task Only_the_admin_releases_hosts()
     {
         foreach (var role in new[] { Api, Worker })
@@ -223,17 +317,35 @@ public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
         await migrator.MigrateAsync(Before, Ct);
         var superuser = own.Connection(null);
         var source = await SeedAsync(superuser);
+        // Runs of a version as it was, and of a draft that has changed since.
+        var (assistant, link) = (Guid.NewGuid(), Guid.NewGuid());
+        await Sql.ExecuteAsync(superuser, $"""
+            INSERT INTO config."Assistants" ("Id", "Slug", "Name", "DepartmentId", "Classification", "HistoryMode", "RetentionDays", "AllowedOrigins", "State", "UpdatedAt")
+            VALUES ('{assistant}', 'a', 'A', gen_random_uuid(), 'internal', 'none', 90, '{"{}"}', 'active', now())
+            """);
+        foreach (var (number, changed, published) in new[] { (1, "-2 days", "now(), 'p'"), (2, "-1 hour", "NULL, NULL") })
+        {
+            await Sql.ExecuteAsync(superuser, $$"""
+                INSERT INTO config."AssistantVersions" ("Id", "AssistantId", "Number", "State", "GatewayModel", "SystemPrompt", "QuerySteps", "NotFound", "CollectionLinks", "CreatedAt", "UpdatedAt", "PublishedAt", "PublishedBy")
+                VALUES (gen_random_uuid(), '{{assistant}}', {{number}}, {{(number == 1 ? "'published'" : "'draft'")}}, 'm', '', '{}', '{}', '[{"collectionId":"{{link}}","tags":[]}]', now() - interval '3 days', now() + interval '{{changed}}', {{published}});
+                INSERT INTO content."EvaluationRuns" ("Id", "Classification", "Kind", "SubjectId", "SubjectVersion", "K", "Reranked", "Candidate", "StartedAt")
+                VALUES (gen_random_uuid(), 'internal', 'assistant-tests', '{{assistant}}', {{number}}, 10, false, false, now() - interval '1 day')
+                """);
+        }
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await Sql.ScalarAsync<bool>(own.Connection(Admin), $"""
             SELECT "Closed" AND "ApprovedAt" IS NULL AND "ApprovedUntil" IS NULL AND "WithheldAt" IS NULL AND "ApprovedHosts" = '{"{}"}' AND "ReservedHosts" = '{"{}"}' AND "State" = 'active' FROM config."Sources" WHERE "Id" = '{source}'
             """)).ShouldBeTrue();
+        (await Sql.ScalarAsync<string>(superuser, $"""
+            SELECT string_agg("SubjectVersion" || ':' || coalesce(array_to_string("LinkedCollectionIds", ','), 'unknown'), ' ' ORDER BY "SubjectVersion") FROM content."EvaluationRuns" WHERE "SubjectId" = '{assistant}'
+            """)).ShouldBe($"1:{link} 2:unknown");
         await Sql.ExecuteAsync(own.Connection(Admin), Set(source, Approved()));
 
         await migrator.MigrateAsync(Before, Ct);
         (await Sql.ScalarAsync<long>(superuser, """
             SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'config' AND column_name IN ('ApprovedUntil', 'ReservedHosts', 'WithheldAt'))
-                 + (SELECT count(*) FROM pg_proc WHERE proname IN ('rag_release_reserved_hosts', 'rag_withheld_guard'))
+                 + (SELECT count(*) FROM pg_proc WHERE proname IN ('rag_release_reserved_hosts', 'rag_withheld_guard', 'rag_clear_question_texts', 'rag_clear_closed_answers'))
             """)).ShouldBe(0);
     }
 }

@@ -96,6 +96,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 maxLength: 200,
                 nullable: true);
 
+            migrationBuilder.AddColumn<Guid[]>(
+                name: "LinkedCollectionIds",
+                schema: "content",
+                table: "EvaluationRuns",
+                type: "uuid[]",
+                nullable: true);
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Sources_Approval",
                 schema: "config",
@@ -160,12 +167,67 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 CREATE TRIGGER rag_withheld_guard BEFORE UPDATE ON config."Sources" FOR EACH ROW
                     WHEN (OLD."WithheldAt" IS NOT NULL AND NEW."WithheldAt" IS DISTINCT FROM OLD."WithheldAt") EXECUTE FUNCTION config.rag_withheld_guard();
                 """);
+
+            // The knowledge bases that the stored answers of an earlier run could use: the version's links, unless it has changed since the run
+            // began. Then they stay unknown, which counts as every one.
+            migrationBuilder.Sql("""
+                UPDATE content."EvaluationRuns" r
+                   SET "LinkedCollectionIds" = ARRAY(SELECT (l ->> 'collectionId')::uuid FROM jsonb_array_elements(v."CollectionLinks") AS l)
+                  FROM config."AssistantVersions" v
+                 WHERE r."Kind" IN ('assistant-tests', 'answers') AND v."AssistantId" = r."SubjectId" AND v."Number" = r."SubjectVersion" AND v."UpdatedAt" <= r."StartedAt";
+                """);
+
+            // Text made from a closed source's pages goes with them, whoever deletes the rows. Its test questions: when the page's document is
+            // purged, while the source's row still says whose it was. The figures of the evaluations stay; a generated question is retired without its text.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION content.rag_clear_question_texts() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                BEGIN
+                    UPDATE content."EvaluationQuestions" q
+                       SET "ExpectedAnswer" = NULL,
+                           "Question" = CASE WHEN q."Layer" = 'generated' THEN '' ELSE q."Question" END,
+                           "State" = CASE WHEN q."Layer" = 'generated' THEN 'retired' ELSE q."State" END,
+                           "RetiredAt" = CASE WHEN q."Layer" = 'generated' THEN coalesce(q."RetiredAt", now()) ELSE q."RetiredAt" END
+                      FROM (SELECT s."CollectionId", array_agg(g."Id") AS ids FROM gone g JOIN config."Sources" s ON s."Id" = g."SourceId" WHERE s."Closed" GROUP BY s."CollectionId") x
+                      JOIN content."EvaluationSets" e ON e."CollectionId" = x."CollectionId"
+                     WHERE q."SetId" = e."Id" AND q."ExpectedDocumentIds" && x.ids;
+                    RETURN NULL;
+                END $$;
+                REVOKE ALL ON FUNCTION content.rag_clear_question_texts() FROM PUBLIC;
+                CREATE TRIGGER rag_clear_question_texts AFTER DELETE ON content."Documents" REFERENCING OLD TABLE AS gone
+                    FOR EACH STATEMENT EXECUTE FUNCTION content.rag_clear_question_texts();
+                """);
+
+            // The stored answers of assistants, with the judge's notes: which documents one was made from isn't kept, so those of every run that
+            // linked the knowledge base and began while the source was in it go when the source's row does, after its last document. The rows of
+            // the nightly run hold the test question as well, which can be a generated one. Whether an answer was as expected stays.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION config.rag_clear_closed_answers() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                BEGIN
+                    UPDATE content."EvaluationResults" r
+                       SET "Answer" = NULL, "JudgeNote" = NULL, "Question" = CASE WHEN e."Kind" = 'answers' THEN NULL ELSE r."Question" END
+                      FROM content."EvaluationRuns" e
+                     WHERE e."Id" = r."RunId" AND e."Kind" IN ('assistant-tests', 'answers', 'skill-gate')
+                       AND (e."LinkedCollectionIds" IS NULL OR OLD."CollectionId" = ANY (e."LinkedCollectionIds"))
+                       AND e."StartedAt" >= OLD."CreatedAt" AND e."StartedAt" <= coalesce(OLD."DeletedAt", now()) + interval '1 hour'
+                       AND num_nonnulls(r."Answer", r."JudgeNote") > 0;
+                    RETURN OLD;
+                END $$;
+                REVOKE ALL ON FUNCTION config.rag_clear_closed_answers() FROM PUBLIC;
+                CREATE TRIGGER rag_clear_closed_answers BEFORE DELETE ON config."Sources" FOR EACH ROW
+                    WHEN (OLD."Closed") EXECUTE FUNCTION config.rag_clear_closed_answers();
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
+                DROP TRIGGER rag_clear_closed_answers ON config."Sources";
+                DROP FUNCTION config.rag_clear_closed_answers();
+                DROP TRIGGER rag_clear_question_texts ON content."Documents";
+                DROP FUNCTION content.rag_clear_question_texts();
                 DROP TRIGGER rag_withheld_guard ON config."Sources";
                 DROP FUNCTION config.rag_withheld_guard();
                 DROP FUNCTION config.rag_release_reserved_hosts(timestamptz);
@@ -240,6 +302,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 name: "WithheldBy",
                 schema: "config",
                 table: "Sources");
+
+            migrationBuilder.DropColumn(
+                name: "LinkedCollectionIds",
+                schema: "content",
+                table: "EvaluationRuns");
         }
     }
 }

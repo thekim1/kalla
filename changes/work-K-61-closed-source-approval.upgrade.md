@@ -4,4 +4,5 @@
   No release before this one has such sources, so this concerns only a deployment that ran a version in between. Ask
   the website's owner first: the approval records who agreed and when, and lasts 12 months. If the drawer lists other
   sources that fetch the same website, they stop fetching it.
-- The database migration adds columns and one function to the sources' table. It takes no noticeable time.
+- The database migration adds columns, checks, a function and three triggers around the sources' table, and a column to
+  the evaluation runs, which it fills. It takes no noticeable time.

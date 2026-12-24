@@ -64,6 +64,9 @@ the owner's agreement. An approval lasts 12 months. Another host, or other reade
 - **Content that is out of the answers isn't shown in the admin UI either:** not its text, previews of it, test questions
   that were generated from it, or answers of test runs that could use it. The titles and addresses of the pages stay in the
   department's own lists of documents, runs and reports, so that somebody can decide what to do with them.
+- **Deleting the source removes what was made from its pages too:** generated test questions and expected answers with the
+  pages, 14 days after the delete, and the stored answers of test runs in the first nightly maintenance after that. The
+  figures of the evaluations stay. What somebody asked an assistant in a chat has the assistant's own retention.
 - **Its hosts are reserved.** Only closed sources that are approved for a host fetch it. Every other source in every
   department is refused, also its checks, previews, redirects, sitemaps and the parts that a page shows from that host. A
   host is its name with or without `www.`; a sub-domain counts only when the source names it. A source that already

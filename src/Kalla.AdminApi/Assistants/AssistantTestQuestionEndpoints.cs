@@ -170,15 +170,11 @@ public static class AssistantTestQuestionEndpoints
     }
 
     /// <summary>
-    /// Whether the run answered while a source answered that is out of the answers now, in a knowledge base the tested version links. Which
+    /// Whether the run answered while a source answered that is out of the answers now, in a knowledge base the tested version linked then. Which
     /// documents an answer was made from is not stored, so none of the run's answers is shown until the source is approved again.
     /// </summary>
-    private static async Task<bool> WithheldSinceAsync(AdminContext admin, EvaluationRun run, CancellationToken ct)
-    {
-        var version = await admin.Db.AssistantVersions.AsNoTracking().SingleOrDefaultAsync(v => v.AssistantId == run.SubjectId && v.Number == run.SubjectVersion, ct);
-        return version is not null
-            && (await SourceApprovals.WithheldAsync(admin.Db, [.. version.LinkedCollectionIds().Distinct()], admin.Now, ct)).Values.Any(from => run.StartedAt <= from);
-    }
+    private static async Task<bool> WithheldSinceAsync(AdminContext admin, EvaluationRun run, CancellationToken ct) =>
+        (await SourceApprovals.WithheldAsync(admin.Db, run.LinkedCollectionIds, admin.Now, ct)).Values.Any(from => run.StartedAt <= from);
 
     private static ApiFaultException Invalid(string rule) => AdminFaults.Of(AdminErrorCodes.TestQuestionInvalid, new Dictionary<string, string> { ["rule"] = rule });
 
@@ -333,7 +329,8 @@ public sealed record TestRunSummary(
 /// <summary>
 /// One question in a run: the answer, the deterministic checks (<c>Checks</c>: the expected document cited and the expected
 /// phrase present, where the question had them; null when it had neither), the judge, and the change against the compared run.
-/// <see cref="Withheld"/>: the answer and the judge's note are left out, since the run could use content that is out of the answers now.
+/// <see cref="Withheld"/>: the answer and the judge's note are left out, since the run could use content that is out of the
+/// answers now, or was a closed source's that has been deleted.
 /// </summary>
 public sealed record TestResultDto(
     Guid QuestionId, string Question, string? Answer, bool? Checks, string? Verdict, string? JudgeNote, bool AsExpected, string? Change,
@@ -353,7 +350,8 @@ public sealed record TestResultDto(
             was is null || was == asExpected ? null : asExpected ? Better : Worse, q is null ? null : TestQuestionDto.Expected(q.ExpectedDocumentId, documents, linked),
             q?.ExpectedPhrase, q?.ExpectedBehaviour)
         {
-            Withheld = withheld,
+            // Neither an answer nor a note: they went with a deleted closed source (config.rag_clear_closed_answers).
+            Withheld = withheld || (r.Answer is null && r.JudgeNote is null),
         };
     }
 }

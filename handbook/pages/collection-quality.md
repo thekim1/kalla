@@ -120,7 +120,8 @@ notice above the list counts them, with *Show them*.
 
 A question whose document comes from a website that isn't open to everyone, and is out of the answers now, is also left out
 of the evaluation. Its expected answer is not shown and it can't be changed, and a generated question isn't shown at all,
-since it was made from the document. All of it is back when a platform administrator approves the website again.
+since it was made from the document. All of it is back when a platform administrator approves the website again. When
+such a page has been deleted for good, its expected answers and generated questions are too: the row stays, without its text.
 
 ### Add question
 

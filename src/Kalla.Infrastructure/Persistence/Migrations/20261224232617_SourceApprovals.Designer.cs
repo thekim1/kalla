@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261224220348_SourceApprovals")]
+    [Migration("20261224232617_SourceApprovals")]
     partial class SourceApprovals
     {
         /// <inheritdoc />
@@ -2605,6 +2605,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.PrimitiveCollection<Guid[]>("LinkedCollectionIds")
+                        .HasColumnType("uuid[]");
 
                     b.Property<int?>("Losses")
                         .HasColumnType("integer");

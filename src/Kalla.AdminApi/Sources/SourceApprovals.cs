@@ -162,10 +162,11 @@ public static class SourceApprovals
 
     /// <summary>
     /// The sources in <paramref name="collections"/> whose content is out of the answers, deleted ones too until their documents are purged: a
-    /// handful of rows, asked by the pages that show something made from documents. Each with the moment it left the answers.
+    /// handful of rows, asked by the pages that show something made from documents. Each with the moment it left the answers. Null: which
+    /// knowledge bases are meant is not known, so every one is.
     /// </summary>
-    internal static async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> WithheldAsync(RagDbContext db, IReadOnlyCollection<Guid> collections, DateTimeOffset now, CancellationToken ct) =>
-        (await db.Sources.AsNoTracking().Where(s => s.Closed && collections.Contains(s.CollectionId)).ToListAsync(ct))
+    internal static async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> WithheldAsync(RagDbContext db, IReadOnlyCollection<Guid>? collections, DateTimeOffset now, CancellationToken ct) =>
+        (await db.Sources.AsNoTracking().Where(s => s.Closed && (collections == null || collections.Contains(s.CollectionId))).ToListAsync(ct))
         .Where(s => s.WithheldFrom <= now).ToDictionary(s => s.Id, s => s.WithheldFrom!.Value);
 
     /// <summary>

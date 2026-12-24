@@ -72,6 +72,7 @@ internal static class ServingContentModel
             e.Property(x => x.Faithfulness).HasPrecision(5, 4);
             e.Property(x => x.CitationPrecision).HasPrecision(5, 4);
             e.Property(x => x.Variant).HasMaxLength(30).HasDefaultValue(EvaluationVariants.Hybrid);
+            e.Property(x => x.LinkedCollectionIds).HasColumnType("uuid[]");
             e.Property(x => x.PromptVersion).HasMaxLength(50);
             e.Property(x => x.ThresholdProposal).HasColumnType("jsonb");
             e.HasIndex(x => new { x.SetId, x.StartedAt }).IsDescending(false, true);

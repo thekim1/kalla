@@ -339,6 +339,7 @@ public sealed partial class AnswerEvaluationService(
             var run = new EvaluationRun
             {
                 SetId = null, Classification = assistant.Classification, Kind = EvaluationRunKinds.Answers, SubjectId = assistant.Id, SubjectVersion = version.Number,
+                LinkedCollectionIds = [.. version.LinkedCollectionIds().Distinct()],
                 ComparedRunId = compared, QuestionCount = questions, PromptVersion = AnswerJudge.PromptVersion, StartedAt = time.GetUtcNow(),
             };
             db.EvaluationRuns.Add(run);

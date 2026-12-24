@@ -112,11 +112,9 @@ public static class EvaluationEndpoints
                 {
                     var pattern = Like.Contains(q.Trim());
                     Guid[] sources = [.. withheld.Keys];
-                    var documents = admin.Db.Documents.AsNoTracking();
                     // Nothing is said of a text that isn't shown: a search doesn't find it either (QuestionTexts).
                     query = query.Where(x => EF.Functions.ILike(x.Question, pattern, Like.EscapeCharacter)
-                        && (x.Layer != EvaluationLayers.Generated || x.ExpectedDocumentIds.Length == 0
-                            || (documents.Any(d => x.ExpectedDocumentIds.Contains(d.Id)) && !documents.Any(d => x.ExpectedDocumentIds.Contains(d.Id) && sources.Contains(d.SourceId)))));
+                        && (x.Layer != EvaluationLayers.Generated || !admin.Db.Documents.Any(d => x.ExpectedDocumentIds.Contains(d.Id) && sources.Contains(d.SourceId))));
                 }
 
                 if (after is { } last)
@@ -246,9 +244,9 @@ public static class EvaluationEndpoints
                 var texts = await QuestionTexts.ReadAsync(admin.Db, await SourceApprovals.WithheldAsync(admin.Db, collections, admin.Now, ct),
                     results.SelectMany(r => r.ExpectedDocumentIds), ct);
                 // Those without their text last, in no order that tells of it.
-                return results.Select(r => (Result: r, Shown: texts.ShowsQuestion(r.Layer, r.ExpectedDocumentIds)))
-                    .OrderBy(r => !r.Shown).ThenBy(r => r.Shown ? Guid.Empty : r.Result.QuestionId).Select(x => (r: x.Result, x.Shown))
-                    .Select(x => new EvaluationResultDto(x.r.QuestionId, x.Shown ? x.r.Question : null, x.r.Layer, x.r.ExpectedRank, previous.GetValueOrDefault(x.r.QuestionId), x.r.Hit, x.r.Coverage,
+                return results.Select(r => (Result: r, Shown: texts.Shown(r.Layer, r.Question, r.ExpectedDocumentIds)))
+                    .OrderBy(r => r.Shown is null).ThenBy(r => r.Shown is null ? r.Result.QuestionId : Guid.Empty).Select(x => (r: x.Result, x.Shown))
+                    .Select(x => new EvaluationResultDto(x.r.QuestionId, x.Shown, x.r.Layer, x.r.ExpectedRank, previous.GetValueOrDefault(x.r.QuestionId), x.r.Hit, x.r.Coverage,
                     x.r.BestDistance, x.r.BestKeywordScore)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListEvaluationResults").WithSummary("A run's per-question ranks with the compared run's rank");
@@ -462,7 +460,7 @@ public sealed record EvaluationTrendLayerDto(string Layer, int Questions, decima
 public sealed record EvaluationOverview(bool HasSet, IReadOnlyList<QuestionCount> Questions, IReadOnlyList<EvaluationRunDto> LatestRuns);
 
 /// <summary>
-/// A question of the set. <see cref="Withheld"/>: its document is out of the answers, so the expected answer is left out, and the question too
+/// A question of the set. <see cref="Withheld"/>: its document is out of the answers, or was a closed source's and has been purged, so the expected answer is left out, and the question too
 /// (null) when it was generated from the document (<see cref="QuestionTexts"/>).
 /// </summary>
 public sealed record EvaluationQuestionDto(Guid Id, string Layer, string State, string? Question, string? ExpectedAnswer, IReadOnlyList<Guid> ExpectedDocumentIds,
@@ -473,28 +471,29 @@ public sealed record EvaluationQuestionDto(Guid Id, string Layer, string State, 
 
 /// <summary>
 /// What is shown of test questions whose document is out of the answers (Decisions "Sources that need a sign-in"): the expected answer says
-/// what the document says, and a generated question was made from it. A question that somebody wrote is that person's own. A generated question
-/// whose document has been purged isn't shown either: whose document it was can't be told any more.
+/// what the document says, and a generated question was made from it. A question that somebody wrote is that person's own. When a closed
+/// source's document is purged, the database clears both (<c>content.rag_clear_question_texts</c>), which leaves an empty question.
 /// </summary>
-internal sealed class QuestionTexts(IReadOnlySet<Guid> known, IReadOnlySet<Guid> withheld)
+internal sealed class QuestionTexts(IReadOnlySet<Guid> withheld)
 {
     public static async Task<QuestionTexts> ReadAsync(RagDbContext db, IReadOnlyDictionary<Guid, DateTimeOffset> sources, IEnumerable<Guid> documents, CancellationToken ct)
     {
-        Guid[] ids = [.. documents.Distinct()];
-        var rows = ids.Length == 0 ? [] : await db.Documents.AsNoTracking().Where(d => ids.Contains(d.Id)).Select(d => new { d.Id, d.SourceId }).ToListAsync(ct);
-        return new(rows.Select(r => r.Id).ToHashSet(), rows.Where(r => sources.ContainsKey(r.SourceId)).Select(r => r.Id).ToHashSet());
+        Guid[] ids = sources.Count == 0 ? [] : [.. documents.Distinct()];
+        Guid[] of = [.. sources.Keys];
+        return new(ids.Length == 0 ? new HashSet<Guid>()
+            : (await db.Documents.AsNoTracking().Where(d => ids.Contains(d.Id) && of.Contains(d.SourceId)).Select(d => d.Id).ToListAsync(ct)).ToHashSet());
     }
 
     public bool IsWithheld(IReadOnlyList<Guid> expected) => expected.Any(withheld.Contains);
 
-    public bool ShowsQuestion(string layer, IReadOnlyList<Guid> expected) =>
-        layer != EvaluationLayers.Generated || expected.Count == 0 || (expected.Any(known.Contains) && !IsWithheld(expected));
+    /// <summary>The question as it is shown; null: not at all.</summary>
+    public string? Shown(string layer, string question, IReadOnlyList<Guid> expected) =>
+        question.Length == 0 || (layer == EvaluationLayers.Generated && IsWithheld(expected)) ? null : question;
 
     public EvaluationQuestionDto Shown(EvaluationQuestionDto question)
     {
-        var shown = ShowsQuestion(question.Layer, question.ExpectedDocumentIds);
-        return shown && !IsWithheld(question.ExpectedDocumentIds) ? question
-            : question with { Question = shown ? question.Question : null, ExpectedAnswer = null, Withheld = true };
+        var shown = Shown(question.Layer, question.Question ?? "", question.ExpectedDocumentIds);
+        return shown is not null && !IsWithheld(question.ExpectedDocumentIds) ? question : question with { Question = shown, ExpectedAnswer = null, Withheld = true };
     }
 }
 
