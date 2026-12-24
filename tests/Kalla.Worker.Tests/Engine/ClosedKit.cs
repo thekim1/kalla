@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Kalla.Infrastructure.Config;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
@@ -117,6 +118,13 @@ internal sealed class ClosedKit : IAsyncDisposable
             SELECT DISTINCT ON ("Identity") * FROM content."RunItems" WHERE "RunId" = $1 ORDER BY "Identity", "CreatedAt" DESC, "Id" DESC) x
         WHERE x."Outcome" <> 'unchanged'
         """, runId);
+
+    /// <summary>Waits until the worker has read the config version the database has now.</summary>
+    public static async Task HeardAsync(RagDatabaseFixture database, WorkerHost worker)
+    {
+        var version = await Sql.ScalarAsync<long>(database.Connection(null), """SELECT "Version" FROM config."ConfigVersion" """);
+        await Commands.WaitUntilAsync(() => Task.FromResult(worker.Services.GetRequiredService<ConfigVersionState>().Version >= version), TimeSpan.FromSeconds(30));
+    }
 
     public async ValueTask DisposeAsync()
     {

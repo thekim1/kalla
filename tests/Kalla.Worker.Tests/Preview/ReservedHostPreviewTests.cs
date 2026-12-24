@@ -1,0 +1,104 @@
+using System.Text.Json;
+using Kalla.Domain.Entities;
+using Kalla.Domain.Ports;
+using Kalla.Pipelines.Jobs;
+using Kalla.Pipelines.Json;
+using Kalla.Pipelines.Sources;
+using Kalla.TestKit;
+using Kalla.Worker.Tests.Connectors;
+using Kalla.Worker.Tests.Engine;
+using Kalla.Worker.Tests.Processing;
+
+namespace Kalla.Worker.Tests.Preview;
+
+/// <summary>
+/// The worker refuses a check, a preview and a learning sample of a reserved host by itself (Decisions "Sources that need a sign-in"),
+/// whatever the admin API let through: they ask for the source of their job, and for nobody without one. The server counts what reached it.
+/// </summary>
+[Collection(RagDatabaseGroup2.Name)]
+public sealed class ReservedHostPreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
+{
+    [Fact]
+    public async Task A_check_a_preview_and_a_learning_ask_a_reserved_host_only_for_the_source_that_is_approved_for_it()
+    {
+        await using var kit = await ClosedKit.StartAsync(database);
+        kit.Pages[ClosedKit.ClosedHost + "/"] = ["/a"];
+        kit.Pages[ClosedKit.ClosedHost + "/a"] = [];
+        kit.Pages[TestSite.Host + "/"] = [];
+        var closed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { kit.Closed("/") } });
+        var other = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { kit.Open("/"), kit.Closed("/") } });
+        await ClosedKit.MarkAsync(database, closed);
+        await ClosedKit.ApproveAsync(database, closed, [ClosedKit.ClosedHost]);
+        await using var worker = await kit.StartWorkerAsync(database, gateway, BlobRoot);
+        await ClosedKit.HeardAsync(database, worker);
+        try
+        {
+            async Task<PreflightResult> CheckAsync(SourceSeed seed, Guid? source, string type = "crawl") => await ResultAsync<PreflightResult>(seed, new PreflightPayload
+            {
+                CollectionId = seed.CollectionId, SourceId = source, SourceType = type,
+                Settings = type == "crawl" ? JsonSerializer.SerializeToElement(new { startUrls = new[] { kit.Closed("/") } })
+                    : JsonSerializer.SerializeToElement(new { urls = new[] { kit.Closed("/"), kit.Closed("/a") } }),
+            });
+            async Task<PreviewStageResult> PreviewAsync(SourceSeed seed, Guid? source) => (await ResultAsync<StagePreviewResult>(seed, new StagePreviewPayload
+            {
+                PipelineVersionId = seed.VersionId, CollectionId = seed.CollectionId, SourceId = source, Urls = [kit.Closed("/a")], Sitemaps = [kit.Closed("/hemlig.xml")],
+            })).Documents.ShouldHaveSingleItem().Stages.Single(s => s.Stage == "fetch");
+            async Task RefusedAsync(SourceSeed seed, Guid? source, string reason)
+            {
+                foreach (var type in new[] { "crawl", "url-list" })
+                {
+                    var check = await CheckAsync(seed, source, type);
+                    check.State.ShouldBe(PreflightState.Fail, type);
+                    check.Checks.ShouldContain(c => c.Check == "egress" && c.Code == reason, type);
+                    check.Checks.ShouldNotContain(c => c.State == PreflightState.Pass && (c.Check == "reachability" || c.Check == "robots" || c.Check == "sitemaps"), type);
+                }
+
+                var fetch = await PreviewAsync(seed, source);
+                (fetch.State, fetch.Error).ShouldBe((PreviewStageState.Failed, reason));
+                (await RowAsync(seed, new SiteProfileLearnPayload { Url = kit.Closed("/"), SourceId = source, Sitemaps = [kit.Closed("/hemlig.xml")] }))
+                    .ShouldBe((JobStates.Failed, "site_profile.no_sample", null));
+                kit.ClosedHits.ShouldBeEmpty();
+            }
+
+            // For a form that isn't saved, and for another source, whose settings name the host.
+            await RefusedAsync(closed, null, HostRefusals.Reserved);
+            await RefusedAsync(other, other.SourceId, HostRefusals.Reserved);
+
+            // For the approved source, as any other website.
+            var passed = await CheckAsync(closed, closed.SourceId);
+            passed.Checks.ShouldContain(c => c.Check == "reachability" && c.State == PreflightState.Pass && c.Code == "http.200");
+            (await PreviewAsync(closed, closed.SourceId)).State.ShouldBe(PreviewStageState.Succeeded);
+            kit.ClosedHits.ShouldNotBeEmpty();
+
+            // And no longer when its approval has ended: the host stays reserved, also for the source itself.
+            await ClosedKit.EndAsync(database, closed);
+            await ClosedKit.HeardAsync(database, worker);
+            kit.ClosedHits.Clear();
+            await RefusedAsync(closed, closed.SourceId, HostRefusals.NotApproved);
+            await RefusedAsync(closed, null, HostRefusals.Reserved);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, closed);
+            await EngineKit.PauseAsync(database, other);
+        }
+    }
+
+    private async Task<T> ResultAsync<T>(SourceSeed seed, object payload)
+    {
+        var (state, error, result) = await RowAsync(seed, payload);
+        (state, error).ShouldBe((JobStates.Succeeded, (string?)null));
+        using var json = JsonDocument.Parse(result!);
+        return ContractJson.Deserialize<T>(json.RootElement);
+    }
+
+    private async Task<(string State, string? Error, string? Result)> RowAsync(SourceSeed seed, object payload)
+    {
+        var job = new JobRequest(JobClasses.Preview, seed.DepartmentId, seed.Classification, JsonSerializer.Serialize(payload, payload.GetType(), ContractJson.Options));
+        (await database.Queue(RagDatabase.Admin).EnqueueAsync([job], null, Ct)).ShouldContain(job.Id);
+        await Commands.WaitUntilAsync(async () => (await Sql.JobAsync(database.Connection(null), job.Id)).State is JobStates.Succeeded or JobStates.Failed or JobStates.Dead,
+            TimeSpan.FromSeconds(90));
+        var row = await Sql.JobAsync(database.Connection(null), job.Id);
+        return (row.State, row.LastError, row.Result);
+    }
+}

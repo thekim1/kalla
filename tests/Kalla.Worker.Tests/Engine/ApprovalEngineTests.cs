@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -238,7 +237,7 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
             (await RunAsync(other)).Counters.Added.ShouldBe(5);
             await ClosedKit.MarkAsync(database, closed);
             await ClosedKit.ApproveAsync(database, closed, [Host]);
-            await HeardAsync(worker);
+            await ClosedKit.HeardAsync(database, worker);
             // The site closed before it was approved: its pages had failed often enough to go at the next look.
             await Sql.ExecuteAsync(database.Connection(null), """
                 UPDATE content."Documents" SET "ConsecutiveFailures" = 7, "LastSeenAt" = now() - interval '30 days' WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%closed.test%'
@@ -315,13 +314,6 @@ public sealed class ApprovalEngineTests(RagDatabaseFixture database, FakeGateway
             await EngineKit.PauseAsync(database, one);
             await EngineKit.PauseAsync(database, two);
         }
-    }
-
-    /// <summary>Waits until the worker has read the config version the database has now.</summary>
-    private async Task HeardAsync(WorkerHost worker)
-    {
-        var version = await Sql.ScalarAsync<long>(database.Connection(null), """SELECT "Version" FROM config."ConfigVersion" """);
-        await Commands.WaitUntilAsync(() => Task.FromResult(worker.Services.GetRequiredService<ConfigVersionState>().Version >= version), TimeSpan.FromSeconds(30));
     }
 
     private async Task<(Guid Id, RunCounters Counters)> RunAsync(SourceSeed seed)

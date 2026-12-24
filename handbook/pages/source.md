@@ -167,7 +167,7 @@ websites, who can read the pages, and that the owner agrees* and select *Approve
 
 No other source can fetch an approved website, in any department. When other sources fetch it today, the drawer names
 them under *Other sources fetch the website today*, and pages that are already public above that. Those sources stop
-fetching it, and keep the pages they have. Tick *These sources stop fetching the website* to go on. When another source has
+fetching it, and keep the pages they have. Tick *These sources stop fetching the website.* to go on. When another source has
 come meanwhile, nothing is saved and the list is read again
 ([host_in_use](../reference/error-codes.md#host_in_use)).
 
