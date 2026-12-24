@@ -8,6 +8,7 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
+using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Sources;
@@ -179,7 +180,8 @@ public static class UploadEndpoints
         // batch whose manifest re-adds each deleted slot with its own name, size and hash, so the worker's sync treats it as an
         // add on a deleted slot (a restore), fetches the kept upload blob again and revives the document. Platform admin, as the
         // UI's "the platform team can bring them back" says.
-        api.MapPost("/sources/{id:guid}/files/restore", async (Guid id, FileRestoreRequest request, AdminContext admin, IBlobStore blobs, CancellationToken ct) =>
+        api.MapPost("/sources/{id:guid}/files/restore", async (Guid id, FileRestoreRequest request, AdminContext admin, IBlobStore blobs, JobDatabase database,
+                CancellationToken ct) =>
             {
                 var source = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 if (source.Type != Domain.Entities.SourceTypes.Upload)
@@ -193,6 +195,8 @@ public static class UploadEndpoints
                     throw AdminFaults.Field("uploadIds", AdminErrorCodes.InvalidValue);
                 }
 
+                // From the look in the store to the sync's job, so that the worker's purge takes nothing between them.
+                await using var held = await UploadSlotLock.HoldAsync(database, ids, ct);
                 var since = admin.Now - RestoreGrace;
                 var slots = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == source.Id && ids.Contains(u.Id)).ToListAsync(ct);
                 // An e-mail's attachment comes back with its e-mail (connectors design §10).
@@ -311,7 +315,8 @@ public static class UploadEndpoints
             // This request alone may be large (to-verify #32): the endpoint middleware sets Kestrel's limit from the metadata.
             .WithMetadata(new FileRequestSizeLimit());
 
-        batches.MapPost("/{batchId:guid}/commit", async (Guid batchId, UploadCommitRequest request, AdminContext admin, IBlobStore blobs, CancellationToken ct) =>
+        batches.MapPost("/{batchId:guid}/commit", async (Guid batchId, UploadCommitRequest request, AdminContext admin, IBlobStore blobs, JobDatabase database,
+                CancellationToken ct) =>
             {
                 var (_, source) = await OpenAsync(admin, blobs, batchId, ct);
                 var files = new List<StagedFile>();
@@ -350,7 +355,9 @@ public static class UploadEndpoints
                     throw AdminFaults.Of(AdminErrorCodes.UploadBatchTooLarge);
                 }
 
-                // Promote each staged file to its slot's key (write-once; a retried commit finds them in place).
+                // Promote each staged file to its slot's key (write-once; a retried commit finds them in place, and so does an earlier version put
+                // back: its slot is held until the sync's job is written, so that the worker's purge takes nothing meanwhile).
+                await using var held = await UploadSlotLock.HoldAsync(database, files.Select(f => f.UploadId), ct);
                 foreach (var file in files)
                 {
                     var target = SlotKey(source.Id, file.UploadId, file.Sha256);

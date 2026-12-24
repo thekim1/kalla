@@ -17,9 +17,9 @@ public sealed record PurgeResult(long Purged, long Kept);
 /// re-created) is <b>never purged</b>: its tombstone is dropped. Otherwise the blob is deleted (idempotent) and then its row.
 /// The reference checks by area: <c>raw/</c> a document of that level and content hash (soft-deleted ones count: they may be
 /// revived), <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
-/// prefix: its ranges go with it), <c>uploads/</c> the live slot, or a document of it, with that hash, <c>quarantine/</c> its
-/// <c>QuarantinedFiles</c> row. For the last two a copy that names a level (<see cref="LevelBlobKeys"/>) is used while its slot,
-/// document or row has that level, and the blob without one while one of them has a level no copy is stored at.
+/// prefix: its ranges go with it), <c>uploads/</c> the rule of <see cref="UploadUse"/>, and also an upload whose sync has not ended, which may
+/// have put the same bytes in the slot again (its commit holds the slot, <see cref="UploadSlotLock"/>, so it is not missed), <c>quarantine/</c>
+/// its <c>QuarantinedFiles</c> row. For the last two <see cref="UploadUse.Reads"/> says which copy is the one read (<see cref="LevelBlobKeys"/>).
 /// </summary>
 public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blobs, EngineSettings settings, ILogger<BlobPurgeSweep> logger)
 {
@@ -31,6 +31,12 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
         SELECT "Key" FROM content."BlobTombstones" WHERE "DeletedAt" < now() - make_interval(days => $1)
         ORDER BY "DeletedAt" LIMIT $2 FOR UPDATE SKIP LOCKED
         """;
+
+    private const string RawSql = """SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)""";
+
+    private const string OutputSql = """SELECT EXISTS (SELECT 1 FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2)""";
+
+    private const string QuarantinedSql = """SELECT DISTINCT "Classification" FROM content."QuarantinedFiles" WHERE "SourceId" = $1 AND "Sha256" = $2""";
 
     private const string DeleteRowsSql = """DELETE FROM content."BlobTombstones" WHERE "Key" = ANY($1)""";
 
@@ -60,9 +66,17 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
                 }
             }
 
+            // The slots first, then what is on its way to them, then each file's use: a commit that is not seen here waits for this transaction.
+            IReadOnlySet<Guid> committed = new HashSet<Guid>();
+            if (keys.Select(UploadFile.Of).OfType<UploadFile>().Select(f => f.SlotId).ToList() is { Count: > 0 } slots)
+            {
+                await UploadSlotLock.TakeAsync(connection, transaction, slots, cancellationToken);
+                committed = await UploadUse.CommittedAsync(connection, transaction, cancellationToken);
+            }
+
             foreach (var key in keys)
             {
-                if (await ReferencedAsync(connection, transaction, key, cancellationToken))
+                if (await ReferencedAsync(connection, transaction, key, committed, cancellationToken))
                 {
                     kept++;
                     LogKept(logger, key);
@@ -114,62 +128,43 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     }
 
     /// <summary>Whether a row still references the key (see the class remarks); an unparsable key is unreferenced.</summary>
-    private async Task<bool> ReferencedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string key, CancellationToken cancellationToken)
+    private async Task<bool> ReferencedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string key, IReadOnlySet<Guid> committed,
+        CancellationToken cancellationToken)
     {
-        var parts = key.Split('/');
-        (string Sql, NpgsqlParameter[] Parameters)? check = parts switch
+        if (UploadFile.Of(key) is { } file)
         {
-            ["raw", var level, var file] when Hash(file) is { } hash =>
-                ("""SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)""", [Db.P(level), Db.P(hash)]),
-            ["stages", var level, _, var file] when Hash(file) is { } cacheKey =>
-                ("""SELECT EXISTS (SELECT 1 FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2)""", [Db.P(cacheKey), Db.P(level)]),
-            ["parse", var level, var prefix, ..] when Hash(prefix) is { } cacheKey =>
-                ("""SELECT EXISTS (SELECT 1 FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2)""", [Db.P(cacheKey), Db.P(level)]),
-            _ => null,
-        };
-        (string Sql, NpgsqlParameter[] Parameters)? levels = parts switch
-        {
-            // The identity's hash is its document's index; an upload's identity is upload:{slot}.
-            ["uploads", var source, var slot, var file] when Guid.TryParse(source, out var sourceId) && Guid.TryParse(slot, out var slotId) && Hash(file) is { } sha =>
-                ("""
-                    SELECT "Classification" FROM content."Uploads" WHERE "Id" = $1 AND "SourceId" = $2 AND "Sha256" = $3 AND "DeletedAt" IS NULL
-                    UNION
-                    SELECT "Classification" FROM content."Documents"
-                     WHERE "SourceId" = $2 AND "IdentityKind" = 'upload' AND "IdentityHash" = $4 AND "ContentHash" = $3
-                    """, [Db.P(slotId), Db.P(sourceId), Db.P(sha), Db.P(EngineText.IdentityHash($"upload:{slotId:D}"))]),
-            ["quarantine", var source, var file] when Guid.TryParse(source, out var sourceId) && Hash(file) is { } sha =>
-                ("""SELECT DISTINCT "Classification" FROM content."QuarantinedFiles" WHERE "SourceId" = $1 AND "Sha256" = $2""", [Db.P(sourceId), Db.P(sha)]),
-            _ => null,
-        };
-        if (levels is { } used)
-        {
-            var found = new List<string>();
-            await using (var read = new NpgsqlCommand(used.Sql, connection, transaction))
-            {
-                read.Parameters.AddRange(used.Parameters);
-                await using var reader = await read.ExecuteReaderAsync(cancellationToken);
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    found.Add(reader.GetString(0));
-                }
-            }
-
-            if (LevelBlobKeys.LevelOf(parts[^1]) is { } named)
-            {
-                return found.Contains(named);
-            }
-
-            foreach (var level in found)
-            {
-                if (!await blobs.ExistsAsync(LevelBlobKeys.At(new BlobKey(key), level), cancellationToken))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return committed.Contains(file.SourceId) ||
+                await IsReadAsync(await UploadUse.OfAsync(connection, transaction, file, cancellationToken), key, file.Level, cancellationToken);
         }
 
+        if (UploadFile.ManifestOf(key) is { } manifestOf)
+        {
+            return await UploadUse.IsLiveAsync(connection, transaction, manifestOf, cancellationToken);
+        }
+
+        var parts = key.Split('/');
+        if (parts is ["quarantine", var source, var name] && Guid.TryParse(source, out var sourceId) && Hash(name) is { } sha)
+        {
+            var levels = new HashSet<string>(StringComparer.Ordinal);
+            await using (var read = new NpgsqlCommand(QuarantinedSql, connection, transaction) { Parameters = { Db.P(sourceId), Db.P(sha) } })
+            await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    levels.Add(reader.GetString(0));
+                }
+            }
+
+            return await IsReadAsync(levels, key, LevelBlobKeys.LevelOf(name) ?? string.Empty, cancellationToken);
+        }
+
+        (string Sql, NpgsqlParameter[] Parameters)? check = parts switch
+        {
+            ["raw", var level, var content] when Hash(content) is { } hash => (RawSql, [Db.P(level), Db.P(hash)]),
+            ["stages", var level, _, var output] when Hash(output) is { } cacheKey => (OutputSql, [Db.P(cacheKey), Db.P(level)]),
+            ["parse", var level, var prefix, ..] when Hash(prefix) is { } cacheKey => (OutputSql, [Db.P(cacheKey), Db.P(level)]),
+            _ => null,
+        };
         if (check is not { } query)
         {
             return false;
@@ -178,6 +173,27 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
         await using var command = new NpgsqlCommand(query.Sql, connection, transaction);
         command.Parameters.AddRange(query.Parameters);
         return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    /// <summary>Whether <paramref name="key"/>, the copy at <paramref name="level"/> (empty: the blob without one), is the one read at one of <paramref name="levels"/>.</summary>
+    private async Task<bool> IsReadAsync(IReadOnlySet<string> levels, string key, string level, CancellationToken cancellationToken)
+    {
+        if (levels.Count == 0)
+        {
+            return false;
+        }
+
+        var plain = new BlobKey(level.Length == 0 ? key : key[..^(level.Length + 1)]);
+        var stored = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var copy in Domain.Classification.All.Append(string.Empty))
+        {
+            if (await blobs.ExistsAsync(copy.Length == 0 ? plain : LevelBlobKeys.At(plain, copy), cancellationToken))
+            {
+                stored.Add(copy);
+            }
+        }
+
+        return UploadUse.Reads(levels, stored, level);
     }
 
     /// <summary>The 32-byte hash a key segment starts with (<c>{hex}</c>, <c>{hex}.json.gz</c>, <c>{hex}.links.json.gz</c>), or null.</summary>

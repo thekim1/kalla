@@ -32,7 +32,6 @@ internal sealed class UploadSource(
     DocumentStore documents,
     FileLevels levels,
     LevelCatchUp catchUp,
-    IBlobStore blobs,
     IJobQueue queue,
     JobDatabase database,
     TimeProvider time)
@@ -94,8 +93,7 @@ internal sealed class UploadSource(
     /// <summary>
     /// A sync without a batch: one <c>fetch</c> job for each live slot that has something to move (<see cref="LevelCatchUp"/>), or is not
     /// processed to its end. A file that the last such sync could not read is not tried again: it is in this run's report as it was in that one's.
-    /// What the store has of the source and no live slot holds, an earlier version of a file or a deleted one, is tombstoned: it was
-    /// stored at a level the source may have left. A file restored meanwhile is there for longer than it can be restored.
+    /// An earlier version of a file and a deleted one are not moved: they go when nothing uses them (<see cref="UnusedUploads"/>).
     /// </summary>
     private async Task<JobResult> ListBehindAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
@@ -123,24 +121,8 @@ internal sealed class UploadSource(
             await queue.EnqueueAsync(jobs, null, cancellationToken);
         }
 
-        await LeaveUnheldAsync(source, all, cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
         return new JobResult.Success();
-    }
-
-    private async Task LeaveUnheldAsync(SourceContext source, IReadOnlyList<UploadSlot> all, CancellationToken cancellationToken)
-    {
-        var held = all.Where(s => s.DeletedAt is null).Select(s => $"{s.Id:D}/{s.Sha256}").ToHashSet(StringComparer.Ordinal);
-        var left = new List<string>();
-        await foreach (var blob in blobs.ListAsync(new BlobKey($"uploads/{source.SourceId:D}"), cancellationToken))
-        {
-            if (blob.Key.Value.Split('/') is [_, _, var slot and not "batches", var file] && !held.Contains($"{slot}/{file.Split('.')[0]}"))
-            {
-                left.Add(blob.Key.Value);
-            }
-        }
-
-        await SourceLevels.TombstoneAsync(database, left, SourceLevels.Reclassified, time.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>

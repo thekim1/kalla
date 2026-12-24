@@ -892,6 +892,6 @@ public sealed class BlobTombstone
 
     public DateTimeOffset DeletedAt { get; set; }
 
-    /// <summary>Short code: <c>upload.replaced</c>, <c>upload.deleted</c>, <c>retention.quarantine</c>, ….</summary>
+    /// <summary>Short code: <c>upload.unused</c>, <c>source.deleted</c>, <c>document.purged</c>, ….</summary>
     public string? Reason { get; set; }
 }
