@@ -29,7 +29,7 @@ internal sealed record EvaluationQuestionRow(Guid Id, EvaluationLayer Layer, str
 
 /// <summary>
 /// The collection under evaluation: its level, department, profile and resolved retrieval settings (knowledge design
-/// §12.1), its live sources' compiled <c>demote</c> patterns (§6.5), and its set's active questions, <c>human</c> first
+/// §12.1), its sources whose content is out of the answers, its live sources' compiled <c>demote</c> patterns (§6.5), and its set's active questions, <c>human</c> first
 /// (processing design §13.4), and its assigned gateway key, which the run's model calls run as (engine design §7.7; null: the
 /// worker's credential key). <see cref="Questions"/> are the questions the run searches; <see cref="Gone"/> are those whose
 /// expected document is gone, left out of every run and counted as <c>documentGone</c> (processing design §13.3).
@@ -43,6 +43,7 @@ internal sealed record EvaluationTarget(
     EmbeddingProfileRecord Profile,
     RetrievalPlatformSettings Platform,
     RetrievalSettings Settings,
+    IReadOnlyList<Guid> Withheld,
     IReadOnlyDictionary<Guid, IReadOnlyList<DemotePattern>> Demote,
     Guid? SetId,
     IReadOnlyList<EvaluationQuestionRow> Questions,
@@ -63,7 +64,7 @@ internal sealed record EvaluationTarget(
     /// settings; demote is source config, so candidate settings keep it).
     /// </summary>
     public SearchScope Scope(RetrievalSettings settings) =>
-        new(Profile.Id, Profile.Dimensions, [new CollectionInScope(CollectionId, settings)], Domain.Classification.All, Platform) { Demote = Demote };
+        new(Profile.Id, Profile.Dimensions, [new CollectionInScope(CollectionId, settings)], Domain.Classification.All, Platform) { Withheld = Withheld, Demote = Demote };
 }
 
 /// <summary>A finished earlier run to compare with: its id and, per answerable question, the rank it found (null: not found).</summary>
@@ -77,7 +78,7 @@ internal sealed record EvaluationRunRecord(EvaluationRun Run, IReadOnlyList<Eval
 /// collection, its settings and profile, the set's questions, earlier runs, and the runs a job writes in the same
 /// transaction as its completion (engine design §7.6), so a retried job never leaves half a run.
 /// </summary>
-internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileStore profiles)
+internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileStore profiles, TimeProvider time)
 {
     private const string CollectionSql = """
         SELECT c."Classification", c."DepartmentId", c."PublishedAt", c."EmbeddingProfileId", c."RetrievalSettings"::text,
@@ -104,11 +105,12 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
         """;
 
     // Human first (reports lead with the gold set), then in creation order (UUIDv7 ids): a fixed order per set. A question's
-    // expected document is gone when its row has DeletedAt set or is purged (processing design §13.3).
+    // expected document is gone when its row has DeletedAt set or is purged (processing design §13.3), and while its source's content
+    // is out of the answers ($2): the questions come back with it.
     private const string QuestionsSql = $"""
         SELECT q."Id", q."Layer", q."Question", q."ExpectedDocumentIds", q."State" = '{EvaluationQuestionStates.Stale}' AS "Stale",
                EXISTS (SELECT 1 FROM unnest(q."ExpectedDocumentIds") AS e("Id") LEFT JOIN content."Documents" d ON d."Id" = e."Id"
-                       WHERE d."Id" IS NULL OR d."DeletedAt" IS NOT NULL) AS "DocumentGone"
+                       WHERE d."Id" IS NULL OR d."DeletedAt" IS NOT NULL OR d."SourceId" = ANY($2)) AS "DocumentGone"
         FROM content."EvaluationQuestions" q
         WHERE q."SetId" = $1 AND q."Layer" IN ('{EvaluationLayers.Human}', '{EvaluationLayers.Generated}') AND {RunQuestionFilter}
         ORDER BY (q."Layer" = '{EvaluationLayers.Human}') DESC, q."Id"
@@ -209,8 +211,9 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
         }
 
         var demote = await DemoteAsync(collectionId, cancellationToken);
-        var questions = setId is { } set ? await QuestionsAsync(set, cancellationToken) : [];
-        return new EvaluationTarget(collectionId, classification, department, gatewayKeyId, publishedAt, profile, platform, settings, demote, setId,
+        var withheld = await WithheldSources.OfAsync(database, collectionId, time.GetUtcNow(), cancellationToken);
+        var questions = setId is { } set ? await QuestionsAsync(set, withheld, cancellationToken) : [];
+        return new EvaluationTarget(collectionId, classification, department, gatewayKeyId, publishedAt, profile, platform, settings, withheld, demote, setId,
             [.. questions.Where(q => !q.DocumentGone)], [.. questions.Where(q => q.DocumentGone)]);
     }
 
@@ -346,10 +349,10 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
         return bySource;
     }
 
-    private async Task<IReadOnlyList<EvaluationQuestionRow>> QuestionsAsync(Guid setId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<EvaluationQuestionRow>> QuestionsAsync(Guid setId, IReadOnlyList<Guid> withheld, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(QuestionsSql, connection) { Parameters = { Db.P(setId) } };
+        await using var command = new NpgsqlCommand(QuestionsSql, connection) { Parameters = { Db.P(setId), Db.P(withheld.ToArray()) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var questions = new List<EvaluationQuestionRow>();
         while (await reader.ReadAsync(cancellationToken))

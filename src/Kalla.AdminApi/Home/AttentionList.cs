@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Admin;
 using Kalla.Pipelines.Definitions;
+using Kalla.Pipelines.Sources;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
@@ -15,6 +17,7 @@ using Kalla.AdminApi.Organisation;
 using Kalla.AdminApi.Pipelines;
 using Kalla.AdminApi.Reports;
 using Kalla.AdminApi.Settings;
+using Kalla.AdminApi.Sources;
 using Kalla.AdminApi.ToolServers;
 
 namespace Kalla.AdminApi.Home;
@@ -90,6 +93,18 @@ public static class AttentionKinds
 
     /// <summary>A tool server's definitions waiting for an approval the caller can give (tools design §4.5; B-98).</summary>
     public const string ToolApprovals = "tool_approvals";
+
+    /// <summary>A website that isn't open to everyone waits for a platform admin's approval; nothing is fetched from it. Administrators.</summary>
+    public const string ClosedWaiting = "closed_waiting";
+
+    /// <summary>The approval of such a website ends within 30 days. Administrators.</summary>
+    public const string ClosedEnding = "closed_ending";
+
+    /// <summary>The approval of such a website has ended: nothing is fetched, and its content leaves, or has left, the answers. Administrators.</summary>
+    public const string ClosedEnded = "closed_ended";
+
+    /// <summary>A source skips addresses whose host belongs to a website that isn't open to everyone.</summary>
+    public const string HostReserved = "host_reserved";
 
     /// <summary>A part of the platform unhealthy, or silent for 2 minutes and not replaced by a newer instance (Platform → Health); platform admins.</summary>
     public const string PlatformHealth = "platform_health";
@@ -173,6 +188,8 @@ public static class AttentionList
         items.AddRange(await PersonalDataPublicAsync(admin, ct));
         items.AddRange(await SourceRunsAsync(admin, ct));
         items.AddRange(await SourceIncompleteAsync(admin, ct));
+        items.AddRange(await ClosedSourcesAsync(admin, ct));
+        items.AddRange(await HostsReservedAsync(admin, ct));
         items.AddRange(await GatewayKeysAsync(admin, ct));
         items.AddRange(await TemplatesAsync(admin, ct));
         items.AddRange(await AssistantTestsAsync(admin, ct));
@@ -208,6 +225,9 @@ public static class AttentionList
         join c in CollectionEndpoints.Scoped(admin).AsNoTracking() on s.CollectionId equals c.Id
         where s.DeletedAt == null
         select new ScopedSource { Id = s.Id, Name = s.Name, CollectionId = c.Id, CollectionName = c.Name, DepartmentId = c.DepartmentId };
+
+    /// <summary>How many addresses a source's latest finished run skipped because their host is reserved.</summary>
+    private sealed record SkippedPages(Guid SourceId, int Pages);
 
     /// <summary>Set by an object initializer, so EF can compose further queries on its members.</summary>
     private sealed class ScopedSource
@@ -346,6 +366,83 @@ public static class AttentionList
                 return new AttentionItem(AttentionKinds.SourceIncomplete, AttentionObjects.Source, s.Id, s.Name, s.DepartmentId, g.Min(r => r.StartedAt),
                     Details(("runId", latest.RunId), ("collectionId", s.CollectionId), ("collectionName", s.CollectionName), ("runs", threshold)));
             }),
+        ];
+    }
+
+    /// <summary>
+    /// The closed sources in scope whose approval an administrator has to see to: none yet, or none for what the source is now; ending within
+    /// <see cref="SourceApprovalTerms.RemindBefore"/>; or ended, with the day the content leaves the answers. For whoever can act on it: the
+    /// department's administrators ask for it, the platform admins give it.
+    /// </summary>
+    private static async Task<List<AttentionItem>> ClosedSourcesAsync(AdminContext admin, CancellationToken ct)
+    {
+        if (!admin.Holds(AdminPolicies.Manage))
+        {
+            return [];
+        }
+
+        var rows = await (from s in admin.Db.Sources.AsNoTracking()
+                          join c in CollectionEndpoints.Scoped(admin).AsNoTracking() on s.CollectionId equals c.Id
+                          where s.Closed && s.DeletedAt == null
+                          orderby s.ClosedAt
+                          select new { Source = s, CollectionName = c.Name, c.DepartmentId }).ToListAsync(ct);
+        List<AttentionItem> items = [];
+        foreach (var row in rows)
+        {
+            var s = row.Source;
+            var state = SourceApprovals.StateOf(s, admin.Now)!;
+            var (kind, since) = state switch
+            {
+                SourceApprovalStates.Waiting => (AttentionKinds.ClosedWaiting, s.ClosedAt),
+                SourceApprovalStates.Changed => (AttentionKinds.ClosedWaiting, s.UpdatedAt),
+                SourceApprovalStates.Ended or SourceApprovalStates.Withheld => (AttentionKinds.ClosedEnded, s.ApprovedUntil),
+                _ when s.ApprovedUntil - admin.Now <= SourceApprovalTerms.RemindBefore => (AttentionKinds.ClosedEnding, (DateTimeOffset?)null),
+                _ => (null, null),
+            };
+            if (kind is not null)
+            {
+                items.Add(new AttentionItem(kind, AttentionObjects.Source, s.Id, s.Name, row.DepartmentId, since,
+                    Details(("collectionId", s.CollectionId), ("collectionName", row.CollectionName), ("state", state),
+                        ("until", s.ApprovedUntil?.ToString("O", CultureInfo.InvariantCulture)),
+                        ("withheldFrom", SourceApprovalTerms.WithheldAfter(s.ApprovedUntil)?.ToString("O", CultureInfo.InvariantCulture)))));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// The sources in scope that skip a reserved host: those whose settings name one, and those whose latest finished run met one another way (a
+    /// link, a redirect). Nothing is read but the closed sources while no host is reserved.
+    /// </summary>
+    private static async Task<List<AttentionItem>> HostsReservedAsync(AdminContext admin, CancellationToken ct)
+    {
+        var reservations = await SourceApprovals.ReservationsAsync(admin.Db, ct);
+        if (reservations.Hosts.Count == 0)
+        {
+            return [];
+        }
+
+        var skipped = await admin.Db.Database.SqlQuery<SkippedPages>($"""
+            SELECT s."Id" AS "SourceId", r."Pages" FROM config."Sources" s
+            CROSS JOIN LATERAL (SELECT (x."Report" ->> 'hostReserved')::int AS "Pages" FROM content."Runs" x
+                                 WHERE x."SourceId" = s."Id" AND x."Kind" = 'sync' AND x."State" NOT IN ('running', 'cancelled')
+                                 ORDER BY x."StartedAt" DESC LIMIT 1) r
+            WHERE s."DeletedAt" IS NULL AND s."Type" <> 'upload' AND r."Pages" > 0
+            """).ToDictionaryAsync(r => r.SourceId, r => r.Pages, ct);
+        var rows = await (from s in admin.Db.Sources.AsNoTracking()
+                          join c in CollectionEndpoints.Scoped(admin).AsNoTracking() on s.CollectionId equals c.Id
+                          where s.DeletedAt == null && s.Type != Kalla.Domain.Entities.SourceTypes.Upload
+                          orderby s.Name, s.Id
+                          select new { s.Id, s.Name, s.Settings, s.CollectionId, CollectionName = c.Name, c.DepartmentId }).ToListAsync(ct);
+        return
+        [
+            .. from r in rows
+               let hosts = reservations.Skipped(r.Settings, r.Id, admin.Now)
+               let pages = skipped.TryGetValue(r.Id, out var n) ? n : (int?)null
+               where hosts.Count > 0 || (pages is not null && reservations.MayFetch(r.Id, admin.Now))
+               select new AttentionItem(AttentionKinds.HostReserved, AttentionObjects.Source, r.Id, r.Name, r.DepartmentId, null,
+                   Details(("collectionId", r.CollectionId), ("collectionName", r.CollectionName), ("hosts", hosts.Count > 0 ? string.Join(", ", hosts) : null), ("pages", pages))),
         ];
     }
 

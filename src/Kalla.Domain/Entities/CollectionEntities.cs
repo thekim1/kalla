@@ -466,6 +466,35 @@ public sealed class Source
     public string? OwnerAgreedBy { get; set; }
 
     public DateOnly? OwnerAgreedOn { get; set; }
+
+    /// <summary>
+    /// A platform admin's approval of the connection: when, by whom, until when (an approval that was ended ends then), and what it covers:
+    /// the hosts, the method and who can read the pages. The settings and <see cref="Readers"/> are compared with it each time
+    /// (<c>Kalla.Pipelines.Sources.SourceApproval</c>), so it stops holding when they become others.
+    /// </summary>
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    public string? ApprovedBy { get; set; }
+
+    public DateTimeOffset? ApprovedUntil { get; set; }
+
+    public string[] ApprovedHosts { get; set; } = [];
+
+    public string? ApprovedMethod { get; set; }
+
+    public string? ApprovedReaders { get; set; }
+
+    /// <summary>When and by which platform admin the approval was ended before its time; null: it was not.</summary>
+    public DateTimeOffset? ApprovalEndedAt { get; set; }
+
+    public string? ApprovalEndedBy { get; set; }
+
+    /// <summary>
+    /// The hosts no other source may fetch: every host it was approved for, until neither an approval covers it nor a page of it is left
+    /// (<c>config.rag_release_reserved_hosts</c>). They go with the row, which stays until the last document is purged.
+    /// </summary>
+    public string[] ReservedHosts { get; set; } = [];
+
     public string State { get; set; } = SourceStates.Active;
     public DateTimeOffset? DeletedAt { get; set; }
 
@@ -475,6 +504,24 @@ public sealed class Source
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
     public uint Version { get; set; }
+}
+
+/// <summary>How long a platform admin's approval of a closed source lasts, and what follows its end.</summary>
+public static class SourceApprovalTerms
+{
+    public const int Months = 12;
+
+    /// <summary>How long before the end the admins are reminded.</summary>
+    public static readonly TimeSpan RemindBefore = TimeSpan.FromDays(30);
+
+    /// <summary>How long the content goes on answering after the end.</summary>
+    public static readonly TimeSpan AnswersAfter = TimeSpan.FromDays(90);
+
+    /// <summary>The end of an approval given at <paramref name="at"/>.</summary>
+    public static DateTimeOffset EndOf(DateTimeOffset at) => at.AddMonths(Months);
+
+    /// <summary>When the content of a source whose approval ends at <paramref name="until"/> leaves the answers; null for no approval.</summary>
+    public static DateTimeOffset? WithheldAfter(DateTimeOffset? until) => until + AnswersAfter;
 }
 
 /// <summary>

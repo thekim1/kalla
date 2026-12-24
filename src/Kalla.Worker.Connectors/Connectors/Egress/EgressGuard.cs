@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Options;
+using Kalla.Pipelines.Sources;
 
 namespace Kalla.Worker.Connectors.Egress;
 
@@ -20,6 +21,9 @@ public enum EgressPurpose
 /// <summary>The guard's verdict on a URL or an address; <see cref="Reason"/> and <see cref="AddressClass"/> are 5101's attributes.</summary>
 internal sealed record EgressDecision(string? Reason, string? AddressClass)
 {
+    /// <summary>The refusal as a fetch ends with it: <c>egress.&lt;Reason&gt;</c>, or a reserved host's own (<see cref="HostRefusals"/>).</summary>
+    public string Code => HostRefusals.Is(Reason) ? Reason! : "egress." + Reason;
+
     public static EgressDecision Allowed { get; } = new(null, null);
 
     public bool IsAllowed => Reason is null;
@@ -38,14 +42,21 @@ internal sealed class EgressBlockedException : Exception
 }
 
 /// <summary>
-/// The SSRF guard (connectors design §7). <see cref="CheckUrl"/> judges scheme, port, userinfo, blocked hosts and literal
-/// addresses; <see cref="ResolveAsync"/> resolves a host once and refuses it if <b>any</b> address is blocked. The crawl
+/// The SSRF guard (connectors design §7). <see cref="CheckAsync"/> judges scheme, port, userinfo, blocked hosts, literal
+/// addresses and, by who asks, the hosts of websites that aren't open to everyone; <see cref="ResolveAsync"/> resolves a host once and refuses it if <b>any</b> address is blocked. The crawl
 /// handler connects only to the returned addresses (<see cref="CrawlHttpClient"/>), so there is no second lookup and no
 /// rebinding window.
 /// </summary>
 internal interface IEgressGuard
 {
-    EgressDecision CheckUrl(Uri url, EgressPurpose purpose);
+    ValueTask<EgressDecision> CheckAsync(Uri url, EgressPurpose purpose, Asker asker, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The refusal of a reserved host alone (<see cref="HostRefusals"/>), from memory: for what is answered without a request, such as a
+    /// page another source's fetch stored. Null when <paramref name="asker"/> may ask it, for a page or, without <paramref name="page"/>, for
+    /// what a site's pages need.
+    /// </summary>
+    string? Reserved(Uri url, Asker asker, bool page = true);
 
     /// <summary>Allowed addresses of <paramref name="asciiHost"/>, IPv4 first; throws <see cref="EgressBlockedException"/>.</summary>
     ValueTask<IReadOnlyList<IPAddress>> ResolveAsync(string asciiHost, EgressPurpose purpose, CancellationToken cancellationToken);
@@ -70,6 +81,13 @@ internal sealed class SystemDnsResolver : IDnsResolver
 internal sealed record EgressPolicy(IReadOnlySet<int> AllowedPorts, IReadOnlySet<string> BlockedHosts)
 {
     public static EgressPolicy Default { get; } = new(new HashSet<int>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+}
+
+/// <summary>Where the guard reads the hosts of closed sources (<see cref="Persistence.HostReservationSource"/>).</summary>
+internal interface IHostReservationSource
+{
+    /// <summary>The reading of the config version this worker is on.</summary>
+    HostReservations Current { get; }
 }
 
 /// <summary>Where the guard reads <see cref="EgressPolicy"/> (<c>Settings.Crawl</c>, <c>PlatformCrawlSettingsSource</c>).</summary>
@@ -130,21 +148,37 @@ internal sealed class EgressGuard : IEgressGuard
     private readonly IReadOnlyList<IPNetwork> _allowed;
     private readonly IDnsResolver _dns;
     private readonly IEgressPolicySource _policy;
+    private readonly IHostReservationSource _reservations;
+    private readonly TimeProvider _time;
     private readonly ConnectorMetrics _metrics;
 
-    public EgressGuard(IOptions<CrawlOptions> options, IDnsResolver dns, IEgressPolicySource policy, ConnectorMetrics metrics)
+    public EgressGuard(IOptions<CrawlOptions> options, IDnsResolver dns, IEgressPolicySource policy, IHostReservationSource reservations, TimeProvider time,
+        ConnectorMetrics metrics)
     {
         ArgumentNullException.ThrowIfNull(options);
         _allowed = options.Value.AllowedNetworks();
         _dns = dns;
         _policy = policy;
+        _reservations = reservations;
+        _time = time;
         _metrics = metrics;
     }
 
-    public EgressDecision CheckUrl(Uri url, EgressPurpose purpose)
+    public string? Reserved(Uri url, Asker asker, bool page = true)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return _reservations.Current.Refusal(SourceHosts.HostOf(url), asker, page, _time.GetUtcNow());
+    }
+
+    public async ValueTask<EgressDecision> CheckAsync(Uri url, EgressPurpose purpose, Asker asker, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(url);
         var decision = Check(url);
+        if (decision.IsAllowed && await ReservedAsync(url, purpose, asker, cancellationToken) is { } reserved)
+        {
+            decision = new(reserved, null);
+        }
+
         if (!decision.IsAllowed)
         {
             _metrics.EgressBlocked(decision.Reason!, purpose);
@@ -152,6 +186,53 @@ internal sealed class EgressGuard : IEgressGuard
 
         return decision;
     }
+
+    /// <summary>
+    /// The refusal of a reserved host. An address in place of a name is refused when one of the reserved hosts has it, since the site may
+    /// answer there too; the few such requests look the reserved hosts up, and one that has no address now matches none. Another name for
+    /// the same server is not known here: it is a host of its own.
+    /// </summary>
+    private async ValueTask<string?> ReservedAsync(Uri url, EgressPurpose purpose, Asker asker, CancellationToken cancellationToken)
+    {
+        var reservations = _reservations.Current;
+        var now = _time.GetUtcNow();
+        // What a page is made of (robots.txt, sitemaps, scripts) may come from an open host; the pages themselves only from an approved one.
+        var page = purpose is EgressPurpose.Fetch or EgressPurpose.Preflight or EgressPurpose.Preview;
+        if (reservations.Refusal(SourceHosts.HostOf(url), asker, page, now) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (reservations.Hosts.Count == 0 || url.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6) || !IPAddress.TryParse(url.Host.Trim('[', ']'), out var literal))
+        {
+            return null;
+        }
+
+        foreach (var host in reservations.Hosts.Where(h => reservations.Refusal(h, asker, page: false, now) is not null))
+        {
+            foreach (var name in new[] { host, SourceHosts.ReservationKey(host) }.Distinct(StringComparer.Ordinal))
+            {
+                IPAddress[] addresses;
+                try
+                {
+                    addresses = IPAddress.TryParse(name.Trim('[', ']'), out var own) ? [own] : await _dns.ResolveAsync(name, cancellationToken);
+                }
+                catch (SocketException)
+                {
+                    continue;
+                }
+
+                if (addresses.Any(a => Plain(a).Equals(Plain(literal))))
+                {
+                    return HostRefusals.Reserved;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
     public async ValueTask<IReadOnlyList<IPAddress>> ResolveAsync(string asciiHost, EgressPurpose purpose, CancellationToken cancellationToken)
     {

@@ -106,7 +106,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
             await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Retrieval"::text FROM config."Settings" ORDER BY "Id" LIMIT 1"""));
         var settings = RetrievalSettingsResolver.Collection(platform,
             await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "RetrievalSettings"::text FROM config."Collections" WHERE "Id" = $1""", fixture.CollectionId));
-        var scope = new SearchScope(EngineKit.ProfileId, EngineKit.Dimensions, [new CollectionInScope(fixture.CollectionId, settings)], Classification.All, platform);
+        var scope = new SearchScope(EngineKit.ProfileId, EngineKit.Dimensions, [new CollectionInScope(fixture.CollectionId, settings)], Classification.All, platform) { Withheld = [] };
         await using var api = RetrievalDataSource.Create(database.Connection(RagDatabase.Api));
         var index = new PostgresSearchIndex(api);
         using var sizes = new ScopeSizeCache(index, TimeProvider.System);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
@@ -9,6 +10,10 @@ using Kalla.Worker.Connectors.Urls;
 namespace Kalla.Worker.Connectors.Http;
 
 /// <param name="Url">The canonical URL to fetch (§3.1).</param>
+/// <param name="For">
+/// Who asks (<see cref="Asker"/>): every hop is refused on the host of a website that isn't open to everyone, unless it is asked for a source
+/// that is approved for it.
+/// </param>
 /// <param name="Purpose">Why (event 5101's <c>Purpose</c>).</param>
 /// <param name="Validators">Sent as <c>If-None-Match</c> / <c>If-Modified-Since</c> exactly as stored; null for none.</param>
 /// <param name="AcceptedMediaTypes">The pipeline's formats; anything else stops after the headers. Null accepts every type.</param>
@@ -30,6 +35,7 @@ namespace Kalla.Worker.Connectors.Http;
 /// </param>
 public sealed record HttpFetchRequest(
     Uri Url,
+    Asker For,
     EgressPurpose Purpose,
     Validators? Validators,
     IReadOnlySet<string>? AcceptedMediaTypes,
@@ -71,7 +77,7 @@ public abstract record HttpFetchResult
     /// <summary>Refused before or during the transfer: egress, downgrade, robots on a redirect target, type, size.</summary>
     public sealed record Refused(RunItemOutcome Outcome, string Reason) : HttpFetchResult;
 
-    /// <summary>robots.txt disallows the requested URL itself.</summary>
+    /// <summary>robots.txt disallows the requested URL itself, or it or a redirect's target is on a host reserved for others (<see cref="HostRefusals"/>).</summary>
     public sealed record Skipped(string Reason) : HttpFetchResult;
 
     /// <summary>
@@ -148,6 +154,12 @@ public sealed class HttpFetcher
     /// <summary>Extensions that name the program serving the URL, not the type of what it serves (<c>getfile.aspx?id=…</c>).</summary>
     private static readonly HashSet<string> ScriptExtensions = new(StringComparer.OrdinalIgnoreCase) { ".php", ".asp", ".aspx", ".jsp" };
 
+    /// <summary>
+    /// Why <paramref name="asker"/> may not ask <paramref name="url"/>'s host (<see cref="HostRefusals"/>), or null: for what is answered from
+    /// memory or the store, which makes no request that would be refused.
+    /// </summary>
+    public string? Reserved(Uri url, Asker asker, bool page = true) => _guard.Reserved(url, asker, page);
+
     public async Task<HttpFetchResult> FetchAsync(HttpFetchRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -157,16 +169,18 @@ public sealed class HttpFetcher
         var cookies = false;
         while (true)
         {
-            var decision = _guard.CheckUrl(url, request.Purpose);
+            var decision = await _guard.CheckAsync(url, request.Purpose, request.For, cancellationToken);
             if (!decision.IsAllowed)
             {
-                return WithRedirects(new HttpFetchResult.Refused(RunItemOutcome.Blocked, "egress." + decision.Reason), redirects);
+                // A reserved host is skipped, also behind a redirect: nothing is said of the page.
+                return WithRedirects(HostRefusals.Is(decision.Code) ? new HttpFetchResult.Skipped(decision.Code) : new HttpFetchResult.Refused(RunItemOutcome.Blocked, decision.Code),
+                    redirects);
             }
 
             if (request.Robots is { } robots && await robots(url, cancellationToken) is { } refusal)
             {
                 // A robots refusal of the URL itself is a skip; of a redirect target, or a guard refusal, a block.
-                return redirects.Count == 0 && !refusal.StartsWith("egress.", StringComparison.Ordinal)
+                return HostRefusals.Is(refusal) || (redirects.Count == 0 && !refusal.StartsWith("egress.", StringComparison.Ordinal))
                     ? new HttpFetchResult.Skipped(refusal)
                     : WithRedirects(new HttpFetchResult.Refused(RunItemOutcome.Blocked, refusal), redirects);
             }

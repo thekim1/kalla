@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using Kalla.Pipelines.Sources;
 
 namespace Kalla.Worker.Connectors.Http;
 
@@ -189,8 +190,10 @@ public static partial class SignInPage
 /// <summary>
 /// The outcomes that say a site asks for a sign-in, or may (connectors design §3.2, §5.4): a sign-in page, 401 or 403, a
 /// temporary redirect out of the scope, a sign-on that ends in a loop (it wants a cookie), a redirect from https to http, and a
-/// page the crawler may not ask for: robots.txt of a redirect's target, or the egress guard. The page is neither gone nor
-/// seen: its document is kept, its last good links lead on, and the failure counts towards <c>persistent-failure</c>.
+/// page the crawler may not ask for: robots.txt of a redirect's target, the egress guard, or a host reserved for another source
+/// (<see cref="HostRefusals"/>). The page is neither gone nor
+/// seen: its document is kept, its last good links lead on, and the failure counts towards <c>persistent-failure</c>, but not a reserved host's,
+/// which says nothing of the page (<see cref="Counts"/>).
 /// </summary>
 public static class SignInWall
 {
@@ -201,9 +204,15 @@ public static class SignInWall
     /// reads it as SQL <c>LIKE</c> patterns. A URL its own robots.txt refuses is <c>skipped</c>, not <c>blocked</c>, and no wall.
     /// </summary>
     public const string Items = "failed " + SignInPage.Reason + "|failed http.401|failed http.403|failed " + HttpFetcher.RedirectCookieRequired
-        + "|failed " + HttpFetcher.RedirectLimit + "|skipped " + OutOfScope + "|blocked " + HttpFetcher.RedirectDowngrade + "|blocked robots.%|blocked egress.%";
+        + "|failed " + HttpFetcher.RedirectLimit + "|skipped " + OutOfScope + "|blocked " + HttpFetcher.RedirectDowngrade + "|blocked robots.%|blocked egress.%|skipped host.%";
+
+    /// <summary>The items of <see cref="Items"/> that count towards no deletion, as an SQL <c>LIKE</c> pattern of the reason.</summary>
+    public const string NotCounted = "host.%";
 
     private static readonly string[] Patterns = Items.Split('|');
+
+    /// <summary>Whether <paramref name="outcome"/> is a wall that counts as one more failure of the page.</summary>
+    public static bool Counts(FetchOutcome outcome) => Is(outcome) && !(outcome is FetchOutcome.Skipped { Reason: var reason } && HostRefusals.Is(reason));
 
     public static bool Is(FetchOutcome outcome)
     {

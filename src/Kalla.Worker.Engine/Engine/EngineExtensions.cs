@@ -93,6 +93,7 @@ public static class EngineExtensions
             sp.GetRequiredService<ParseRuleCatalog>()));
         services.TryAddSingleton<ChunkSetSwap>();
         services.TryAddSingleton<ScanWait>();
+        services.TryAddSingleton<ApprovalGate>();
         services.TryAddSingleton<DocumentIngest>();
         services.TryAddSingleton<UrlListSource>();
         services.TryAddSingleton<UploadSource>();

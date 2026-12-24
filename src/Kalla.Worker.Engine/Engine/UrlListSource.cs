@@ -86,7 +86,7 @@ internal sealed class UrlListSource(
         var started = time.GetTimestamp();
         var admissions = new List<FrontierAdmission>();
         var refused = new List<RunItemRow>();
-        var context = new ListingContext(source.SourceId, source.Classification, run.Id, source.Settings);
+        var context = new ListingContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings);
         await foreach (var listed in connector.ListAsync(context, from, cancellationToken))
         {
             switch (listed)
@@ -229,7 +229,7 @@ internal sealed class UrlListSource(
                     // readySelector or scrollToLoad (§12.3) fetch every page again in full.
                     var revalidate = await runs.CrawlModeAsync(run.Id, cancellationToken) is { Revalidate: true }
                         || (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Fetch;
-                    var outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, revalidate),
+                    var outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings, revalidate),
                         item, cancellationToken);
                     await granted.Lease.CompleteAsync(Response(outcome, PageLatency.Of(outcome, time.GetElapsedTime(started))), cancellationToken);
                     result = await ingest.HandleAsync(fetch, outcome, cancellationToken);

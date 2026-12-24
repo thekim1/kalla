@@ -65,6 +65,7 @@ public static class AdminEndpoints
         api.MapSetup();
         api.MapSiteProfiles();
         api.MapSkills();
+        api.MapSourceApprovals();
         api.MapSources();
         api.MapTemplates();
         api.MapTestRetrieval();

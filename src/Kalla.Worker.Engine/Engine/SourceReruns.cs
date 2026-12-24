@@ -247,7 +247,7 @@ internal sealed class SourceReruns(
     private async Task RetryUrlListAsync(SourceContext source, RunRow run, List<WorkItem> work, CancellationToken cancellationToken)
     {
         var listed = new HashSet<string>(StringComparer.Ordinal);
-        await foreach (var listedIdentity in urlListConnector.ListIdentitiesAsync(new ListingContext(source.SourceId, source.Classification, run.Id, source.Settings),
+        await foreach (var listedIdentity in urlListConnector.ListIdentitiesAsync(new ListingContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings),
             cancellationToken))
         {
             listed.Add(listedIdentity);

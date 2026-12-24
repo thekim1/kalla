@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Kalla.Domain.Ports;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Http;
@@ -228,7 +229,7 @@ public sealed class FetchPathTests : IAsyncLifetime
             outcome.ShouldBe(new FetchOutcome.Skipped("robots.unreachable"), "robots.disallow would propose a listed page for deletion");
         }
 
-        (await path.Robots.GetAsync(site.Url("/page"), TestContext.Current.CancellationToken)).UnreachableCause
+        (await path.Robots.GetAsync(site.Url("/page"), Asker.NoSource, TestContext.Current.CancellationToken)).UnreachableCause
             .ShouldBe(allowed ? null : $"http.{robotsStatus}", "an unreachable robots.txt names its cause");
     }
 
@@ -398,10 +399,10 @@ public sealed class FetchPathTests : IAsyncLifetime
     private static readonly byte[] PdfBytes = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
 
     private static HttpFetchRequest Request(Uri url) =>
-        new(url, EgressPurpose.Fetch, null, null, CanonicalizerOptions.Default, null);
+        new(url, Asker.NoSource, EgressPurpose.Fetch, null, null, CanonicalizerOptions.Default, null);
 
     private static FetchContext Context(Guid? sourceId = null, bool revalidate = false) =>
-        new(sourceId ?? Guid.NewGuid(), "public", Guid.NewGuid(), UrlListConnectorTests.Settings(), revalidate);
+        new(sourceId ?? Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), UrlListConnectorTests.Settings(), revalidate);
 
     private static WorkItem Item(Uri url, Validators? stored = null) =>
         new(IdentityKind.Url, UrlCanonicalizer.Canonicalize(url.AbsoluteUri).Value!, url, 0, new WorkHints(stored));
@@ -418,7 +419,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     {
         var outcome = await path.Connector.FetchAsync(context ?? Context(), Item(url, stored), TestContext.Current.CancellationToken);
         if (outcome is FetchOutcome.Skipped { Reason: "robots.unreachable" } or FetchOutcome.Refused { Reason: "robots.unreachable" }
-            && await path.Robots.GetAsync(url, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
+            && await path.Robots.GetAsync(url, Asker.NoSource, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
         {
             throw new InvalidOperationException($"robots.txt of {url.Authority} was read as unreachable ({robots.UnreachableCause}), not as a rule (#1200)");
         }

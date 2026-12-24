@@ -15,6 +15,7 @@ using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Sources;
+using SourceHosts = Kalla.Pipelines.Sources.SourceHosts;
 
 namespace Kalla.AdminApi.Pipelines;
 
@@ -115,6 +116,7 @@ public static class PipelineEndpoints
                     // The job's level: a saved source's own, or the one an unsaved source's form has chosen (V1). The worker looks
                     // up and learns site profiles at it and encrypts the outputs by it, and GetPreviewOutput reads them by it.
                     var level = request.Classification ?? collection.Classification;
+                    Source? source = null;
                     if (request.SourceId is { } sid)
                     {
                         if (request.Classification is not null)
@@ -122,8 +124,9 @@ public static class PipelineEndpoints
                             throw AdminFaults.Field("classification", AdminErrorCodes.InvalidValue);
                         }
 
-                        level = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == sid && s.CollectionId == collection.Id && s.DeletedAt == null)
-                            .Select(s => s.Classification).SingleOrDefaultAsync(attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                        source = await admin.Db.Sources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sid && s.CollectionId == collection.Id && s.DeletedAt == null, attempt)
+                            ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                        level = source.Classification;
 
                         if (documents.Count > 0 && await admin.Db.Documents.AsNoTracking().CountAsync(d => documents.Contains(d.Id) && d.SourceId == sid, attempt) != documents.Count)
                         {
@@ -136,6 +139,8 @@ public static class PipelineEndpoints
                     }
 
                     SourceRules.CheckLevel(collection, level);
+                    var hosts = SourceHosts.OfAddresses(urls);
+                    await ClosedPreviews.CheckStartAsync(admin, source, hosts, SourceHosts.OfAddresses(sitemaps ?? []), attempt);
 
                     var versionId = await admin.Db.PipelineVersions.AsNoTracking().Where(v => v.PipelineId == id && v.State == PipelineVersionStates.Draft)
                         .Select(v => (Guid?)v.Id).SingleOrDefaultAsync(attempt) ?? pipeline.PublishedVersionId ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
@@ -147,7 +152,7 @@ public static class PipelineEndpoints
                     };
                     var job = new JobRequest(JobClasses.Preview, collection.DepartmentId, level, ContractJson.Serialize(payload)) { TeamId = collection.OwnerTeamId };
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "preview", AuditEntityTypes.Pipeline, id, null,
-                        new { versionId, collectionId = collection.Id, request.SourceId, documents = documents.Count, urls = urls.Count })
+                        new { versionId, collectionId = collection.Id, request.SourceId, documents = documents.Count, urls = urls.Count, hosts = source?.Closed == true ? hosts : null })
                     {
                         DepartmentId = collection.DepartmentId, Classification = collection.Classification, Jobs = [job],
                     };

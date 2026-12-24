@@ -342,7 +342,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         var checkpoints = new PostgresConnectorCheckpointStore(Worker, TimeProvider.System);
         await using var rig = CrawlRig.Create(_site, store: (store, store));
         var context = Context(Settings());
-        var listing = new ListingContext(context.Run.SourceId, context.Run.Classification, context.Run.RunId, context.Settings);
+        var listing = new ListingContext(context.Run.SourceId, context.For, context.Run.Classification, context.Run.RunId, context.Settings);
         await rig.Traversal.StartAsync(context, Ct);
 
         // First job: the start URLs up to their checkpoint, committed, then the worker dies.
@@ -429,7 +429,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
 
             var inB = await CommitAsync(uploads, blobs, sourceB, (UploadOperation.Add, Guid.NewGuid(), "beslut.pdf", pdf));
             inB.Skipped.ShouldBeEmpty();
-            var context = new FetchContext(sourceA, "internal", Guid.NewGuid(), default, false);
+            var context = new FetchContext(sourceA, Asker.NoSource, "internal", Guid.NewGuid(), default, false);
             var first = (await connector.FetchAsync(context, added.Fetches.Single(), Ct)).ShouldBeOfType<FetchOutcome.Content>();
             var second = (await connector.FetchAsync(context with { SourceId = sourceB }, inB.Fetches.Single(), Ct)).ShouldBeOfType<FetchOutcome.Content>();
             // Two documents (two identities), one content hash: parse and embedding caches are shared by content.
@@ -460,7 +460,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
             var sourceId = Guid.NewGuid();
             var slot = Guid.NewGuid();
             var plan = await CommitAsync(uploads, blobs, sourceId, (UploadOperation.Add, slot, "virus.pdf", Eicar));
-            var context = new FetchContext(sourceId, "internal", Guid.NewGuid(), default, false);
+            var context = new FetchContext(sourceId, Asker.NoSource, "internal", Guid.NewGuid(), default, false);
             var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 7, 10, 0, 0, TimeSpan.Zero));
 
             var finding = (await connector.FetchAsync(context, plan.Fetches.Single(), Ct)).ShouldBeOfType<FetchOutcome.Quarantined>();
@@ -687,7 +687,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         await using var rig = CrawlRig.Create(_site, hosts: new PostgresCrawlHostStore(Worker), store: (store, store));
         var source = Guid.NewGuid();
         var settings = ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri], Sitemaps = [_site.Url("/fresh.xml").AbsoluteUri] });
-        CrawlRunContext Run() => new(new CrawlRunKey(source, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        CrawlRunContext Run() => new(new CrawlRunKey(source, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
         _fresh["/f/keep"] = "2026-01-15";
         _fresh["/f/gone"] = "2026-01-15";
         var first = Run();
@@ -798,7 +798,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     private static WorkItem Item(Uri url) => new(IdentityKind.Url, UrlCanonicalizer.Canonicalize(url.AbsoluteUri).Value!, url, 0, WorkHints.None);
 
     private static CrawlRunContext Context(System.Text.Json.JsonElement settings) =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
 
     private System.Text.Json.JsonElement Settings(int maxPages = 100) =>
         ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri], MaxPages = maxPages });
@@ -826,7 +826,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         }
 
         var connector = new UploadConnector(blobs, new EicarOnlyScanner(), uploads, TimeProvider.System);
-        var plan = (await connector.PlanAsync(new ListingContext(sourceId, "internal", Guid.NewGuid(), default) { BatchId = manifest.BatchId }, Ct))!;
+        var plan = (await connector.PlanAsync(new ListingContext(sourceId, Asker.NoSource, "internal", Guid.NewGuid(), default) { BatchId = manifest.BatchId }, Ct))!;
         await uploads.WriteAsync(plan.Writes, Ct);
         return plan;
     }

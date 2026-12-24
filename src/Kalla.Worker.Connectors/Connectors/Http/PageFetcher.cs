@@ -196,7 +196,7 @@ public sealed partial class PageFetcher(
         {
             while (true)
             {
-                var page = renderFetchers.For(new RenderPage(current.FinalUrl, context.Classification, context.RunId, request.Http.Robots, limits)
+                var page = renderFetchers.For(new RenderPage(current.FinalUrl, request.Http.For, context.Classification, context.RunId, request.Http.Robots, limits)
                 {
                     LeasedHost = request.Http.Url.Authority,
                 });

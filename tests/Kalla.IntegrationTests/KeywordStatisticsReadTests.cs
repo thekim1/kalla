@@ -201,5 +201,5 @@ public sealed class KeywordStatisticsReadTests(RagDatabaseFixture database) : IA
     }
 
     private SearchScope Scope(params Guid[] collections) => new(
-        _profile, Dims, [.. collections.Select(c => new CollectionInScope(c, RetrievalSettings.Default))], ["public"], RetrievalPlatformSettings.Default);
+        _profile, Dims, [.. collections.Select(c => new CollectionInScope(c, RetrievalSettings.Default))], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
 }

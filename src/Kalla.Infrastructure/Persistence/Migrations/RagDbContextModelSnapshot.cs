@@ -4626,6 +4626,37 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ApprovalEndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovalEndedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.PrimitiveCollection<string[]>("ApprovedHosts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.Property<string>("ApprovedMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ApprovedReaders")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("ApprovedUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Classification")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -4683,6 +4714,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.PrimitiveCollection<string[]>("ReservedHosts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<string>("Schedule")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -4722,11 +4759,15 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Sources", "config", t =>
                         {
+                            t.HasCheckConstraint("CK_Sources_Approval", "(num_nonnulls(\"ApprovedAt\", \"ApprovedBy\", \"ApprovedUntil\", \"ApprovedMethod\", \"ApprovedReaders\", \"ApprovalEndedAt\", \"ApprovalEndedBy\") = 0 AND cardinality(\"ApprovedHosts\") = 0) OR (\"Closed\" AND num_nulls(\"ApprovedAt\", \"ApprovedBy\", \"ApprovedUntil\", \"ApprovedMethod\", \"ApprovedReaders\") = 0 AND \"ApprovedUntil\" - \"ApprovedAt\" <= interval '367 days' AND num_nulls(\"ApprovalEndedAt\", \"ApprovalEndedBy\") <> 1 AND (\"ApprovalEndedAt\" IS NULL OR \"ApprovedUntil\" <= \"ApprovalEndedAt\"))");
+
                             t.HasCheckConstraint("CK_Sources_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_Sources_Closed", "(NOT \"Closed\" AND num_nonnulls(\"Readers\", \"ClosedAt\", \"ClosedBy\", \"OwnerAgreedBy\", \"OwnerAgreedOn\") = 0) OR (\"Closed\" AND num_nulls(\"Readers\", \"ClosedAt\", \"ClosedBy\", \"OwnerAgreedBy\", \"OwnerAgreedOn\") = 0 AND \"Classification\" <> 'public' AND \"Type\" IN ('crawl', 'url-list'))");
 
                             t.HasCheckConstraint("CK_Sources_Readers", "\"Readers\" IN ('everyone')");
+
+                            t.HasCheckConstraint("CK_Sources_ReservedHosts", "\"ApprovedHosts\" <@ \"ReservedHosts\" AND (\"Closed\" OR cardinality(\"ReservedHosts\") = 0)");
 
                             t.HasCheckConstraint("CK_Sources_State", "\"State\" IN ('active', 'paused')");
 

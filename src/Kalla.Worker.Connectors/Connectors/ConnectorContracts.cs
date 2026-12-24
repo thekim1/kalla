@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kalla.Domain.Ports;
+using Kalla.Pipelines.Sources;
 
 namespace Kalla.Worker.Connectors;
 
@@ -143,20 +144,21 @@ public sealed record Validators(string? ETag, string? LastModified)
 }
 
 /// <summary>Where the source and its level are; settings are the source's JSON (<c>Sources.Settings</c>).</summary>
-public sealed record ListingContext(Guid SourceId, string Classification, Guid RunId, JsonElement Settings)
+public sealed record ListingContext(Guid SourceId, Asker For, string Classification, Guid RunId, JsonElement Settings)
 {
     /// <summary>An upload commit's batch (<c>sync</c> payload <c>batchId</c>, §9.1); null for every other listing.</summary>
     public Guid? BatchId { get; init; }
 }
 
 /// <param name="SourceId">The source the item belongs to.</param>
+/// <param name="For">Who asks: what the egress guard lets the fetch reach depends on it.</param>
 /// <param name="Classification">The source's level; raw blobs are stored under it.</param>
 /// <param name="RunId">The run the fetch serves.</param>
 /// <param name="Settings">The source's JSON settings.</param>
 /// <param name="Revalidate">
 /// A forced run or every <c>revalidateEvery</c>-th run: no validators are sent (§4), catching servers whose 304s are wrong.
 /// </param>
-public sealed record FetchContext(Guid SourceId, string Classification, Guid RunId, JsonElement Settings, bool Revalidate);
+public sealed record FetchContext(Guid SourceId, Asker For, string Classification, Guid RunId, JsonElement Settings, bool Revalidate);
 
 /// <summary>The run item outcomes a connector can decide on its own (engine design §10.2).</summary>
 public enum RunItemOutcome

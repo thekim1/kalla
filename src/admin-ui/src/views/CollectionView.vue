@@ -342,7 +342,7 @@ async function publish(): Promise<void> {
 }
 
 function sourceSaved(source: Source, syncing: boolean): void {
-  ui.notify(syncing ? SOURCE.saved(source.name) : SOURCE.savedNoSync(source.name))
+  ui.notify(source.closed ? CLOSED.savedWaiting(source.name) : syncing ? SOURCE.saved(source.name) : SOURCE.savedNoSync(source.name))
   // §5.4 step 6: from saving to the source page, where the run shows.
   void router.push({ name: 'source', params: { id: source.id } })
 }

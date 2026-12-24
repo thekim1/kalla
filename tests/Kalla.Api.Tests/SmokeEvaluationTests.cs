@@ -59,7 +59,7 @@ public sealed class SmokeEvaluationTests(SmokeFixture smoke) : IClassFixture<Smo
         return snapshot with
         {
             Collections = new Dictionary<Guid, CollectionEntry>(snapshot.Collections) { [collection.Id] = collection },
-            SourcesByCollection = new Dictionary<Guid, IReadOnlyList<Guid>>(snapshot.SourcesByCollection) { [collection.Id] = [SmokeSet.SourceId] },
+            SourcesByCollection = new Dictionary<Guid, IReadOnlyList<SourceEntry>>(snapshot.SourcesByCollection) { [collection.Id] = [new(SmokeSet.SourceId)] },
             Assistants = new Dictionary<Guid, AssistantEntry>(snapshot.Assistants) { [assistant.Id] = assistant },
         };
     }

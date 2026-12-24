@@ -90,7 +90,7 @@ public sealed class FreshnessTests : IAsyncLifetime
         var second = Context(source);
         await rig.Traversal.StartAsync(second, Ct);
         var events = new List<ListingEvent<CrawlCheckpoint>>();
-        await foreach (var e in rig.Connector.ListAsync(new ListingContext(source, "public", second.Run.RunId, second.Settings), new CrawlCheckpoint(), Ct))
+        await foreach (var e in rig.Connector.ListAsync(new ListingContext(source, Asker.NoSource, "public", second.Run.RunId, second.Settings), new CrawlCheckpoint(), Ct))
         {
             events.Add(e);
         }
@@ -306,7 +306,7 @@ public sealed class FreshnessTests : IAsyncLifetime
     }
 
     private CrawlRunContext Context(Guid sourceId, bool incremental = false) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 1000 }), Revalidate: false, Incremental: incremental);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;

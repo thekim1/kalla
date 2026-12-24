@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Render;
 using Kalla.Worker.Connectors.Robots;
 
@@ -45,12 +46,12 @@ public sealed class SignInFetchTests
         self = site;
         await using var path = site.Fetch();
 
-        var entry = await path.Robots.GetAsync(site.Url("/"), Ct);
+        var entry = await path.Robots.GetAsync(site.Url("/"), Asker.NoSource, Ct);
 
         entry.Status.ShouldBe(RobotsStatus.Unreachable, how);
         entry.Rules.IsAllowed(site.Url("/")).ShouldBeFalse();
         // robots.disallow would propose a listed page for deletion.
-        (await path.Robots.CheckAsync(site.Url("/"), Ct)).ShouldBe("robots.unreachable");
+        (await path.Robots.CheckAsync(site.Url("/"), Asker.NoSource, Ct)).ShouldBe("robots.unreachable");
     }
 
     [Theory]
@@ -65,8 +66,8 @@ public sealed class SignInFetchTests
         await using var path = site.Fetch(dns: site.Resolver().Add(answers, "127.0.0.1"), render: RenderTestKit.Options());
         var url = new Uri($"http://{asked}:{site.Port}/data");
 
-        (await path.Robots.GetAsync(url, Ct)).Status.ShouldBe(RobotsStatus.Ok);
-        (await path.Robots.CheckAsync(url, Ct)).ShouldBeNull();
+        (await path.Robots.GetAsync(url, Asker.NoSource, Ct)).Status.ShouldBe(RobotsStatus.Ok);
+        (await path.Robots.CheckAsync(url, Asker.NoSource, Ct)).ShouldBeNull();
         // A rendered page's request for data from such a host is let through.
         (await Page(site, path).FetchAsync(new RenderSubrequest("GET", url, [], null, "fetch"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
     }
@@ -81,9 +82,9 @@ public sealed class SignInFetchTests
         await using var site = await TestSite.StartAsync(app => app.MapGet("/robots.txt", () => Results.Text(body, type)));
         await using var path = site.Fetch();
 
-        (await path.Robots.GetAsync(site.Url("/"), Ct)).Status.ShouldBe(RobotsStatus.Ok);
-        (await path.Robots.CheckAsync(site.Url("/privat/x"), Ct)).ShouldBe(allowed ? null : "robots.disallow");
-        (await path.Robots.CheckAsync(site.Url("/x"), Ct)).ShouldBeNull();
+        (await path.Robots.GetAsync(site.Url("/"), Asker.NoSource, Ct)).Status.ShouldBe(RobotsStatus.Ok);
+        (await path.Robots.CheckAsync(site.Url("/privat/x"), Asker.NoSource, Ct)).ShouldBe(allowed ? null : "robots.disallow");
+        (await path.Robots.CheckAsync(site.Url("/x"), Asker.NoSource, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public sealed class SignInFetchTests
     }
 
     private static RenderFetcher Page(TestSite site, FetchPath path) =>
-        path.RenderFetchers.For(new RenderPage(site.Url("/"), "public", Guid.NewGuid(), path.Robots.CheckAsync, RenderTestKit.Options().Limits())
+        path.RenderFetchers.For(new RenderPage(site.Url("/"), Asker.NoSource, "public", Guid.NewGuid(), path.Robots.For(Asker.NoSource), RenderTestKit.Options().Limits())
         {
             LeasedHost = site.Url("/").Authority,
         });

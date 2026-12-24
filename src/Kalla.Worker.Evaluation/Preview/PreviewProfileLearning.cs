@@ -79,6 +79,7 @@ internal sealed partial class PreviewProfileLearning(
         using var stop = new CancellationTokenSource(left > TimeSpan.Zero ? left : TimeSpan.Zero, time);
         var limit = new SamplingLimit(time, left, stop.Token);
         var starts = new List<(string Host, string Start)>();
+        var asker = source?.Asker ?? Asker.NoSource;
         foreach (var host in hosts)
         {
             if (await applied.AppliedAsync(level, $"https://{host}/", cancellationToken) is not null)
@@ -100,7 +101,7 @@ internal sealed partial class PreviewProfileLearning(
             }
         }
 
-        var learned = await Task.WhenAll(starts.Select(s => LearnHostAsync(jobId, store, level, s.Host, s.Start,
+        var learned = await Task.WhenAll(starts.Select(s => LearnHostAsync(jobId, store, asker, level, s.Host, s.Start,
             [.. crawl.Sitemaps.Where(m => SiteProfileHost.Of(m) == s.Host)], limit, cancellationToken)));
         foreach (var (start, profile) in starts.Zip(learned))
         {
@@ -127,7 +128,7 @@ internal sealed partial class PreviewProfileLearning(
         return (settings.StartUrls, payload.Sitemaps ?? settings.Sitemaps);
     }
 
-    private async Task<PreviewProfile> LearnHostAsync(Guid jobId, PreviewStore store, string level, string host, string start, IReadOnlyList<string> sitemaps,
+    private async Task<PreviewProfile> LearnHostAsync(Guid jobId, PreviewStore store, Asker asker, string level, string host, string start, IReadOnlyList<string> sitemaps,
         SamplingLimit limit, CancellationToken cancellationToken)
     {
         try
@@ -145,14 +146,14 @@ internal sealed partial class PreviewProfileLearning(
                 return PreviewProfile.None(earlier);
             }
 
-            if (limit.Reached || await TooSlowAsync(new Uri(start), limit, cancellationToken))
+            if (limit.Reached || await TooSlowAsync(new Uri(start), asker, limit, cancellationToken))
             {
                 LogNotLearned(logger, jobId, host, SiteProfileFallback.Time, 0, 0, 0);
                 return PreviewProfile.None(SiteProfileFallback.Time);
             }
 
             await store.PutAsync(CopyStage, OwnKey(jobId, host, Begun), new Kept(SiteProfileFallback.Error), cancellationToken);
-            var sampled = await sampling.RunAsync(jobId, level, host, start, sitemaps, limit, cancellationToken);
+            var sampled = await sampling.RunAsync(jobId, asker, level, host, start, sitemaps, limit, cancellationToken);
             if (sampled.Learned is not { } learned)
             {
                 var reason = limit.Reached ? SiteProfileFallback.Time : sampled.ListingFailure is not null ? SiteProfileFallback.Listing : SiteProfileFallback.Pages;
@@ -186,12 +187,12 @@ internal sealed partial class PreviewProfileLearning(
     /// Whether the host's pace, its robots.txt <c>Crawl-delay</c> included, leaves no room for the smallest sample, so that none
     /// is begun. The robots.txt facts are recorded first, as a crawl does before a host's fetches, so the sampling keeps them.
     /// </summary>
-    private async Task<bool> TooSlowAsync(Uri start, SamplingLimit limit, CancellationToken cancellationToken)
+    private async Task<bool> TooSlowAsync(Uri start, Asker asker, SamplingLimit limit, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Stop);
         try
         {
-            await budget.RecordRobotsAsync(start.Authority, await robots.GetAsync(start, linked.Token), linked.Token);
+            await budget.RecordRobotsAsync(start.Authority, await robots.GetAsync(start, asker, linked.Token), linked.Token);
             return await budget.IntervalAsync(start.Authority, linked.Token) * (SiteProfileLearner.MinPages - 1) > limit.Left;
         }
         catch (OperationCanceledException) when (limit.Reached && !cancellationToken.IsCancellationRequested)

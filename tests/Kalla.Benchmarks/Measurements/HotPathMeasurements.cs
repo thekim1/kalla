@@ -65,7 +65,7 @@ public static class HotPathMeasurements
                 using var sizes = new ScopeSizeCache(index, TimeProvider.System);
                 using var engine = new RetrievalEngine(index, sizes, reranker: new DelayedReranker(TimeSpan.FromMilliseconds(rerankMs)), texts: index);
                 var scope = new SearchScope(profile, BenchData.Dimensions, [new CollectionInScope(collection, RetrievalSettings.Default)], ["public"],
-                    RetrievalPlatformSettings.Default with { RerankModel = "rerank" });
+                    RetrievalPlatformSettings.Default with { RerankModel = "rerank" }) { Withheld = [] };
                 var query = BenchData.UnitVector(new Random(1));
                 var request = new SearchRequest("Hur ansöker jag om bygglov?", scope,
                     Embed: async (_, ct) => { await Task.Delay(embedMs, ct); return query; },
@@ -419,7 +419,7 @@ public static class HotPathMeasurements
         {
             var db = await SeedAsync(chunks, 10, 120, 10);
             var scope = new SearchScope(db.Profile, BenchData.Dimensions, [new CollectionInScope(db.Collection, RetrievalSettings.Default)], ["public"],
-                RetrievalPlatformSettings.Default);
+                RetrievalPlatformSettings.Default) { Withheld = [] };
             var random = new Random(99);
             var queries = Enumerable.Range(0, 40).Select(i => Near(db.Centroids[(i * 7) % Topics], random, 0.15f)).ToArray();
             var halfSql = RetrievalStatements.VectorExact(db.Profile, BenchData.Dimensions, 100, FilterFragments.None)
@@ -514,7 +514,7 @@ public static class HotPathMeasurements
         Console.WriteLine("## 5 Hydration (H+D) of 10 hits in 10 documents; 10,000 chunks of ≈ 230 words in documents of 40 chunks, sections of 20 chunks");
         var db = await SeedAsync(10_000, 40, 230, 20);
         var scope = new SearchScope(db.Profile, BenchData.Dimensions, [new CollectionInScope(db.Collection, RetrievalSettings.Default)], ["public"],
-            RetrievalPlatformSettings.Default);
+            RetrievalPlatformSettings.Default) { Withheld = [] };
         var random = new Random(99);
         // One hit per document, as a diversified result has them; and the clustered case: the cap's 3 chunks per document.
         foreach (var (label, perDocument) in new[] { ("10 hits in 10 documents", 1), ("10 hits in 4 documents", 3) })

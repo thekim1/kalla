@@ -166,14 +166,15 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
                 new AudienceEntry(r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.IsDBNull(3) ? null : r.GetString(3)));
         }, cancellationToken);
 
-        var sources = new Dictionary<Guid, List<Guid>>();
+        var sources = new Dictionary<Guid, List<SourceEntry>>();
         var demote = new Dictionary<Guid, string>();
         await ReadAsync(connection, transaction, """
-            SELECT "CollectionId", "Id", "DemoteRules"::text FROM config."Sources" WHERE "DeletedAt" IS NULL
+            SELECT "CollectionId", "Id", "DemoteRules"::text, "ApprovedUntil" FROM config."Sources" WHERE "DeletedAt" IS NULL
             """, r =>
         {
             var collection = r.GetGuid(0);
-            (sources.TryGetValue(collection, out var list) ? list : sources[collection] = []).Add(r.GetGuid(1));
+            (sources.TryGetValue(collection, out var list) ? list : sources[collection] = []).Add(
+                new SourceEntry(r.GetGuid(1), SourceApprovalTerms.WithheldAfter(r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3))));
             if (!r.IsDBNull(2) && r.GetString(2) is { Length: > 0 } rules && rules != "null")
             {
                 demote[r.GetGuid(1)] = rules;
@@ -243,7 +244,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         await transaction.CommitAsync(cancellationToken);
         return new PolicySnapshot(version, clients, assistants, collections,
-            sources.ToDictionary(s => s.Key, s => (IReadOnlyList<Guid>)s.Value), profiles, levels, departments, retrieval, chat)
+            sources.ToDictionary(s => s.Key, s => (IReadOnlyList<SourceEntry>)s.Value), profiles, levels, departments, retrieval, chat)
         {
             DemoteRules = demote,
             CollectionAudiences = collectionAudiences.ToDictionary(a => a.Key, a => (IReadOnlyList<AudienceEntry>)a.Value),

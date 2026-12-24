@@ -154,7 +154,8 @@ internal sealed partial class DocumentIngest(
                 return await TerminalAsync(fetch, known, Outcome.Failed, gone.Reason, Frontier(fetch, StatusOf(gone.Reason), null, null), cancellationToken);
 
             case FetchOutcome.Skipped skipped:
-                return await TerminalAsync(fetch, known, Outcome.Skipped, skipped.Reason, Frontier(fetch, null, null, null), countsFailure: SignInWall.Is(skipped),
+                return await TerminalAsync(fetch, known, Outcome.Skipped, skipped.Reason, Frontier(fetch, null, null, null, keepFacts: SignInWall.Is(skipped)),
+                    countsFailure: SignInWall.Counts(skipped),
                     cancellationToken);
 
             case FetchOutcome.Refused refused:
@@ -166,7 +167,7 @@ internal sealed partial class DocumentIngest(
                 }, refused.Reason, Frontier(fetch, null, null, null, keepFacts: SignInWall.Is(refused)), countsFailure: SignInWall.Is(refused), cancellationToken);
 
             case FetchOutcome.Quarantined finding:
-                var context = new FetchContext(fetch.Source.SourceId, fetch.Source.Classification, fetch.Run.Id, fetch.Source.Settings, false);
+                var context = new FetchContext(fetch.Source.SourceId, fetch.Source.Asker, fetch.Source.Classification, fetch.Run.Id, fetch.Source.Settings, false);
                 // Settings.QuarantineRetentionDays (data-model §8) sets a new row's purge date; rows already written keep theirs.
                 var retentionDays = (await settings.GetAsync(cancellationToken)).QuarantineRetentionDays;
                 var record = QuarantineRecord.For(finding, context, fetch.DisplayName, fetch.IdentityKind == IdentityKinds.Url ? new Uri(fetch.Identity) : null, now,

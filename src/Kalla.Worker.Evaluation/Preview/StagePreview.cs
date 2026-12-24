@@ -313,7 +313,7 @@ internal sealed partial class StagePreview(
 
         var item = new WorkItem(IdentityKind.Url, canonical.Value!, canonical.ToUri(), 0, WorkHints.None);
         var connector = new UrlListConnector(pages, robots, store.Blobs);
-        var context = new FetchContext(source?.SourceId ?? Guid.Empty, level, run.JobId, settings, Revalidate: true);
+        var context = new FetchContext(source?.SourceId ?? Guid.Empty, source?.Asker ?? Asker.NoSource, level, run.JobId, settings, Revalidate: true);
         using var render = listSettings.FetchMode == FetchMode.Browser ? await RenderSlotAsync(item.Url!.Authority, cancellationToken) : null;
         var (lease, refusal) = await PreviewHosts.SlotAsync(budget, item.Url!.Authority, time, cancellationToken);
         if (lease is null)
@@ -349,7 +349,7 @@ internal sealed partial class StagePreview(
         var item = new WorkItem(IdentityKind.Upload, slot.Identity, null, 0,
             new WorkHints(Upload: new UploadHint(slot.Id, slot.Sha256, slot.FileName, slot.DeclaredMediaType)));
         var connector = new UploadConnector(store.Blobs, scanner, slots, time);
-        var outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, Guid.Empty, source.Settings, false), item, cancellationToken);
+        var outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Asker, source.Classification, Guid.Empty, source.Settings, false), item, cancellationToken);
         return Content(outcome, source.Classification, index, null, slot.FileName);
     }
 

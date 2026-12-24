@@ -49,9 +49,26 @@ use the knowledge base gets answers from every page the server can open. A depar
 website, and confirms once that the website's owner has agreed. A website that was already fetched as `public` gets a higher
 class first, and is marked when all its pages have been fetched again with it. From then on the source and its knowledge base
 are never `public`, their class can only be raised, and MCP clients are shut out until a platform admin lets them in. The rules
-hold until the source is deleted and its pages have been purged, 14 days after the delete. Until hosts can be reserved,
-nothing stops an editor from adding the same address as an open website, or previewing it: ask the website's owner to open
-only pages that every editor may see.
+hold until the source is deleted and its pages have been purged, 14 days after the delete.
+
+Nothing is fetched from such a website until a platform admin approves it: its hosts, how Källa gets in, who can read it and
+the owner's agreement. An approval lasts 12 months. Another host, or other readers, needs a new one; taking a host out doesn't.
+
+- **It is reminded of on *Home*** 30 days before the end, to the department's admins and the platform admins. When it
+  ends, or a platform admin ends it early, the crawl stops at once, also a run that is going, and nothing is deleted. The
+  answers go on for 90 days. Then the website's content is out of every search, answer, MCP call and download link, but
+  still stored: a new approval brings it back at once, without fetching it again.
+- **Its hosts are reserved.** Only closed sources that are approved for a host fetch it. Every other source in every
+  department is refused, also its checks, previews, redirects, sitemaps and the parts that a page shows from that host. A
+  host is its name with or without `www.`; a sub-domain counts only when the source names it. A source that already
+  fetched the host is shown to the platform admin before the approval, those in a `public` knowledge base first. It then
+  skips the host, keeps the pages it has, and says so on its page and on *Home*. The owning department's admins, and nobody
+  else, can preview the website, and each preview is in the audit log.
+- **A host is free again** in the first nightly maintenance after no approval covers it and no document of it is left, the
+  14 days before a deleted one is purged included. That is after the source is deleted, or the host taken out of it.
+- **What the reservation can't see:** the same server under another name that nobody has named, and a copy of its pages
+  that somebody else publishes. A name's reservation takes effect within seconds; while the database can't be reached, a
+  crawler goes on with what it last read for at most 90 seconds.
 
 - **Publishing.** A new knowledge base is only searchable in the test panel until it is published. Its test questions
   measure how well it finds the right documents, and the nightly evaluation warns when that gets worse.

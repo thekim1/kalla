@@ -20,6 +20,10 @@ export function attentionLink(item: AttentionItem): RouteLocationRaw | null {
     case 'source_failing':
       return d.runId ? { name: 'run', params: { id: d.runId } } : null
     case 'source_incomplete':
+    case 'closed_waiting':
+    case 'closed_ending':
+    case 'closed_ended':
+    case 'host_reserved':
       return item.objectId ? { name: 'source', params: { id: item.objectId } } : null
     case 'evaluation_worse':
     case 'recall_below_median':

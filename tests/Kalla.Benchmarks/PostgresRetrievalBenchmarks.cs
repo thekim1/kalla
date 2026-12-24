@@ -44,7 +44,7 @@ public class PostgresRetrievalBenchmarks
     {
         _db = Databases.TryGetValue(Chunks, out var seeded) ? seeded : Databases[Chunks] = Seed(Chunks).GetAwaiter().GetResult();
         _scope = new SearchScope(_db.Profile, BenchData.Dimensions, [new CollectionInScope(_db.Collection, RetrievalSettings.Default)], ["public"],
-            RetrievalPlatformSettings.Default);
+            RetrievalPlatformSettings.Default) { Withheld = [] };
         _sizes = new ScopeSizeCache(_db.Index, TimeProvider.System);
         var stop = _sizes.StopLexemesAsync(_scope, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         _stopped = _scope with { KeywordStopLexemes = stop };

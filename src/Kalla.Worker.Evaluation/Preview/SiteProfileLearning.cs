@@ -1,8 +1,10 @@
 using Kalla.Domain.Ports;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Commands;
 using Kalla.Worker.Connectors.Urls;
+using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Html;
 using AppliedSiteProfile = Kalla.Worker.Commands.AppliedSiteProfile;
@@ -27,6 +29,7 @@ internal sealed partial class SiteProfileLearning(
     SiteProfileSampling sampling,
     SiteProfileLearner learner,
     LearnedSiteProfiles store,
+    SourceContexts sources,
     TimeProvider time,
     ILogger<SiteProfileLearning> logger)
 {
@@ -89,7 +92,9 @@ internal sealed partial class SiteProfileLearning(
         Guid? relearnedForRunId, CancellationToken cancellationToken)
     {
         var limit = new SamplingLimit(time, StagePreview.Deadline - Margin);
-        var sampled = await sampling.RunAsync(job.Id, level, host, payload.Url, payload.Sitemaps, limit, cancellationToken);
+        // The host is sampled for the source that set the learning off, as its crawl asks; for nobody's when it is gone.
+        var asker = payload.SourceId is { } sourceId && await sources.GetAsync(sourceId, cancellationToken) is { } source ? source.Asker : Asker.NoSource;
+        var sampled = await sampling.RunAsync(job.Id, asker, level, host, payload.Url, payload.Sitemaps, limit, cancellationToken);
         var sample = sampled.Pages;
         if (sampled.Learned is not { } learned)
         {

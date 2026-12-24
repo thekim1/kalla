@@ -43,7 +43,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
     private SearchScope Scope(params Guid[] collections) => Scope(["public"], collections);
 
     private SearchScope Scope(string[] levels, params Guid[] collections) => new(
-        _profile, Dims, [.. collections.Select(c => new CollectionInScope(c, RetrievalSettings.Default))], levels, RetrievalPlatformSettings.Default);
+        _profile, Dims, [.. collections.Select(c => new CollectionInScope(c, RetrievalSettings.Default))], levels, RetrievalPlatformSettings.Default) { Withheld = [] };
 
     private FixtureDocumentSpec Doc(Guid collection, string classification = "public", string? url = null) =>
         new() { CollectionId = collection, EmbeddingProfileId = _profile, Classification = classification, Url = url, Title = "Fixture" };
@@ -56,6 +56,32 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
     }
 
     private static QueryEmbedder Fixed(float[] vector) => (_, _) => Task.FromResult<ReadOnlyMemory<float>>(vector);
+
+    [Fact]
+    public async Task Content_of_a_withheld_source_is_in_no_search_whatever_the_filters_and_the_rest_is()
+    {
+        var collection = Guid.CreateVersion7();
+        var (closed, open) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await _writer.AddDocumentAsync(Doc(collection) with { SourceId = closed }, [new FixtureChunk("Personalens hämtning av sopor") { Embedding = V(1, 0, 0), Tags = ["avfall"] }], Ct);
+        var left = await _writer.AddDocumentAsync(Doc(collection) with { SourceId = open }, [new FixtureChunk("Hämtning av sopor") { Embedding = V(1, 0.1f, 0), Tags = ["avfall"] }], Ct);
+        var index = new PostgresSearchIndex(_api);
+        var all = Scope(collection);
+        var withheld = all with { Withheld = [closed, Guid.CreateVersion7()] };
+        var topical = withheld with { Collections = [new CollectionInScope(collection, RetrievalSettings.Default) { Topics = ["avfall"] }] };
+
+        (await index.KeywordAsync(all, "hämtning", null, 100, Ct)).Count.ShouldBe(2);
+        foreach (var scope in new[] { withheld, topical })
+        {
+            foreach (var filters in new RetrievalFilters?[] { null, new() { Tags = ["avfall"] } })
+            {
+                (await index.KeywordAsync(scope, "hämtning", filters, 100, Ct)).Select(c => c.ChunkId).ShouldBe([left.ChunkIds[0]]);
+                foreach (var search in new[] { VectorSearch.Exact, VectorSearch.Approximate })
+                {
+                    (await index.VectorAsync(scope, V(1, 0, 0), filters, 100, search, Ct)).Select(c => c.ChunkId).ShouldBe([left.ChunkIds[0]]);
+                }
+            }
+        }
+    }
 
     [Fact]
     public async Task Hybrid_search_fuses_k_and_v_and_both_vector_plans_agree_on_a_small_scope()
@@ -228,7 +254,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
         var index = new PostgresSearchIndex(_api);
 
         SearchScope Linked(params (Guid Collection, string[] Topics)[] links) => new(_profile, Dims,
-            [.. links.Select(l => new CollectionInScope(l.Collection, RetrievalSettings.Default) { Topics = l.Topics })], ["public"], RetrievalPlatformSettings.Default);
+            [.. links.Select(l => new CollectionInScope(l.Collection, RetrievalSettings.Default) { Topics = l.Topics })], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
 
         async Task ExpectAsync(SearchScope scope, RetrievalFilters? filters, params FixtureDocument[] expected)
         {
@@ -364,7 +390,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
         var platform = RetrievalPlatformSettings.Default with { ExactScanMaxChunks = 4 };
 
         SearchScope Linked(params string[] topics) =>
-            new(_profile, Dims, [new CollectionInScope(collection, RetrievalSettings.Default) { Topics = topics }], ["public"], platform);
+            new(_profile, Dims, [new CollectionInScope(collection, RetrievalSettings.Default) { Topics = topics }], ["public"], platform) { Withheld = [] };
 
         (await sizes.SizeAsync(Linked(), Ct)).ShouldBe(new ScopeSize(7, 7));
         (await sizes.SizeAsync(Linked("avfall"), Ct)).ShouldBe(new ScopeSize(2, 7));
@@ -391,7 +417,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
         var index = new PostgresSearchIndex(single);
         var whole = Scope(collection);
         var topical = new SearchScope(_profile, Dims, [new CollectionInScope(collection, RetrievalSettings.Default) { Topics = ["taxa"] }], ["public"],
-            RetrievalPlatformSettings.Default);
+            RetrievalPlatformSettings.Default) { Withheld = [] };
 
         for (var round = 0; round < 3; round++)
         {

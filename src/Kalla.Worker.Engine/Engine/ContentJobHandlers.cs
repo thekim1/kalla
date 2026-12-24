@@ -37,7 +37,7 @@ public static class StageResults
 /// for good (CrawlSql.FetchFailedForGood) makes no request: it gives every claim up, as the releaser's give-up job does (#1584).
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
-    AttachmentSource attachments, JobDatabase database, ConfigVersionState config) : IJobHandler
+    AttachmentSource attachments, JobDatabase database, ApprovalGate approvals, ConfigVersionState config) : IJobHandler
 {
     // The job's lease (owner and lease number, engine design §7.5), read before each claim after the first: one lost partway,
     // reclaimed even while this instance still runs it, sends no more requests for the others.
@@ -208,6 +208,12 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         if (source is not { Active: true } || run is not { State: RunStates.Running })
         {
             return null;
+        }
+
+        if (await approvals.StopAsync(source, run.Id, cancellationToken) is { } stopped)
+        {
+            // Passed over, its run ended; a source the reservations are still to hear of comes back in a moment.
+            return stopped is JobResult.TransientError ? stopped : null;
         }
 
         if (SourceLevels.IsStale(run, source))

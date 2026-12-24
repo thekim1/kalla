@@ -238,7 +238,7 @@ public sealed class RetrievalEngineTests : IDisposable
         using var engine = Engine();
 
         SearchScope Linked(params string[] topics) =>
-            new(Profile, 3, [new CollectionInScope(CollectionA, RetrievalSettings.Default) { Topics = topics }], ["public"], RetrievalPlatformSettings.Default);
+            new(Profile, 3, [new CollectionInScope(CollectionA, RetrievalSettings.Default) { Topics = topics }], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
 
         (await _sizes.SizeAsync(OneCollection(), Ct)).ShouldBe(new ScopeSize(20_000, 20_000));
         (await _sizes.SizeAsync(Linked("avfall"), Ct)).ShouldBe(new ScopeSize(300, 20_000));

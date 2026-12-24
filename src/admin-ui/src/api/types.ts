@@ -419,6 +419,71 @@ export interface ClosedSource {
   closedBy: string
   /** The name the audit log recorded; null when it has none. */
   closedByName: string | null
+  approval: SourceApproval
+}
+
+/**
+ * Where a platform administrator's approval of a website that isn't open to everyone stands: `waiting` for the first one, `changed`: for a
+ * new one, since the source is another than the approved one, `approved`, `ended`, or `withheld`: ended for so long that the pages answer no more.
+ */
+export type SourceApprovalState = 'waiting' | 'changed' | 'approved' | 'ended' | 'withheld'
+
+export interface SourceApproval {
+  state: SourceApprovalState
+  /** The source's websites now, and those of them that no approval covers. */
+  hosts: string[]
+  newHosts: string[]
+  method: string
+  approvedAt: IsoDateTime | null
+  approvedBy: string | null
+  approvedByName: string | null
+  until: IsoDateTime | null
+  /** When the pages leave the answers, 90 days after the end. */
+  withheldFrom: IsoDateTime | null
+  /** Set when a platform administrator ended it before its time. */
+  endedAt: IsoDateTime | null
+  endedBy: string | null
+  endedByName: string | null
+  /** Given by whoever marked the source. */
+  own: boolean
+}
+
+/** A source that would stop fetching a website that is approved for another. */
+export interface ReservedHostConflict {
+  host: string
+  sourceId: string
+  sourceName: string
+  collectionId: string
+  collectionName: string
+  departmentName: string
+  pages: number
+  /** Its pages of the website are public already. */
+  public: boolean
+}
+
+/** `GET /api/sources/{id}/approval`: what a platform administrator would approve now. */
+export interface SourceApprovalReview {
+  sourceId: string
+  version: string
+  hosts: string[]
+  newHosts: string[]
+  method: string
+  readers: SourceReaders
+  ownerAgreedBy: string
+  ownerAgreedOn: string
+  until: IsoDateTime
+  own: boolean
+  conflicts: ReservedHostConflict[]
+  /** Sent back to confirm exactly these conflicts; null without any. */
+  conflictToken: string | null
+}
+
+export interface SourceApprove {
+  version: string
+  checked: boolean
+  ownerAgreedBy: string
+  ownerAgreedOn: string
+  conflictToken: string | null
 }
 
 /** A knowledge base with a website that isn't open to everyone. */
@@ -678,6 +743,8 @@ export interface Source extends SourceSummary {
   closed?: ClosedSource | null
   /** Documents still stored with the information class the source had before; absent or 0: none. */
   documentsAtOldLevel?: number
+  /** Its websites that belong to another source because they aren't open to everyone: they are no longer fetched for this one. */
+  skippedHosts?: string[]
 }
 
 /**

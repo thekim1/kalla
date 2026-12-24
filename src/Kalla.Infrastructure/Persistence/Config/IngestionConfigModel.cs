@@ -170,6 +170,14 @@ internal static class IngestionConfigModel
                     $"(NOT \"Closed\" AND num_nonnulls({answers}) = 0) OR (\"Closed\" AND num_nulls({answers}) = 0 " +
                     $"AND \"Classification\" <> '{Classification.Public}' AND \"Type\" IN ('{SourceTypes.Crawl}', '{SourceTypes.UrlList}'))");
                 t.HasCheckConstraint("CK_Sources_Readers", $"\"Readers\" IN ({string.Join(", ", SourceReaders.Accepted.Select(r => $"'{r}'"))})");
+                // An approval is whole or absent, of a closed source, and no longer than its term (12 months, a leap day and a change of the
+                // clocks included); the hosts it covers are reserved.
+                const string approval = "\"ApprovedAt\", \"ApprovedBy\", \"ApprovedUntil\", \"ApprovedMethod\", \"ApprovedReaders\"";
+                t.HasCheckConstraint("CK_Sources_Approval",
+                    $"(num_nonnulls({approval}, \"ApprovalEndedAt\", \"ApprovalEndedBy\") = 0 AND cardinality(\"ApprovedHosts\") = 0) OR (\"Closed\" AND num_nulls({approval}) = 0 " +
+                    "AND \"ApprovedUntil\" - \"ApprovedAt\" <= interval '367 days' AND num_nulls(\"ApprovalEndedAt\", \"ApprovalEndedBy\") <> 1 " +
+                    "AND (\"ApprovalEndedAt\" IS NULL OR \"ApprovedUntil\" <= \"ApprovalEndedAt\"))");
+                t.HasCheckConstraint("CK_Sources_ReservedHosts", "\"ApprovedHosts\" <@ \"ReservedHosts\" AND (\"Closed\" OR cardinality(\"ReservedHosts\") = 0)");
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Type).HasMaxLength(20);
@@ -185,6 +193,12 @@ internal static class IngestionConfigModel
             e.Property(x => x.Readers).HasMaxLength(20);
             e.Property(x => x.ClosedBy).HasMaxLength(200);
             e.Property(x => x.OwnerAgreedBy).HasMaxLength(200);
+            e.Property(x => x.ApprovedBy).HasMaxLength(200);
+            e.Property(x => x.ApprovedMethod).HasMaxLength(20);
+            e.Property(x => x.ApprovedReaders).HasMaxLength(20);
+            e.Property(x => x.ApprovalEndedBy).HasMaxLength(200);
+            e.Property(x => x.ApprovedHosts).HasDefaultValueSql("'{}'");
+            e.Property(x => x.ReservedHosts).HasDefaultValueSql("'{}'");
             // Immutable: chunks copy the collection id (data-model §2.2).
             e.HasOne<Collection>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.Restrict);

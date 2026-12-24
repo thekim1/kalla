@@ -112,7 +112,7 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
     private static readonly string[] WorkerAssistantColumns =
         ["config.PublishedAssistantVersions.AssistantId", "config.PublishedAssistantVersions.CollectionLinks", "config.Assistants.Id", "config.Assistants.State"];
 
-    private static readonly string[] ApiSourceColumns = ["Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed"];
+    private static readonly string[] ApiSourceColumns = ["Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed", "ApprovedUntil"];
 
     /// <summary>data-model §1.2: the citation and download columns of a document (knowledge design §3.5), an attachment's parent (§10.3).</summary>
     private static readonly string[] ApiDocumentColumns =
@@ -131,6 +131,8 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(api, """SELECT * FROM config."Sources" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "Settings" FROM config."Sources" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "Schedule" FROM config."Sources" """);
+        await Sql.ShouldBeDeniedAsync(api, """SELECT "ApprovedHosts" FROM config."Sources" """);
+        await Sql.ShouldBeDeniedAsync(api, """SELECT "ReservedHosts" FROM config."Sources" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT * FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "ParseCacheKey" FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "PiiClearedBy" FROM content."Documents" """);

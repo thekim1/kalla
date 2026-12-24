@@ -90,7 +90,7 @@ const closedRefused = computed(() => isClosed.value && (props.collection.classif
 const piiOptions = (['hold', 'report'] as const).map((m) => ({ value: m, label: SOURCE.piiModes[m] }))
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
 const result = computed(() => (preflight.job.value?.state === 'succeeded' ? preflight.job.value.result : null))
-const blocked = computed(() => result.value?.state === 'fail')
+const blocked = computed(() => !isClosed.value && result.value?.state === 'fail')
 // The comparison is a hint (connectors design §8.1): shown while the form fetches with HTTP.
 const needsJavaScript = computed(() => fetchMode.value === 'http' && !!result.value?.checks.some((c) => c.code === 'render.suggested'))
 const previewResult = computed(() => (preview.job.value?.state === 'succeeded' ? preview.job.value.result : null))
@@ -227,8 +227,9 @@ async function save(): Promise<void> {
       ...(isClosed.value ? { closed: closedAnswers(answers.value) } : {}),
     })
     // Step 6: the first sync starts at once; if enqueueing fails the source still exists and Hämta nu is on its page. An upload
-    // source has nothing to fetch yet: its files are uploaded on its page, and each upload starts a sync.
-    const syncing = type.value === 'upload' ? false : await api.sources.sync(source.id).then(() => true, () => false)
+    // source has nothing to fetch yet: its files are uploaded on its page, and each upload starts a sync. A website that isn't open to
+    // everyone waits for its approval.
+    const syncing = type.value === 'upload' || isClosed.value ? false : await api.sources.sync(source.id).then(() => true, () => false)
     emit('saved', source, syncing)
     emit('update:open', false)
   } catch (e) {
@@ -310,7 +311,9 @@ async function save(): Promise<void> {
           :options="piiOptions"
         />
 
-        <section :aria-label="SOURCE.checkResult" aria-live="polite">
+        <!-- Nothing of a website that isn't open to everyone is fetched before a platform administrator has approved it. -->
+        <p v-if="isClosed" class="rounded-card bg-sunken p-4" data-test="closed-later">{{ CLOSED.checkLater }}</p>
+        <section v-if="!isClosed" :aria-label="SOURCE.checkResult" aria-live="polite">
           <UiButton icon="fact_check" :loading="preflight.polling.value" data-test="check" @click="check">{{ SOURCE.check }}</UiButton>
           <p v-if="preflight.polling.value" class="mt-2 text-small text-fg-2">{{ SOURCE.checking }}</p>
           <InlineError v-if="checkProblem" :message="checkProblem" class="mt-2" />
@@ -341,7 +344,7 @@ async function save(): Promise<void> {
           </div>
         </section>
 
-        <section :aria-label="SOURCE.previewResult" aria-live="polite">
+        <section v-if="!isClosed" :aria-label="SOURCE.previewResult" aria-live="polite">
           <UiButton icon="preview" :loading="previewStarting || preview.polling.value" data-test="preview" @click="runPreview">{{ SOURCE.preview }}</UiButton>
           <p class="mt-2 text-small text-fg-2">{{ previewHints }}</p>
           <p v-if="preview.polling.value" class="mt-2 text-small text-fg-2">{{ SOURCE.previewing }}</p>
@@ -357,7 +360,7 @@ async function save(): Promise<void> {
     </form>
     <template #footer>
       <UiButton variant="primary" type="submit" form="source-create" :loading="saving" :disabled="blocked || closedRefused" data-test="save">
-        {{ type === 'upload' ? SOURCE.saveUpload : SOURCE.save }}
+        {{ type === 'upload' ? SOURCE.saveUpload : isClosed ? CLOSED.save : SOURCE.save }}
       </UiButton>
       <UiButton variant="quiet" @click="emit('update:open', false)">{{ COMMON.cancel }}</UiButton>
     </template>

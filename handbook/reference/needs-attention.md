@@ -109,6 +109,22 @@ The *Needs attention* item `tool_drift` reads “The tool {tool} is no longer li
 
 The *Needs attention* item `tool_approvals` reads “1 tool definition waits for your approval on {name}: {tools}” or “{definitions} tool definitions wait for your approval on {name}: {tools}”. It is raised for: a tool server's definitions waiting for an approval the caller can give.
 
+## closed_waiting
+
+The *Needs attention* item `closed_waiting` reads “Waits for a new approval, and is not fetched until then: {name} in {collectionName}” or “Waits for a platform administrator’s approval, and is not fetched until then: {name} in {collectionName}”. It is raised for: a website that isn't open to everyone waits for a platform admin's approval; nothing is fetched from it. Administrators.
+
+## closed_ending
+
+The *Needs attention* item `closed_ending` reads “The approval ends on {until}, and the fetching with it: {name} in {collectionName}”. It is raised for: the approval of such a website ends within 30 days. Administrators.
+
+## closed_ended
+
+The *Needs attention* item `closed_ended` reads “The pages have left the answers, since the approval ended on {until}: {name} in {collectionName}” or “The approval ended on {until}, so nothing is fetched. The pages leave the answers on {withheldFrom}: {name} in {collectionName}”. It is raised for: the approval of such a website has ended: nothing is fetched, and its content leaves, or has left, the answers. Administrators.
+
+## host_reserved
+
+The *Needs attention* item `host_reserved` reads “No longer fetches {hosts}, which belongs to a website that isn’t open to everyone: {name} in {collectionName}” or “Skipped 1 address of a website that isn’t open to everyone: {name} in {collectionName}” or “Skipped {pages} addresses of a website that isn’t open to everyone: {name} in {collectionName}”. It is raised for: a source skips addresses whose host belongs to a website that isn't open to everyone.
+
 ## platform_health
 
 The *Needs attention* item `platform_health` reads “{name} has sent no heartbeat for 2 minutes” or “{name} is unhealthy” or “{parts} parts of the platform are unhealthy or silent: {names}”. It is raised for: a part of the platform unhealthy, or silent for 2 minutes and not replaced by a newer instance (Platform → Health); platform admins.

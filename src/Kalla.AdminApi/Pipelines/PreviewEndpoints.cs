@@ -10,6 +10,7 @@ using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Sources;
+using SourceHosts = Kalla.Pipelines.Sources.SourceHosts;
 
 namespace Kalla.AdminApi.Pipelines;
 
@@ -31,7 +32,12 @@ public static class PreviewEndpoints
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        api.MapGet("/jobs/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) => JobDto.Of(await ScopedJobAsync(admin, id, ct)))
+        api.MapGet("/jobs/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
+            {
+                var job = await ScopedJobAsync(admin, id, ct);
+                await ClosedPreviews.CheckReadAsync(admin, job, ct);
+                return JobDto.Of(job);
+            })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Jobs").WithName("GetJob").WithSummary("A job's state, result and error code (polling)");
 
         api.MapPost("/sources/preflight", async (PreflightRequest request, AdminContext admin, CancellationToken ct) =>
@@ -44,10 +50,17 @@ public static class PreviewEndpoints
                         throw AdminFaults.Field("type", AdminErrorCodes.InvalidValue);
                     }
 
+                    // The saved source the form is of: a closed source's hosts are asked for it alone.
+                    var source = request.SourceId is { } sourceId
+                        ? await admin.Db.Sources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId && s.CollectionId == collection.Id && s.DeletedAt == null, attempt)
+                            ?? throw AdminFaults.Of(AdminErrorCodes.NotFound)
+                        : null;
                     var settings = SampleUrls(SourceRules.Settings(request.Type, request.Settings));
-                    var job = PreviewJobs.PreflightJob(collection.Id, request.Type, settings, CollectionEndpoints.DepartmentOf(collection), collection.Classification);
+                    var hosts = SourceHosts.Of(request.Settings);
+                    await ClosedPreviews.CheckStartAsync(admin, source, hosts, ClosedPreviews.SitemapsOf(request.Settings), attempt);
+                    var job = PreviewJobs.PreflightJob(collection.Id, request.Type, settings, CollectionEndpoints.DepartmentOf(collection), collection.Classification, source?.Id);
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "preflight", AuditEntityTypes.Collection, collection.Id, null,
-                        new { jobId = job.Id, sourceType = request.Type })
+                        new { jobId = job.Id, sourceType = request.Type, sourceId = source?.Id, hosts = source?.Closed == true ? hosts : null })
                     {
                         DepartmentId = collection.DepartmentId, Classification = collection.Classification, Jobs = [job],
                     };
@@ -90,6 +103,15 @@ public static class PreviewEndpoints
                     }
 
                     var output = OutputPath(job, document, stage) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                    if (await ClosedPreviews.CheckReadAsync(admin, job, ct) is { } closedSource)
+                    {
+                        await admin.AuditAsync(_ => Task.FromResult(new AdminChange<bool>(true, ClosedPreviews.ViewAction, AuditEntityTypes.Source, closedSource, null,
+                            new { jobId = job.Id, document, stage })
+                        {
+                            DepartmentId = job.DepartmentId, Classification = job.Classification,
+                        }), ct);
+                    }
+
                     await using var stream = await blobs.ForLevel(job.Classification).OpenReadAsync(new BlobKey(output), null, ct)
                         ?? throw AdminFaults.Of(AdminErrorCodes.NotFound); // expired (24 h)
                     var bytes = await ReadAtMostAsync(stream, MaxOutputBytes, ct);
@@ -200,9 +222,16 @@ public static class PreviewEndpoints
 /// <summary>The admin's <c>preview</c> jobs (admin design §4.7; <c>contracts/jobs/v1/preview.*.payload.schema.json</c>).</summary>
 public static class PreviewJobs
 {
-    public static JobRequest PreflightJob(Guid collectionId, string sourceType, JsonObject settings, Guid? departmentId, string classification) =>
-        new(JobClasses.Preview, departmentId, classification,
-            new JsonObject { ["kind"] = "preflight", ["collectionId"] = collectionId, ["sourceType"] = sourceType, ["settings"] = settings }.ToJsonString());
+    public static JobRequest PreflightJob(Guid collectionId, string sourceType, JsonObject settings, Guid? departmentId, string classification, Guid? sourceId)
+    {
+        var payload = new JsonObject { ["kind"] = "preflight", ["collectionId"] = collectionId, ["sourceType"] = sourceType, ["settings"] = settings };
+        if (sourceId is { } id)
+        {
+            payload["sourceId"] = id;
+        }
+
+        return new(JobClasses.Preview, departmentId, classification, payload.ToJsonString());
+    }
 
     /// <summary>A document's PII highlights: <c>stage-preview</c> up to <c>personal-data</c> with spans; dedup <c>pii-preview:{documentId}</c>.</summary>
     public static JobRequest PiiPreviewJob(Guid documentId, Guid sourceId, Guid pipelineVersionId, Guid collectionId, Guid? departmentId, string classification) =>
@@ -246,6 +275,9 @@ public sealed record JobDto(Guid Id, string Class, string? Kind, string State, D
 public sealed record PreflightRequest : AdminRequest
 {
     public Guid CollectionId { get; init; }
+
+    /// <summary>The saved source whose settings are being changed; null for a new one. A website that isn't open to everyone is checked for its own source only.</summary>
+    public Guid? SourceId { get; init; }
 
     [System.ComponentModel.DataAnnotations.Required]
     public string Type { get; init; } = "";

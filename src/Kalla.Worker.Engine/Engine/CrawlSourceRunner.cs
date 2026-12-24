@@ -93,7 +93,7 @@ internal sealed class CrawlSourceRunner(
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
           AND NOT EXISTS (SELECT 1 FROM content."Documents" o WHERE o."SourceId" = $2 AND o."IdentityKind" = 'url' AND o."IdentityHash" = c."UrlHash" AND o."DeletedAt" IS NULL)
           AND NOT EXISTS (SELECT 1 FROM content."RunItems" i WHERE i."RunId" = $3 AND i."DocumentId" = d."Id" AND i."Outcome" <> 'superseded')
-          AND (SELECT i."Outcome" = 'failed' OR {Walled} FROM content."RunItems" i
+          AND (SELECT (i."Outcome" = 'failed' OR {Walled}) AND coalesce(i."Reason", '') NOT LIKE '{SignInWall.NotCounted}' FROM content."RunItems" i
                WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
                ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1)
         """;
@@ -228,7 +228,7 @@ internal sealed class CrawlSourceRunner(
         var items = 0;
         var batch = new List<ListingEvent<CrawlCheckpoint>>();
         var refused = new List<RunItemRow>();
-        var listing = new ListingContext(source.SourceId, source.Classification, run.Id, source.Settings);
+        var listing = new ListingContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings);
         await foreach (var listed in connector.ListAsync(listing, from, cancellationToken))
         {
             switch (listed)
@@ -539,7 +539,7 @@ internal sealed class CrawlSourceRunner(
     }
 
     private static CrawlRunContext Context(SourceContext source, RunRow run, CrawlRunMode mode) =>
-        new(new CrawlRunKey(source.SourceId, source.Classification, run.Id), source.DepartmentId, SyncJobs.Parse<SyncKind>(run.Kind),
+        new(new CrawlRunKey(source.SourceId, source.Classification, run.Id), source.Asker, source.DepartmentId, SyncJobs.Parse<SyncKind>(run.Kind),
             SyncJobs.Parse<RunTrigger>(run.Trigger), source.Settings, mode.Revalidate, mode.Incremental);
 
     private FrontierCompletion Completion(SourceContext source, RunRow run, FrontierDone done) =>

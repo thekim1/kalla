@@ -296,7 +296,7 @@ public sealed class SharedFrontierTests : IAsyncLifetime
 
     // A scheduled run by default, with the night window always open: the freshness window applies.
     private CrawlRunContext Context(Guid sourceId, string sitemap, RunTrigger trigger = RunTrigger.Schedule, string[]? exclude = null) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, trigger,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, trigger,
             ContractJson.ToElement(new CrawlSettings
             {
                 StartUrls = [Url("/")], Sitemaps = [Url($"/{sitemap}.xml")], MaxPages = 1000, CrawlWindow = "00:00-00:00",

@@ -7,6 +7,7 @@ using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Sources;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors.Crawl;
+using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;
@@ -50,6 +51,7 @@ public sealed class ClosedSourceEngineTests(RagDatabaseFixture database, FakeGat
             await LevelChangeKit.ClaimsLeftAsync(database, fetched);
             await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), Mark, fetched.SourceId);
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "State" = 'active' WHERE "Id" = $1""", marked.SourceId);
+            await ClosedKit.ApproveAsync(database, marked, [TestSite.Host]);
 
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, marked with { Classification = Classification.Internal }))).Added.ShouldBe(1);
             text = "efter"; // the page changes, so it is stored, parsed and embedded again

@@ -12,7 +12,9 @@ using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
 using Kalla.Infrastructure.Blobs;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
@@ -60,6 +62,17 @@ internal sealed class FixedEgressPolicy(params int[] ports) : IEgressPolicySourc
     public HashSet<string> Blocked { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public EgressPolicy Current => new(new HashSet<int>(ports), Blocked);
+}
+
+/// <summary>The hosts of closed sources a test sets; none by default.</summary>
+internal sealed class FixedReservations : IHostReservationSource
+{
+    public HostReservations Current { get; set; } = HostReservations.None;
+
+    /// <summary>A closed source whose <paramref name="hosts"/> are approved for a year (or until <paramref name="until"/>) and reserved.</summary>
+    public static ClosedSourceRow Approved(Guid sourceId, IReadOnlyList<string> hosts, DateTimeOffset? until = null) =>
+        new(sourceId, JsonSerializer.Serialize(new { startUrls = hosts.Select(h => $"https://{h}/") }), "everyone",
+            new SourceApproval(hosts, SourceMethods.ServerAddress, "everyone", until ?? DateTimeOffset.UtcNow.AddYears(1)), hosts, Deleted: false);
 }
 
 /// <summary>A scanner with a scripted verdict, counting scans.</summary>
@@ -114,8 +127,10 @@ internal static class ConnectorTestKit
     public static (string Reason, string Purpose)[] Refusals(MetricCollector<long> blocked) =>
         [.. blocked.GetMeasurementSnapshot().Select(m => ((string)m.Tags["reason"]!, (string)m.Tags["purpose"]!))];
 
-    public static EgressGuard Guard(FakeDnsResolver dns, ConnectorMetrics metrics, IEgressPolicySource? policy = null, string? allowedPrivateRanges = null) =>
-        new(Options.Create(new CrawlOptions { AllowedPrivateRanges = allowedPrivateRanges }), dns, policy ?? new FixedEgressPolicy(), metrics);
+    public static EgressGuard Guard(FakeDnsResolver dns, ConnectorMetrics metrics, IEgressPolicySource? policy = null, string? allowedPrivateRanges = null,
+        IHostReservationSource? reservations = null, TimeProvider? time = null) =>
+        new(Options.Create(new CrawlOptions { AllowedPrivateRanges = allowedPrivateRanges }), dns, policy ?? new FixedEgressPolicy(), reservations ?? new FixedReservations(),
+            time ?? TimeProvider.System, metrics);
 }
 
 /// <summary>
@@ -148,6 +163,9 @@ internal sealed class TestSite : IAsyncDisposable
 
     /// <summary>The meters every <see cref="Fetch"/> of this site records on, disposed with the site.</summary>
     public TestMeters Meters { get; } = new();
+
+    /// <summary>The closed sources' hosts every <see cref="Fetch"/> of this site knows of.</summary>
+    public FixedReservations Reservations { get; } = new();
 
     /// <summary>Request headers seen by the site, per path (last request wins).</summary>
     public ConcurrentDictionary<string, IHeaderDictionary> Requests { get; } = new(StringComparer.Ordinal);
@@ -215,7 +233,7 @@ internal sealed class TestSite : IAsyncDisposable
         policy ??= new FixedCrawlPolicy();
         var egress = new FixedEgressPolicy(Port, SecurePort);
         egress.Blocked.UnionWith(blockedHosts ?? []);
-        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), Meters.Connector, egress, allowedPrivateRanges);
+        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), Meters.Connector, egress, allowedPrivateRanges, Reservations);
         var client = new CrawlHttpClient(guard, TrustsOnlyThisSite);
         var fetcher = new HttpFetcher(client, guard, policy, TimeProvider.System);
         var blobRoot = Directory.CreateTempSubdirectory("kalla-connector-blobs-");

@@ -177,7 +177,7 @@ public sealed class CrawlConnector(
         }
 
         var roots = new List<SitemapRoot>();
-        await foreach (var root in RootsAsync(source, cancellationToken))
+        await foreach (var root in RootsAsync(source, context.For, cancellationToken))
         {
             if (root.Failure is { } failure)
             {
@@ -194,7 +194,7 @@ public sealed class CrawlConnector(
         {
             var skip = start.Phase == 1 && i == start.Root ? start.Skip : 0;
             var read = 0;
-            await foreach (var entry in ReadAsync(roots[i].Url, roots[i].Optional, 0, cancellationToken))
+            await foreach (var entry in ReadAsync(roots[i].Url, context.For, roots[i].Optional, 0, cancellationToken))
             {
                 if (entry.Failure is { } failure)
                 {
@@ -254,7 +254,7 @@ public sealed class CrawlConnector(
         var url = item.Url ?? throw new ArgumentException("A crawl item has a URL.", nameof(item));
         var source = await SourceAsync(context.SourceId, context.Classification, context.Settings, cancellationToken);
         var validators = source.Settings.ConditionalGet && !context.Revalidate ? item.Hints.Stored : null;
-        var request = new HttpFetchRequest(url, EgressPurpose.Fetch, validators, source.Scope.AcceptedMediaTypes(url), source.Canonicalizer, robots.CheckAsync,
+        var request = new HttpFetchRequest(url, context.For, EgressPurpose.Fetch, validators, source.Scope.AcceptedMediaTypes(url), source.Canonicalizer, robots.For(context.For),
             InScope: target => InScope(source, target));
         var page = await pages.FetchAsync(new PageRequest(context, request, blobs, PageSettingsOf(source.Settings))
         {
@@ -271,6 +271,13 @@ public sealed class CrawlConnector(
             default:
                 return new CrawlPage(page.Outcome, page.Links) { Elsewhere = page.Elsewhere };
         }
+    }
+
+    /// <summary>Why the source may not ask <paramref name="url"/>'s host (<see cref="HttpFetcher.Reserved"/>); null when it may.</summary>
+    public string? Reserved(FetchContext context, Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return fetcher.Reserved(url, context.For);
     }
 
     /// <summary>The fetch settings of a crawl source.</summary>
@@ -292,7 +299,7 @@ public sealed class CrawlConnector(
         ArgumentNullException.ThrowIfNull(item);
         var url = item.Url ?? throw new ArgumentException("A crawl item has a URL.", nameof(item));
         var source = await SourceAsync(context.SourceId, context.Classification, context.Settings, cancellationToken);
-        var request = new HttpFetchRequest(url, EgressPurpose.Fetch, null, null, source.Canonicalizer, robots.CheckAsync,
+        var request = new HttpFetchRequest(url, context.For, EgressPurpose.Fetch, null, null, source.Canonicalizer, robots.For(context.For),
             InScope: target => InScope(source, target),
             Head: true);
         var result = await fetcher.FetchAsync(request, cancellationToken);
@@ -319,7 +326,7 @@ public sealed class CrawlConnector(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(url);
         var source = await SourceAsync(context.SourceId, context.Classification, context.Settings, cancellationToken);
-        var request = new HttpFetchRequest(SoftNotFound.ProbeUrl(url), EgressPurpose.Fetch, null, MediaTypes.Html, source.Canonicalizer, robots.CheckAsync,
+        var request = new HttpFetchRequest(SoftNotFound.ProbeUrl(url), context.For, EgressPurpose.Fetch, null, MediaTypes.Html, source.Canonicalizer, robots.For(context.For),
             InScope: _ => false);
         var result = await fetcher.FetchAsync(request, cancellationToken);
         if (result is not HttpFetchResult.Ok ok)
@@ -365,7 +372,7 @@ public sealed class CrawlConnector(
     }
 
     /// <summary>The sitemap roots in a fixed order (resumable), or a failure per origin whose robots.txt is unreachable.</summary>
-    private async IAsyncEnumerable<SitemapRoot> RootsAsync(CrawlSource source, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<SitemapRoot> RootsAsync(CrawlSource source, Asker asker, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var declared in source.Settings.Sitemaps)
@@ -396,7 +403,14 @@ public sealed class CrawlConnector(
         foreach (var origin in origins)
         {
             var robotsUrl = new Uri(origin + "/robots.txt");
-            var entry = await robots.GetAsync(robotsUrl, cancellationToken);
+            var entry = await robots.GetAsync(robotsUrl, asker, cancellationToken);
+            if (HostRefusals.Is(entry.EgressRefusal))
+            {
+                // The host is another website's now: its pages are skipped one by one, and what its sitemaps list is not known.
+                yield return new SitemapRoot(robotsUrl, false, new ListingEvent<CrawlCheckpoint>.Failure(robotsUrl.AbsoluteUri, entry.EgressRefusal!));
+                continue;
+            }
+
             if (entry.Status == RobotsStatus.Unreachable && !entry.Ignored)
             {
                 yield return new SitemapRoot(robotsUrl, false, new ListingEvent<CrawlCheckpoint>.Failure(robotsUrl.AbsoluteUri, RobotsUnreachable));
@@ -422,9 +436,9 @@ public sealed class CrawlConnector(
     }
 
     /// <summary>The URL entries of a sitemap, children of an index read in order; failures as events.</summary>
-    private async IAsyncEnumerable<SitemapRead> ReadAsync(Uri url, bool optional, int depth, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<SitemapRead> ReadAsync(Uri url, Asker asker, bool optional, int depth, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var request = new HttpFetchRequest(url, EgressPurpose.Sitemap, null, null, CanonicalizerOptions.Default, robots.CheckAsync, SitemapParser.MaxUncompressedBytes);
+        var request = new HttpFetchRequest(url, asker, EgressPurpose.Sitemap, null, null, CanonicalizerOptions.Default, robots.For(asker), SitemapParser.MaxUncompressedBytes);
         var result = await FetchSitemapAsync(request, cancellationToken);
         if (result is not HttpFetchResult.Ok ok)
         {
@@ -486,7 +500,7 @@ public sealed class CrawlConnector(
                 continue;
             }
 
-            await foreach (var read in ReadAsync(new Uri(childUrl), false, depth + 1, cancellationToken))
+            await foreach (var read in ReadAsync(new Uri(childUrl), asker, false, depth + 1, cancellationToken))
             {
                 yield return read;
             }

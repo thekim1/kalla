@@ -65,6 +65,15 @@ public sealed record CollectionEntry(
     public bool IsLive => !Deleted && PublishedAt is not null;
 }
 
+/// <summary>
+/// A source of a collection. <see cref="WithheldFrom"/>: when its content leaves the answers, 90 days after a closed source's approval ended
+/// (<see cref="SourceApprovalTerms.WithheldAfter"/>); null for an open source, or a closed one that was never approved.
+/// </summary>
+public sealed record SourceEntry(Guid Id, DateTimeOffset? WithheldFrom = null)
+{
+    public bool IsWithheld(DateTimeOffset now) => WithheldFrom <= now;
+}
+
 /// <summary>An embedding profile (data-model §2.1).</summary>
 public sealed record EmbeddingProfileEntry(
     Guid Id, string Name, string GatewayModel, int Dimensions, Residency MaxResidency, string State, string? CanaryText, bool RequestDimensions = false)
@@ -119,7 +128,7 @@ public sealed record PolicySnapshot(
     IReadOnlyDictionary<Guid, ClientEntry> Clients,
     IReadOnlyDictionary<Guid, AssistantEntry> Assistants,
     IReadOnlyDictionary<Guid, CollectionEntry> Collections,
-    IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> SourcesByCollection,
+    IReadOnlyDictionary<Guid, IReadOnlyList<SourceEntry>> SourcesByCollection,
     IReadOnlyDictionary<Guid, EmbeddingProfileEntry> EmbeddingProfiles,
     IReadOnlyDictionary<string, LevelPolicyEntry> LevelPolicies,
     IReadOnlyDictionary<Guid, string> DepartmentNames,
@@ -138,6 +147,17 @@ public sealed record PolicySnapshot(
     public IReadOnlyDictionary<string, CollectionEntry> CollectionsBySlug =>
         BySlug.GetValue(Collections, static c => c.Values.OrderBy(e => e.Deleted).GroupBy(e => e.Slug, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal));
+
+    /// <summary>
+    /// The sources of <paramref name="collectionId"/> whose content answers at <paramref name="now"/>. The time is asked for, since a closed
+    /// source's content leaves the answers with no change of the configuration.
+    /// </summary>
+    public IEnumerable<Guid> SourcesOf(Guid collectionId, DateTimeOffset now) =>
+        SourcesByCollection.GetValueOrDefault(collectionId, []).Where(s => !s.IsWithheld(now)).Select(s => s.Id);
+
+    /// <summary>The sources of <paramref name="collectionId"/> whose content is out of the answers at <paramref name="now"/>.</summary>
+    public IEnumerable<Guid> WithheldOf(Guid collectionId, DateTimeOffset now) =>
+        SourcesByCollection.GetValueOrDefault(collectionId, []).Where(s => s.IsWithheld(now)).Select(s => s.Id);
 
     /// <summary>
     /// <c>Sources.DemoteRules</c> (jsonb, the crawl's <c>demote</c> list) by source id, for sources that have some
@@ -171,6 +191,6 @@ public sealed record PolicySnapshot(
 
     /// <summary>An empty snapshot (before the first load; every decision refuses).</summary>
     public static PolicySnapshot Empty { get; } = new(-1, new Dictionary<Guid, ClientEntry>(), new Dictionary<Guid, AssistantEntry>(),
-        new Dictionary<Guid, CollectionEntry>(), new Dictionary<Guid, IReadOnlyList<Guid>>(), new Dictionary<Guid, EmbeddingProfileEntry>(),
+        new Dictionary<Guid, CollectionEntry>(), new Dictionary<Guid, IReadOnlyList<SourceEntry>>(), new Dictionary<Guid, EmbeddingProfileEntry>(),
         new Dictionary<string, LevelPolicyEntry>(StringComparer.Ordinal), new Dictionary<Guid, string>(), null);
 }

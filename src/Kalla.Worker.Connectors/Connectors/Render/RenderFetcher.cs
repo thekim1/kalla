@@ -1,4 +1,5 @@
 using System.Net;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
 using Kalla.Worker.Connectors.Http;
@@ -7,11 +8,12 @@ namespace Kalla.Worker.Connectors.Render;
 
 /// <summary>The page a <see cref="RenderFetcher"/> serves.</summary>
 /// <param name="Url">The page's URL: only its host may receive a <c>POST</c>.</param>
+/// <param name="For">Who the page is rendered for: what it embeds from another source's reserved host is refused (<see cref="HttpFetchRequest.For"/>).</param>
 /// <param name="Classification">The source's level (the asset cache's partition).</param>
 /// <param name="RunId">The run (or preview job) the page belongs to (the asset cache's partition).</param>
 /// <param name="Robots">robots.txt for every request and redirect hop (<see cref="HttpFetchRequest.Robots"/>); null skips it.</param>
 /// <param name="Limits">The page's request and byte limits.</param>
-public sealed record RenderPage(Uri Url, string Classification, Guid RunId, Func<Uri, CancellationToken, ValueTask<string?>>? Robots, RenderLimits Limits)
+public sealed record RenderPage(Uri Url, Asker For, string Classification, Guid RunId, Func<Uri, CancellationToken, ValueTask<string?>>? Robots, RenderLimits Limits)
 {
     /// <summary>
     /// The host whose connection the page's fetch job holds (its host-budget lease; the job's URL's authority): the page's
@@ -277,7 +279,7 @@ public sealed class RenderFetcher : IRenderFetcher
         var headers = request.Headers;
         for (var hop = 0; ; hop++)
         {
-            if (!_guard.CheckUrl(url, EgressPurpose.Render).IsAllowed)
+            if (!(await _guard.CheckAsync(url, EgressPurpose.Render, _page.For, cancellationToken)).IsAllowed)
             {
                 return RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient");
             }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.UrlList;
@@ -104,7 +105,7 @@ public sealed class UrlListConnectorTests
         await using var site = await TestSite.StartAsync(_ => { });
         await using var path = site.Fetch();
         var events = new List<ListingEvent<UrlListCheckpoint>>();
-        await foreach (var e in path.Connector.ListAsync(new ListingContext(Guid.NewGuid(), "public", Guid.NewGuid(), Settings(urls)), from, TestContext.Current.CancellationToken))
+        await foreach (var e in path.Connector.ListAsync(new ListingContext(Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), Settings(urls)), from, TestContext.Current.CancellationToken))
         {
             events.Add(e);
         }

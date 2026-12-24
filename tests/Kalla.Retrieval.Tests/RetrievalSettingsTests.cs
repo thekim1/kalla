@@ -111,7 +111,7 @@ public sealed class RetrievalSettingsTests
         [
             new CollectionInScope(CollectionA, RetrievalSettings.Default) { Topics = ["avfall", "taxa", "avfall"] },
             new CollectionInScope(CollectionB, RetrievalSettings.Default),
-        ], ["public"], RetrievalPlatformSettings.Default);
+        ], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
 
         scope.CollectionIds.ShouldBe([CollectionA, CollectionB]);
         scope.TopicLinks.ShouldBe([(CollectionA, "avfall"), (CollectionA, "taxa")]);

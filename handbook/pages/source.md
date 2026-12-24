@@ -136,8 +136,61 @@ Changing a source that is marked *Not open to everyone* with *Edit* works as for
 website. A new website in *Start addresses*, *Addresses* or *Only include* is a new decision: the readers and the owner's
 agreement were given for the old one. It needs the *Platform administrator* or *Department administrator* role
 ([closed_host_manage_only](../reference/error-codes.md#closed_host_manage_only)), the drawer says so before it is saved, and
-MCP clients can't search the knowledge base until a platform administrator allows it again. Taking a website out needs
+MCP clients can't search the knowledge base until a platform administrator allows it again. Nothing is fetched for the
+source until a platform administrator has approved it again, also not from the websites it had. Taking a website out needs
 nothing extra.
+
+### Approval
+
+*Approval*, a card on the *Source* page of a website that isn't open to everyone, says whether Källa may fetch it. A
+platform administrator approves the source's websites, how Källa gets in, who can read the pages and the owner's agreement,
+for 12 months. Its badge has five values:
+
+| Badge | What it means |
+|---|---|
+| *Waits for approval* | Nobody has approved the website. Nothing is fetched, checked or previewed. Pages it already has go on answering. |
+| *Waits for a new approval* | A website has been added since the approval. Nothing is fetched until it is approved again. |
+| *Approved* | The website is fetched as any source. *Ends soon* shows for the last 30 days, and *Home* reminds the administrators. |
+| *Approval ended* | The twelve months are over, or a platform administrator ended it. Nothing is fetched, also not in a run that was going, and nothing is removed. The pages answer for 90 days more. |
+| *Out of the answers* | The approval ended more than 90 days ago. No search, assistant, MCP client or link gives the pages. They are kept, and a new approval brings them back at once. |
+
+The card also names who approved it, whether that was the same person who marked the source, and who ended it. While the
+website isn't approved, *Fetch now* and *Continue* are not shown
+([closed_not_approved](../reference/error-codes.md#closed_not_approved)).
+
+### Approve…
+
+*Approve…*, or *Renew the approval…* when there has been one, on the *Approval* card, opens the drawer
+*Approve the website*. It is shown to the *Platform administrator* role only. The drawer lists the websites, how Källa gets
+in and who can read the pages. The owner's agreement is given again: who agreed, and when. Tick *I have checked the
+websites, who can read the pages, and that the owner agrees* and select *Approve for 12 months*.
+
+No other source can fetch an approved website, in any department. When other sources fetch it today, the drawer names
+them under *Other sources fetch the website today*, and pages that are already public above that. Those sources stop
+fetching it, and keep the pages they have. Tick *These sources stop fetching the website* to go on. When another source has
+come meanwhile, nothing is saved and the list is read again
+([host_in_use](../reference/error-codes.md#host_in_use)).
+
+### End the approval
+
+*End the approval*, on the *Approval* card of an approved website, is for when the website's owner no longer agrees, for
+example. It is shown to the *Platform administrator* role only. The fetching stops at once, also a run that is going. The
+pages answer for 90 days more. To take them away now, delete the source instead.
+
+### Preview pages
+
+*Preview pages*, on the *Approval* card of an approved website, shows what Källa reads on one to five of its addresses. It
+is shown to the *Platform administrator* and *Department administrator* roles. Nobody else can preview the website or
+read a preview of it ([closed_preview_manage_only](../reference/error-codes.md#closed_preview_manage_only)), and each
+preview is in the audit log.
+
+### A website that belongs to another source
+
+The yellow line "… belongs to a website that isn’t open to everyone, so this source no longer fetches it" on a *Source*
+page means that the website has been approved for another source. The pages this source has from it stay, and go on
+answering. Nobody else decides what happens to them: take the website out of the source's addresses with *Edit* to
+remove them, or ask a platform administrator about the other source. A new source, or a change of one, can't add the
+website ([host_reserved](../reference/error-codes.md#host_reserved)).
 
 ### Who can read the pages
 
@@ -516,7 +569,8 @@ The questions below are the ones people ask about a source's page. Each error me
 
 *Fetch now* is shown only to the *Platform administrator*, *Department administrator* and *Editor* roles, only for a
 website or an address list, and not while the source is paused: select *Resume* first. An upload source is fetched each
-time files are uploaded, and has *Upload files* instead.
+time files are uploaded, and has *Upload files* instead. A website that isn't open to everyone has no *Fetch now* while it
+isn't approved: the *Approval* card says what it waits for.
 
 ### Why did the last fetch fail?
 

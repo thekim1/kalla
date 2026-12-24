@@ -52,7 +52,7 @@ internal sealed class UploadSource(
             return await ListBehindAsync(source, run, cancellationToken);
         }
 
-        var context = new ListingContext(source.SourceId, source.Classification, run.Id, source.Settings) { BatchId = payload.BatchId };
+        var context = new ListingContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings) { BatchId = payload.BatchId };
         var plan = await connector.PlanAsync(context, cancellationToken);
         await using (var commit = await EngineCommit.BeginAsync(database, cancellationToken))
         {
@@ -183,7 +183,7 @@ internal sealed class UploadSource(
             var hint = new UploadHint(slot.Id, Convert.ToHexStringLower(version), slot.FileName, current ? slot.DeclaredMediaType : null);
             var read = known
                 ? await connector.StoreAsync(source.SourceId, hint, source.Classification, mediaType, cancellationToken)
-                : await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, false),
+                : await connector.FetchAsync(new FetchContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings, false),
                     new WorkItem(IdentityKind.Upload, slot.Identity, null, 0, new WorkHints(Upload: hint)), cancellationToken);
             var stored = known || read is FetchOutcome.Content ? read : await connector.StoreAsync(source.SourceId, hint, source.Classification, null, cancellationToken);
             return (read, stored is FetchOutcome.Content { Raw.Key: var key } ? key : null);

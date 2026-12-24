@@ -78,7 +78,11 @@ public static class SourceEndpoints
                         collection.UpdatedBy = admin.Actor;
                     }
 
-                    if (request.Closed is not null)
+                    if (request.Closed is null)
+                    {
+                        await SourceApprovals.RequireFreeAsync(admin, null, settings, attempt);
+                    }
+                    else
                     {
                         also.Add(await ClosedSources.MarkAsync(admin, collection, source, request.Closed, attempt));
                     }
@@ -121,6 +125,8 @@ public static class SourceEndpoints
                     more.Add(SourceRules.ClosedHosts);
                 }
 
+                await SourceApprovals.RequireFreeAsync(admin, source, settings, ct);
+
                 return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(more).Order(StringComparer.Ordinal)],
                     documents, usedBy, SourceRules.NeedsToken(source, effects, level) ? SourceRules.ImpactToken(source, settings, level) : null);
             })
@@ -139,6 +145,7 @@ public static class SourceEndpoints
 
                     var settings = SourceRules.Settings(source.Type, request.Settings);
                     var hosts = ClosedSources.CheckHosts(admin, source, settings);
+                    await SourceApprovals.RequireFreeAsync(admin, source, settings, attempt);
                     var effects = SourceRules.Effects(source, settings);
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
                     CheckLevel(source, collection, request.Classification);
@@ -154,6 +161,7 @@ public static class SourceEndpoints
                     source.Name = request.Name.Trim();
                     source.Classification = request.Classification;
                     source.Settings = settings;
+                    SourceApprovals.KeepHosts(source, settings);
                     source.Schedule = string.IsNullOrWhiteSpace(request.Schedule) ? null : request.Schedule.Trim();
                     source.ContainsThirdPartyText = request.ContainsThirdPartyText ?? source.ContainsThirdPartyText;
                     source.UpdatedAt = admin.Now;
@@ -289,7 +297,8 @@ public static class SourceEndpoints
 
     /// <summary>
     /// The checks of a sync before it writes, which save nothing: the caller's source <paramref name="id"/> (404 outside the
-    /// caller's departments) and its knowledge base; a paused source takes no sync (<c>source_paused</c>). The preview half of
+    /// caller's departments) and its knowledge base; a paused source takes no sync (<c>source_paused</c>), nor does a closed one without an
+    /// approval in force (<c>closed_not_approved</c>). The preview half of
     /// <see cref="SyncAsync"/>, which runs them again in its transaction.
     /// </summary>
     internal static async Task<(Source Source, Collection Collection)> CheckSyncAsync(AdminContext admin, Guid id, CancellationToken ct)
@@ -301,6 +310,7 @@ public static class SourceEndpoints
             throw AdminFaults.Of(AdminErrorCodes.SourcePaused);
         }
 
+        SourceApprovals.RequireInForce(source, admin.Now);
         return (source, await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, ct));
     }
 
@@ -652,6 +662,12 @@ public sealed record SourceDto(
     /// </summary>
     public int DocumentsAtOldLevel { get; init; }
 
+    /// <summary>
+    /// Its hosts that belong to a website that isn't open to everyone and that it isn't approved for: their pages are skipped, and what it has
+    /// of them stays.
+    /// </summary>
+    public IReadOnlyList<string> SkippedHosts { get; init; } = [];
+
     /// <summary>The source with its schedule in force and next run (engine design §9.6).</summary>
     public static async Task<SourceDto> LoadAsync(AdminContext admin, Source s, CancellationToken ct)
     {
@@ -659,14 +675,16 @@ public sealed record SourceDto(
         ArgumentNullException.ThrowIfNull(s);
         var (inForce, next) = await ScheduleAsync(admin, s, s.State, ct);
         using var settings = JsonDocument.Parse(s.Settings);
+        var names = s.Closed ? await ActorNames.OfAsync(admin, [(AuditEntityTypes.Source, s.Id)], ct) : new Dictionary<string, string>();
         return new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, settings.RootElement.Clone(), s.Schedule, inForce, next, s.PipelineId, s.ContainsThirdPartyText,
             s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture))
         {
             DocumentsAtOldLevel = await AtOldLevel(admin.Db, s.Id, s.Classification).CountAsync(ct),
+            SkippedHosts = (await SourceApprovals.ReservationsAsync(admin.Db, ct)).Skipped(s.Settings, s.Id, admin.Now),
             Closed = s is { Closed: true, Readers: { } readers, ClosedAt: { } at, ClosedBy: { } by, OwnerAgreedBy: { } agreedBy, OwnerAgreedOn: { } agreedOn }
                 ? new ClosedSourceDto(readers, at, by, agreedBy, agreedOn)
                 {
-                    ClosedByName = (await ActorNames.OfAsync(admin, [(AuditEntityTypes.Source, s.Id)], ct)).Name(by),
+                    ClosedByName = names.Name(by), Approval = SourceApprovalDto.Of(s, names, admin.Now),
                 }
                 : null,
         };
@@ -691,16 +709,19 @@ public sealed record SourceDto(
         var platform = await admin.Db.Settings.AsNoTracking().SingleOrDefaultAsync(ct) ?? new PlatformSettings();
         var inForce = SourceSchedules.InForce(s.Type, s.Schedule, SourceSchedules.ReadDefaults(platform.DefaultSchedules));
         var last = await admin.Db.Runs.AsNoTracking().Where(r => r.SourceId == s.Id && r.Trigger == RunTriggers.Schedule).MaxAsync(r => r.ScheduledFor, ct);
-        return (inForce, state == SourceStates.Active ? SourceSchedules.Next(inForce, s.Id, platform.ScheduleJitterMinutes, s.CreatedAt, last, admin.Now)?.At : null);
+        return (inForce, state == SourceStates.Active && SourceApprovals.StateOf(s, admin.Now) is null or SourceApprovalStates.Approved ? SourceSchedules.Next(inForce, s.Id, platform.ScheduleJitterMinutes, s.CreatedAt, last, admin.Now)?.At : null);
     }
 }
 
 public sealed record SourceAudit(
     Guid Id, Guid CollectionId, string Type, string Name, string Classification, string Settings, string? Schedule, Guid PipelineId, bool ContainsThirdPartyText,
-    string State, bool Closed, string? Readers, DateTimeOffset? ClosedAt, string? ClosedBy, string? OwnerAgreedBy, DateOnly? OwnerAgreedOn)
+    string State, bool Closed, string? Readers, DateTimeOffset? ClosedAt, string? ClosedBy, string? OwnerAgreedBy, DateOnly? OwnerAgreedOn,
+    DateTimeOffset? ApprovedAt, string? ApprovedBy, DateTimeOffset? ApprovedUntil, IReadOnlyList<string> ApprovedHosts, string? ApprovedMethod, string? ApprovedReaders,
+    DateTimeOffset? ApprovalEndedAt, string? ApprovalEndedBy)
 {
     public static SourceAudit Of(Source s) => new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.Settings, s.Schedule, s.PipelineId,
-        s.ContainsThirdPartyText, s.State, s.Closed, s.Readers, s.ClosedAt, s.ClosedBy, s.OwnerAgreedBy, s.OwnerAgreedOn);
+        s.ContainsThirdPartyText, s.State, s.Closed, s.Readers, s.ClosedAt, s.ClosedBy, s.OwnerAgreedBy, s.OwnerAgreedOn,
+        s.ApprovedAt, s.ApprovedBy, s.ApprovedUntil, [.. s.ApprovedHosts], s.ApprovedMethod, s.ApprovedReaders, s.ApprovalEndedAt, s.ApprovalEndedBy);
 }
 
 /// <summary>

@@ -4,12 +4,14 @@ using Kalla.Domain.Ports;
 using Kalla.Pipelines.Crawl;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Hosts;
 
 namespace Kalla.Worker.Connectors.Crawl;
 
 /// <summary>What the runner knows about the crawl run a job serves.</summary>
 /// <param name="Run">The source, level and run.</param>
+/// <param name="For">The source as who asks for its pages.</param>
 /// <param name="DepartmentId">The source's department (the jobs' fairness key).</param>
 /// <param name="Kind">The run's kind, carried into continuations.</param>
 /// <param name="Trigger">Manual runs ignore the night window (§6.5).</param>
@@ -23,9 +25,9 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// sitemap URLs are fetched, links are expanded only from changed pages, the traversal is never complete. Kept only when
 /// every scope host's site profile marks <c>lastmod</c> reliable (<see cref="CrawlTraversal.StartAsync"/>).
 /// </param>
-public sealed record CrawlRunContext(CrawlRunKey Run, Guid? DepartmentId, SyncKind Kind, RunTrigger Trigger, JsonElement Settings, bool Revalidate, bool Incremental = false)
+public sealed record CrawlRunContext(CrawlRunKey Run, Asker For, Guid? DepartmentId, SyncKind Kind, RunTrigger Trigger, JsonElement Settings, bool Revalidate, bool Incremental = false)
 {
-    public FetchContext FetchContext => new(Run.SourceId, Run.Classification, Run.RunId, Settings, Revalidate);
+    public FetchContext FetchContext => new(Run.SourceId, For, Run.Classification, Run.RunId, Settings, Revalidate);
 }
 
 /// <summary>A running run whose claims the releaser may release (connectors design §6.3).</summary>
@@ -242,7 +244,7 @@ public sealed partial class FrontierReleaser(
     public async Task<ReleaseOutlook> OutlookAsync(CrawlRunContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var settings = ContractJson.Deserialize<Pipelines.Sources.CrawlSettings>(context.Settings);
+        var settings = ContractJson.Deserialize<CrawlSettings>(context.Settings);
         var now = time.GetUtcNow();
         var window = CrawlWindow.Parse(settings.CrawlWindow);
         var closed = context.Trigger != RunTrigger.Manual && !window.IsOpen(now);
