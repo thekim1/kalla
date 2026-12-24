@@ -1085,10 +1085,11 @@ that are live leaves the slot `indexed` (#533).
 - **Replace**: a `replace` entry writes new bytes into the same slot, so identity and document id stay; the new
   content hash is a new version: the document gets a new execution and its chunk set is swapped (6a §14), and
   evaluation questions, feedback and citation history keep pointing at the same document. The previous version's blob
-  is tombstoned and purged after 14 days (the chunk-set rollback window). Identical bytes → `unchanged`.
+  is tombstoned when neither a document nor a chunk set has it any more (it answers until the new version is swapped in, and
+  its set is kept 14 days), and purged after the blob purge delay. Identical bytes → `unchanged`.
 - **Delete**: the admin adds a delete entry to a batch; the sync soft-deletes the document (`upload.deleted`, exempt
-  from the guard: an explicit admin action); `Uploads.DeletedAt` set; the upload blob is tombstoned and purged after
-  the 14-day grace, so an accidental delete can be undone within it (admin "restore" adds the entry back and the
+  from the guard: an explicit admin action); `Uploads.DeletedAt` set; the upload blob is tombstoned after
+  the 14-day grace and purged after the blob purge delay, so an accidental delete can be undone within the grace (admin "restore" adds the entry back and the
   document is revived, §13.4).
 - **Duplicate**: an `add` whose bytes equal a live slot of the same source → `skipped` `upload.duplicate`, no new slot.
 
@@ -1226,7 +1227,7 @@ release-notes item).
 Declared in `contracts/sources/v1/{type}.schema.json` as `"x-effect": "identity" | "scope" | "behaviour" |
 "cosmetic"` (Onyx `FieldClass` and scope descriptors, `onyx/connectors/field_policy.py:20-28`, `:40-93`); the shared
 library (`Kalla.Pipelines`, 6a §4) computes per-tag hashes of a settings object. The admin shows the impact on
-save; the run stores `Runs.SettingsHashes` (`{identity, scope, behaviour}`) and the worker compares the current hashes
+save; the run stores `Runs.SettingsHashes` (`{identity, scope, behaviour}`, and the source's `level`) and the worker compares the current hashes
 with the last completed run's at every sync, so a lost "apply" job cannot leave an edit unapplied. The **scheduler**
 compares each idle source's current hashes with its newest `sync`
 run's and enqueues one `sync` with `Trigger = config-change` (dedup `sync:{sourceId}`) when the scope or identity
@@ -1304,9 +1305,9 @@ Collected during the run in `content."DeletionProposals"` (L: `RunId`, `Document
 | `not-seen` | complete traversal or id listing without the document | no |
 | `http.404`, `http.410`, `http.moved_out_of_scope` | fetch | no |
 | `robots.disallow` | robots.txt now disallows a known URL | no (a staging robots.txt deployed to production must not empty the index) |
-| `persistent-failure` | 401/403/5xx/TLS or another sign-in wall (§3.2) for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
+| `persistent-failure` | pages only, never a file, which is deleted by an administrator alone (#1710): 401/403/5xx/TLS or another sign-in wall (§3.2) for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
 | `sharepoint.deleted`, `sharepoint.moved_out_of_scope` (P2) | delta | no |
-| `removed-from-list`, `scope-narrowed`, `identity-changed`, `level-changed`, `upload.deleted` | configuration or explicit admin action | yes |
+| `removed-from-list`, `scope-narrowed`, `identity-changed`, `upload.deleted` (a changed level moves a document and deletes none, engine §15) | configuration or explicit admin action | yes |
 
 ### 13.2 The guard
 

@@ -420,7 +420,7 @@ UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result"
 | Effect | Where | Why it is safe to repeat |
 |---|---|---|
 | Stage output blobs | written **before** the DB commit, at content-addressed paths (`…/{cacheKey}…`), one atomic `IBlobStore.PutAsync` (file system: staging file, fsync, no-overwrite `link(2)`, data-model §9; S3: one PUT or completed multipart upload; [`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.13); blobs are write-once, a new key for new content | same key → same plaintext; orphans (no `NodeOutputs` row after 24 h) removed by the sweeper |
-| `NodeOutputs` rows | segment commit, `INSERT … ON CONFLICT ("CacheKey") DO NOTHING` | content-addressed |
+| `NodeOutputs` rows | segment commit, `INSERT … ON CONFLICT ("CacheKey", "Classification") DO NOTHING` | content-addressed |
 | `Documents` facts (media type, language, page count, strategy, parse cache key, site-profile version) | segment commit, fenced | last fenced writer wins; the fence rejects stale executions |
 | Continuation jobs | same transaction, `DedupKey` (`parse:{doc}:{exec}`, `embed:{doc}:{exec}:{pipelineVersion}`) | `INSERT … ON CONFLICT DO NOTHING` on the partial unique `DedupKey` index (data-model §4.2) |
 | `EmbeddingCache` | own short transaction, `ON CONFLICT DO NOTHING` | cache |
@@ -668,7 +668,7 @@ A `BackgroundService` on every instance; the instance holding `pg_try_advisory_x
   the flag is set only after a 500-URL sample, so umea.se starts with weekly full traversals, weakness review §3),
   upload none (the upload itself enqueues a `sync` with `Trigger = upload`). Adjustable per source. A source whose
   `Sources.Schedule` is null uses `Settings.DefaultSchedules[type]`, and the defaults above when that is unset too;
-  upload sources are never scheduled.
+  upload sources are never scheduled (after a change of their level the nightly maintenance may start one sync, §15).
 - **Jitter**: deterministic per source, `hash(sourceId) mod JitterMinutes` (`Settings`, default 90).
 - **Due**: `next = cron.Next(lastScheduledFor ?? source.CreatedAt)`; when `next + jitter ≤ now` and no `sync` for the
   source is `queued`/`running`, enqueue one with `ScheduledFor = next`. After an outage the missed occurrences
@@ -1038,8 +1038,9 @@ round trips use `NpgsqlBatch` (to-verify #19, #20); `Multiplexing` is not used.
 **A source's level changes** (#1708, K-69). The level decides how text is stored (its blob area and encryption), so a new
 level is a new copy, never a new label on the old one:
 
-1. The change queues a sync of the source at once. It sends no validators and skips nothing by `lastmod`, since a 304 would
-   point at raw content the new level doesn't have. An upload source's files are written again at the new level instead, and
+1. The change queues a sync of the source at once. A document the new level has not reached is fetched in full by whatever run
+   meets it, without validators or a `lastmod` skip, since a 304 would point at raw content the new level doesn't have; the run
+   itself may still get a 304 for one that has. An upload source's files are written again at the new level instead, and
    reprocessed from `detect`.
 2. A document fetched or uploaded at a level other than its own takes the source's level in the fetch commit and counts as new
    content, also with an unchanged hash: a new execution, whose outputs, chunk set and jobs are at the new level.
@@ -1047,10 +1048,26 @@ level is a new copy, never a new label on the old one:
    kept for a rollback: it is deleted at the swap, not after 14 days. A set of another level than its document is never swapped
    back.
 4. What the old level held is tombstoned when nothing else at that level uses it: the raw content and its link list, the upload
-   blobs, the parse and stage outputs. The blob purge delay applies as to any tombstone (data-model §9).
-5. A job that carries the old level writes nothing after the change: it fails the fence with `source.reclassified`.
+   blobs, the parse and stage outputs. The blob purge delay applies as to any tombstone (data-model §9). An earlier version of
+   an upload and a deleted one stay at the old level until nothing uses them (data-model §8). What no document and no kept chunk
+   set of a level has is removed by the nightly `LeftLevelSweep`, for every source.
+5. A job that carries the old level writes nothing after the change: every transaction that stores something of a document holds
+   the source's row at the level it writes (`content.rag_hold_source_level`, FOR SHARE; last in the swap, whose inserts take
+   longest). A change waits for the writes going on; a later one is refused with `source.reclassified`, its run ends
+   `cancelled`, and the blobs it had stored are tombstoned.
 6. A page the site no longer has keeps its old level until it is deleted as any page not seen, and the source's page says how many
    documents are still stored at the old level until none is.
+
+**Sources with files** have no schedule to meet later what one sync leaves, so:
+
+- A file batch doesn't count as the level's sync: its run keeps no level, and the scheduler then asks what the source has at
+  another level.
+- Every file whose bytes can be read moves, a refused and an infected one too, and an e-mail's attachments as slots do. A
+  document whose file's bytes now are none moves with the version it has, else with the one it answers with. What answers is not
+  scanned again, a finding stands, and an earlier version that never answered is scanned first.
+- The nightly maintenance starts one sync for a source that has something left to move, at most one a night, and none for what
+  can't be read or has ended for good.
+- A file is deleted by an administrator only. A failed fetch of it never counts toward a deletion (connectors §13.1).
 
 ## 16. Failure modes and recovery
 

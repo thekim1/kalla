@@ -819,7 +819,8 @@ Källa has no permissions per document, so the rules follow the content. A close
 `public`, without exception, and their level can't be lowered. The admin states who can read the pages today, and sharing
 and assistant audiences follow that; mixed or unknown access is refused. **Pages that only some departments or groups can
 read are refused too, until an assistant can be offered to departments or groups** (today only to apps); so the first
-closed sources are sites that everyone who works here can read. MCP is off for it until a platform admin allows it. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
+closed sources are sites that everyone who works here can read. MCP is off for it until a platform admin allows it. A
+source that was open before is raised first, and marked when its documents have followed to the new level. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
 site owner's consent) for 12 months. When it is not renewed the crawl stops at once, and the content leaves the index
 after 90 days. An approved closed host is reserved for its sources, previews included, and each closed source has its own
 partition of the frontier and raw content.
