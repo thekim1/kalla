@@ -59,6 +59,10 @@ public static class AdminErrorCodes
     /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
+    /// <summary>The content taken out of the answers while an approval is in force: ending it is where that is chosen.</summary>
+    public static AdminErrorCode ClosedApprovalInForce { get; } = new("closed_approval_in_force", 409,
+        "The website is approved. End the approval, and choose there to take the pages out of the answers at once.");
+
     /// <summary>
     /// A source with something stored, or on its way, at a lower level than it would be marked at can't be marked as a website that isn't
     /// open to everyone. Raising its level brings its pages over; a deleted one is left until it is purged.
@@ -87,20 +91,12 @@ public static class AdminErrorCodes
     public static AdminErrorCode ClosedNeverPublic { get; } = new("closed_never_public", 400,
         "This website isn't open to everyone, so its content can't be public. Choose Internal or higher for the source and its knowledge base.");
 
-    /// <summary>The content taken out of the answers while an approval is in force: ending it is where that is chosen.</summary>
-    public static AdminErrorCode ClosedApprovalInForce { get; } = new("closed_approval_in_force", 409,
-        "The website is approved. End the approval, and choose there to take the pages out of the answers at once.");
-
     /// <summary>
     /// Something that would fetch from a closed source's website, or end its approval, while no approval of a platform admin is in force: never given,
     /// ended, or given for other hosts than the source has now.
     /// </summary>
     public static AdminErrorCode ClosedNotApproved { get; } = new("closed_not_approved", 409,
         "This website isn't open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform admin approves it.");
-
-    /// <summary>The text of a closed source's content that is out of the answers, or something made from it; also taking it out once more.</summary>
-    public static AdminErrorCode ClosedWithheld { get; } = new("closed_withheld", 409,
-        "The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.");
 
     /// <summary>One of the two confirmations of a website that isn't open to everyone is not given.</summary>
     public static AdminErrorCode ClosedNotConfirmed { get; } = new("closed_not_confirmed", 400, "Confirm this first.");
@@ -120,6 +116,10 @@ public static class AdminErrorCodes
     /// <summary>Only some departments or groups can read the pages.</summary>
     public static AdminErrorCode ClosedReadersSome { get; } = new("closed_readers_some", 400,
         "Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.");
+
+    /// <summary>The text of a closed source's content that is out of the answers, or something made from it; also taking it out once more.</summary>
+    public static AdminErrorCode ClosedWithheld { get; } = new("closed_withheld", 409,
+        "The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.");
 
     /// <summary>
     /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the

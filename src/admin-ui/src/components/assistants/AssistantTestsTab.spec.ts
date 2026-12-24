@@ -40,6 +40,14 @@ describe('Test questions (admin design §7.4, B-57)', () => {
     vi.spyOn(api.assistantTests, 'report').mockResolvedValue(report)
   })
 
+  it('says why an answer is not shown when the run could use pages that are out of the answers now', async () => {
+    vi.spyOn(api.assistantTests, 'report').mockResolvedValue({ run, results: [{ ...report.results[0]!, answer: null, judgeNote: null, withheld: true }] })
+    const wrapper = await open()
+    expect(wrapper.get('[data-test=test-result-q1]').text()).toContain(L.withheld)
+    expect(wrapper.get('[data-test=test-result-q1]').text()).not.toContain(L.notAnswered)
+    wrapper.unmount()
+  })
+
   it('shows the set with its marks and the report card with the counts, the changed questions and the judge\'s reasons', async () => {
     const wrapper = await open()
     expect(wrapper.get('[data-test=test-summary]').text()).toBe(`${L.summary(2, 1)} ${L.previous(1, 2)} · ${L.changes(1, 0)}`)

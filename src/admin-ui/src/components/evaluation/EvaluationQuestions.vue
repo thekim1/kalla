@@ -51,7 +51,7 @@ const stateOptions = [
 ]
 
 /** A human question whose expected document was deleted; a generated stale question is retired at its top-up. */
-const documentDeleted = (row: EvaluationQuestion) => row.layer === 'human' && row.state === 'stale' && row.retiredAt === null
+const documentDeleted = (row: EvaluationQuestion) => !row.withheld && row.layer === 'human' && row.state === 'stale' && row.retiredAt === null
 
 function showDeleted(): void {
   layer.value = 'human'
@@ -104,7 +104,9 @@ defineExpose({ reload: () => questions.reload() })
     >
       <DataTable :columns="columns" :rows="questions.items.value" :row-key="(r) => r.id" :caption="EVALUATION.questionsCaption">
         <template #cell-question="{ row }">
-          <span class="font-medium">{{ row.question }}</span>
+          <span v-if="row.question !== null" class="font-medium">{{ row.question }}</span>
+          <span v-else class="text-fg-2" data-test="question-withheld">{{ EVALUATION.withheldQuestion }}</span>
+          <span v-if="row.withheld && row.question !== null" class="block text-small text-fg-2" data-test="answer-withheld">{{ EVALUATION.withheldAnswer }}</span>
           <span v-if="row.expectedAnswer" class="block text-small text-fg-3">{{ row.expectedAnswer }}</span>
         </template>
         <template #cell-layer="{ row }">{{ EVALUATION.layers[row.layer] ?? row.layer }}</template>
@@ -117,7 +119,7 @@ defineExpose({ reload: () => questions.reload() })
         </template>
         <template #cell-actions="{ row }">
           <span v-if="row.state !== 'retired'" class="flex justify-end gap-2">
-            <UiButton size="sm" data-test="edit-question" @click="openEditor(row)">{{ EVALUATION.edit }}</UiButton>
+            <UiButton v-if="!row.withheld" size="sm" data-test="edit-question" @click="openEditor(row)">{{ EVALUATION.edit }}</UiButton>
             <UiButton v-if="row.layer === 'human'" size="sm" variant="danger" data-test="retire-question" @click="retiring = row">{{ EVALUATION.retire }}</UiButton>
           </span>
         </template>

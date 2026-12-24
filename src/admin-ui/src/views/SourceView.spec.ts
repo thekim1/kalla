@@ -787,6 +787,8 @@ describe('A source whose website isn’t open to everyone', () => {
     expect(wrapper.find('[data-test=sync]').exists()).toBe(offered)
     expect(wrapper.find('[data-test=pause]').exists()).toBe(true)
     expect(wrapper.text()).toContain(offered ? SOURCE_PAGE.noRuns : SOURCE_PAGE.noRunsApproval)
+    // Whatever the API says of the schedule.
+    expect(wrapper.get('[data-test=next-run]').text()).toBe(offered ? '28 Nov 2099, 01:44' : 'None: the website isn’t approved')
     expect(wrapper.find('[data-test=approval]').exists()).toBe(true)
     wrapper.unmount()
   })

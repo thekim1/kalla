@@ -111,7 +111,7 @@ The *Needs attention* item `tool_approvals` reads “1 tool definition waits for
 
 ## closed_waiting
 
-The *Needs attention* item `closed_waiting` reads “Waits for a new approval, and is not fetched until then: {name} in {collectionName}” or “Waits for a platform administrator’s approval, and is not fetched until then: {name} in {collectionName}”. It is raised for: a website that isn't open to everyone waits for a platform admin's approval; nothing is fetched from it. Administrators.
+The *Needs attention* item `closed_waiting` reads “Waits for a new approval, and is not fetched until then: {name} in {collectionName}” or “Waits for a platform administrator’s approval. Its pages left the answers on {withheldFrom}: {name} in {collectionName}” or “Waits for a platform administrator’s approval, and is not fetched until then. The pages it has leave the answers on {withheldFrom}: {name} in {collectionName}”. It is raised for: a website that isn't open to everyone waits for a platform admin's approval; nothing is fetched from it. Administrators.
 
 ## closed_ending
 
@@ -119,7 +119,7 @@ The *Needs attention* item `closed_ending` reads “The approval ends on {until}
 
 ## closed_ended
 
-The *Needs attention* item `closed_ended` reads “The pages have left the answers, since the approval ended on {until}: {name} in {collectionName}” or “The approval ended on {until}, so nothing is fetched. The pages leave the answers on {withheldFrom}: {name} in {collectionName}”. It is raised for: the approval of such a website has ended: nothing is fetched, and its content leaves, or has left, the answers. Administrators.
+The *Needs attention* item `closed_ended` reads “The approval ended on {until}, and the pages left the answers on {withheldFrom}: {name} in {collectionName}” or “The approval ended on {until}, so nothing is fetched. The pages leave the answers on {withheldFrom}: {name} in {collectionName}”. It is raised for: the approval of such a website has ended: nothing is fetched, and its content leaves, or has left, the answers. Administrators.
 
 ## host_reserved
 

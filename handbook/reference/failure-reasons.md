@@ -813,6 +813,10 @@ The failure reason `source.reclassified` is shown as “The source has got anoth
 
 The failure reason `source.unknown` is shown as “The source does not exist.”
 
+## source.withheld
+
+The failure reason `source.withheld` is shown as “The pages of the website are out of the answers, so no preview is made of them until a platform administrator approves the website.”
+
 ## sync.invalid_payload
 
 The failure reason `sync.invalid_payload` is shown as “The sync was requested incorrectly and did not run. Contact the platform team.”

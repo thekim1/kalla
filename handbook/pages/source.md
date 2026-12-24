@@ -148,13 +148,13 @@ for 12 months. Its badge has five values:
 
 | Badge | What it means |
 |---|---|
-| *Waits for approval* | Nobody has approved the website. Nothing is fetched, checked or previewed. Pages it already has go on answering. |
+| *Waits for approval* | Nobody has approved the website. Nothing is fetched, checked or previewed. Pages it already has go on answering for 90 days after the source was marked. |
 | *Waits for a new approval* | A website has been added since the approval. Nothing is fetched until it is approved again. |
 | *Approved* | The website is fetched as any source. *Ends soon* shows for the last 30 days, and *Home* reminds the administrators. |
 | *Approval ended* | The twelve months are over, or a platform administrator ended it. Nothing is fetched, also not in a run that was going, and nothing is removed. The pages answer for 90 days more. |
-| *Out of the answers* | The approval ended more than 90 days ago. No search, assistant, MCP client or link gives the pages. They are kept, and a new approval brings them back at once. |
+| *Out of the answers* | The 90 days have passed, or a platform administrator took the pages out. No search, assistant, MCP client or link gives the pages, and the admin UI doesn't show their text. They are kept, and a new approval brings them back at once. |
 
-The card also names who approved it, whether that was the same person who marked the source, and who ended it. While the
+The card says the day the pages leave the answers. It also names who approved it, whether that was the same person who marked the source, who ended it, and who took the pages out of the answers. While the
 website isn't approved, *Fetch now* and *Continue* are not shown
 ([closed_not_approved](../reference/error-codes.md#closed_not_approved)).
 
@@ -175,7 +175,17 @@ come meanwhile, nothing is saved and the list is read again
 
 *End the approval*, on the *Approval* card of an approved website, is for when the website's owner no longer agrees, for
 example. It is shown to the *Platform administrator* role only. The fetching stops at once, also a run that is going. The
-pages answer for 90 days more. To take them away now, delete the source instead.
+pages answer for 90 days more, unless *Take the pages out of the answers at once* is ticked in the dialog. Tick it when the
+website's owner has withdrawn the consent. The pages are then out of every answer within seconds. They are kept, and only a
+new approval brings them back. Deleting the source removes them for good.
+
+### Take the pages out of the answers…
+
+*Take the pages out of the answers…*, on the *Approval* card, does the same afterwards: when the approval has ended or run
+out and the pages still answer, or when nobody has approved the website yet. It is shown to the *Platform administrator* role
+only ([closed_approval_in_force](../reference/error-codes.md#closed_approval_in_force)). The card then says who did it and
+when. Titles and addresses of the pages stay in the lists of documents and runs, but not their text
+([closed_withheld](../reference/error-codes.md#closed_withheld)).
 
 ### Preview pages
 

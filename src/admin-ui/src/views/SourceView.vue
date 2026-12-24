@@ -177,6 +177,7 @@ const nextRunText = computed(() => {
   const current = source.data.value
   if (!current) return null
   if (current.state === 'paused') return SOURCE_PAGE.nextRunPaused
+  if (!fetchable.value) return SOURCE_PAGE.nextRunApproval
   if (!current.nextRunAt) return null
   return new Date(current.nextRunAt).getTime() <= Date.now() ? SOURCE_PAGE.nextRunDue : formatDateTime(current.nextRunAt)
 })

@@ -35,7 +35,7 @@ function card(approval: Partial<SourceApproval> = {}, role: Role = 'rag-platform
   signedInAs(role)
   return mount(SourceApprovalCard, { props: { source: source(approval) }, attachTo: document.body })
 }
-const buttons = () => ['approve', 'check-website', 'end-approval'].filter((name) => find(`[data-test=${name}]`))
+const buttons = () => ['approve', 'check-website', 'end-approval', 'withhold'].filter((name) => find(`[data-test=${name}]`))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -44,14 +44,15 @@ afterEach(() => {
 
 describe('The approval of a website that is not open to everyone', () => {
   it.each([
-    ['rag-platform-admin', {}, ['approve']],
+    ['rag-platform-admin', {}, ['approve', 'withhold']],
     ['rag-department-admin', {}, []],
     ['rag-platform-admin', approved, ['approve', 'check-website', 'end-approval']],
     ['rag-department-admin', approved, ['check-website']],
     ['rag-editor', approved, []],
     ['rag-viewer', approved, []],
     ['rag-department-admin', { ...given, state: 'ended', until: inDays(-1), withheldFrom: inDays(89) }, []],
-    ['rag-platform-admin', { ...given, state: 'ended', until: inDays(-1), withheldFrom: inDays(89) }, ['approve']],
+    ['rag-platform-admin', { ...given, state: 'ended', until: inDays(-1), withheldFrom: inDays(89) }, ['approve', 'withhold']],
+    ['rag-platform-admin', { ...given, state: 'withheld', until: inDays(-1), withheldFrom: inDays(-1), withheldAt: inDays(-1) }, ['approve']],
     ['rag-platform-admin', { ...approved, state: 'changed', newHosts: ['pay.example'] }, ['approve', 'end-approval']],
   ] as [Role, Partial<SourceApproval>, string[]][])('gives %s in %o the actions %o', (role, approval, expected) => {
     const wrapper = card(approval, role)
@@ -62,7 +63,9 @@ describe('The approval of a website that is not open to everyone', () => {
   })
 
   it.each([
-    [{}, 'Waits for approval', 'Nothing is fetched from this website until a platform administrator approves it.'],
+    [{}, 'Waits for approval', 'Pages that the source already has go on answering until 20 Mar 2027.'],
+    [{ state: 'withheld' }, 'Out of the answers', 'Nobody approved the website within 90 days, so its pages left every answer on 20 Mar 2027.'],
+    [{ ...given, state: 'withheld', until: inDays(-1), withheldFrom: '2026-12-24T10:00:00Z', withheldAt: '2026-12-24T10:00:00Z' }, 'Out of the answers', 'A platform administrator took the pages out of every answer on 24 Dec 2026.'],
     [{ ...approved, state: 'changed', newHosts: ['pay.example'] }, 'Waits for a new approval', 'pay.example has been added since the website was approved.'],
     [approved, 'Approved', 'Källa may fetch this website until'],
     [{ ...approved, until: inDays(20) }, 'Ends soon', 'The fetching then stops, unless a platform administrator renews it before.'],
@@ -150,8 +153,36 @@ describe('The approval of a website that is not open to everyone', () => {
     expect(end).not.toHaveBeenCalled()
     expect(text()).toContain('The fetching stops at once, also a run that is going. The pages go on answering for 90 days.')
     await click('[data-test=confirm]')
-    expect(end).toHaveBeenCalledWith('s1', '7')
+    expect(end).toHaveBeenLastCalledWith('s1', '7', false)
     expect(wrapper.emitted('saved')).toHaveLength(1)
+
+    // The choice for an owner who no longer agrees: not ticked from the start, and not the next time either.
+    await click('[data-test=end-approval]')
+    expect(find<HTMLInputElement>('#end-withhold')!.checked).toBe(false)
+    await click('#end-withhold')
+    expect(text()).toContain('and the pages leave every answer. They answer again only when a platform administrator has approved the website again.')
+    await click('[data-test=confirm]')
+    expect(end).toHaveBeenLastCalledWith('s1', '7', true)
+    await click('[data-test=end-approval]')
+    expect(find<HTMLInputElement>('#end-withhold')!.checked).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([{}, { ...given, state: 'ended', until: inDays(-1), withheldFrom: inDays(89) }] as Partial<SourceApproval>[])('takes the pages out afterwards, after a confirmation: %o', async (approval) => {
+    const withhold = vi.spyOn(api.sources, 'withhold').mockResolvedValue(source({ state: 'withheld' }))
+    const wrapper = card(approval)
+    await click('[data-test=withhold]')
+    expect(withhold).not.toHaveBeenCalled()
+    expect(text()).toContain('No search, assistant, MCP client or link gives the pages any more.')
+    await click('[data-test=confirm]')
+    expect(withhold).toHaveBeenCalledWith('s1', '7')
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('says who took them out', () => {
+    const wrapper = card({ state: 'withheld', withheldAt: '2026-12-24T10:00:00Z', withheldBy: 'p3', withheldByName: 'Alex Platform' })
+    expect(find('[data-test=withheld-by]')!.textContent).toContain('Alex Platform')
     wrapper.unmount()
   })
 

@@ -1128,11 +1128,29 @@ test('a website that isn’t open to everyone: added with its answers, refused a
 
     await platform.getByTestId('end-approval').press('Enter')
     const end = platform.getByRole('dialog', { name: 'End the approval of this website?' })
-    await scan(platform, 'end the approval')
+    const atOnce = end.getByRole('checkbox', { name: /^Take the pages out of the answers at once/ })
+    await expect(atOnce).not.toBeChecked()
+    await atOnce.press('Space')
+    await expect(end).toContainText('and the pages leave every answer')
+    await scan(platform, 'end the approval, and the answers at once')
+    await atOnce.press('Space')
     await end.getByRole('button', { name: 'End the approval' }).press('Enter')
     await expect(platform.getByTestId('approval-state')).toContainText('Approval ended')
     await expect(platform.getByTestId('approval-lead')).toContainText('so nothing is fetched')
+    await expect(platform.getByTestId('next-run')).toHaveText('None: the website isn’t approved')
     await scan(platform, 'an approval that has ended')
+
+    // Taken out afterwards, by keyboard: Home and the page say it, and only a new approval brings the pages back.
+    await platform.getByTestId('withhold').press('Enter')
+    const withhold = platform.getByRole('dialog', { name: 'Take the pages of this website out of the answers?' })
+    await scan(platform, 'take the pages out of the answers')
+    await withhold.getByRole('button', { name: 'Take the pages out' }).press('Enter')
+    await expect(platform.getByTestId('approval-state')).toContainText('Out of the answers')
+    await expect(platform.getByTestId('withheld-by')).toBeVisible()
+    await expect(platform.getByTestId('withhold')).toHaveCount(0)
+    await scan(platform, 'pages out of the answers')
+    await ready(page, '/')
+    await expect(page.getByText(/and the pages left the answers on .*Personalsidor/)).toBeVisible()
   } finally {
     await context.close()
   }

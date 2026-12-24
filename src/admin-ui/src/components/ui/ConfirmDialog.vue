@@ -73,6 +73,8 @@ async function confirm(): Promise<void> {
     <TextField
       v-if="confirmName !== undefined" v-model="typed" :label="confirmNameLabel ?? confirmName" autocomplete="off" data-test="confirm-name"
     />
+    <!-- A choice that goes with the action, such as a checkbox. -->
+    <slot name="choice" />
     <InlineError v-if="error" :message="problemMessage(error)" />
     <template #actions>
       <UiButton @click="emit('update:open', false)">{{ cancelLabel }}</UiButton>

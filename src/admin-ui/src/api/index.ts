@@ -236,8 +236,10 @@ export const api = {
     /** What an approval of its website would cover, and the sources that would stop fetching it (platform administrators). */
     approval: (id: string) => http.get<SourceApprovalReview>(`/api/sources/${id}/approval`),
     approve: (id: string, body: SourceApprove) => http.post<Source>(`/api/sources/${id}/approval`, body),
-    /** The approval ends now: the fetching stops, and the pages leave the answers after 90 days. */
-    endApproval: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/approval/end`, { version }),
+    /** The approval ends now: the fetching stops, and the pages leave the answers after 90 days or, with `withhold`, at once. */
+    endApproval: (id: string, version: string, withhold: boolean) => http.post<Source>(`/api/sources/${id}/approval/end`, { version, withhold }),
+    /** The pages leave the answers now, for a source without an approval in force; a new approval brings them back. */
+    withhold: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/approval/withhold`, { version }),
     /** Stop scheduled runs (admin design §5.5.3); the source as saved. */
     pause: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/pause`, { version }),
     /** Run on schedule again. */

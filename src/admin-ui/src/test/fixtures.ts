@@ -183,7 +183,7 @@ export function confirmationEvent(overrides: Partial<AdminAssistantConfirmationE
 export function approvalFixture(overrides: Partial<SourceApproval> = {}): SourceApproval {
   return {
     state: 'waiting', hosts: ['staff.example'], newHosts: overrides.state && overrides.state !== 'waiting' ? [] : ['staff.example'], method: 'server-address',
-    approvedAt: null, approvedBy: null, approvedByName: null, until: null, withheldFrom: null, endedAt: null, endedBy: null, endedByName: null, own: false,
+    approvedAt: null, approvedBy: null, approvedByName: null, until: null, withheldFrom: '2027-03-20T10:00:00Z', endedAt: null, endedBy: null, endedByName: null, withheldAt: null, withheldBy: null, withheldByName: null, own: false,
     ...overrides,
   }
 }

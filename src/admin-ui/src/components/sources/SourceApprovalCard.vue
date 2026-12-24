@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { Source } from '@/api/types'
 import SourceApproveDrawer from '@/components/sources/SourceApproveDrawer.vue'
 import SourceCheckDrawer from '@/components/sources/SourceCheckDrawer.vue'
+import CheckField from '@/components/ui/CheckField.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -29,10 +30,10 @@ const leaves = computed(() => (approval.value.withheldFrom ? formatDate(approval
 const ending = computed(() => state.value === 'approved' && new Date(approval.value.until!).getTime() - Date.now() <= 30 * 24 * 3600 * 1000)
 const lead = computed(() => {
   switch (state.value) {
-    case 'waiting': return APPROVAL.waiting
-    case 'changed': return approval.value.newHosts.length ? APPROVAL.changed(CLOSED.hosts(approval.value.newHosts)) : APPROVAL.waiting
+    case 'waiting': return APPROVAL.waiting(leaves.value)
+    case 'changed': return approval.value.newHosts.length ? APPROVAL.changed(CLOSED.hosts(approval.value.newHosts), leaves.value) : APPROVAL.waiting(leaves.value)
     case 'ended': return APPROVAL.ended(until.value, leaves.value)
-    case 'withheld': return APPROVAL.withheld(until.value, leaves.value)
+    case 'withheld': return approval.value.withheldAt ? APPROVAL.withheldNow(leaves.value) : approval.value.until ? APPROVAL.withheld(until.value, leaves.value) : APPROVAL.withheldNever(leaves.value)
     default: return ending.value ? APPROVAL.ending(until.value) : APPROVAL.approved(until.value)
   }
 })
@@ -42,10 +43,20 @@ const canCheck = computed(() => auth.can('manage') && !props.builtIn && state.va
 const approving = ref(false)
 const checking = ref(false)
 const stopping = ref(false)
+/** Chosen when the approval is ended; not ticked from the start. */
+const atOnce = ref(false)
+/** Afterwards, while the pages still answer without an approval in force. */
+const canWithhold = computed(() => canApprove.value && (state.value === 'ended' || state.value === 'waiting'))
+const withholding = ref(false)
+watch(stopping, (open) => { if (open) atOnce.value = false })
 
 async function end(): Promise<void> {
-  emit('saved', await api.sources.endApproval(props.source.id, props.source.version))
+  emit('saved', await api.sources.endApproval(props.source.id, props.source.version, atOnce.value))
   ui.notify(APPROVAL.endedNotice)
+}
+async function withhold(): Promise<void> {
+  emit('saved', await api.sources.withhold(props.source.id, props.source.version))
+  ui.notify(APPROVAL.withholdNotice)
 }
 function approved(source: Source): void {
   emit('saved', source)
@@ -67,6 +78,9 @@ function approved(source: Source): void {
       <DetailRow v-if="approval.endedAt" :label="APPROVAL.endedBy">
         <span data-test="ended-by">{{ CLOSED.confirmedValue(approval.endedByName ?? approval.endedBy ?? '', formatDateTime(approval.endedAt)) }}</span>
       </DetailRow>
+      <DetailRow v-if="approval.withheldAt" :label="APPROVAL.withheldBy">
+        <span data-test="withheld-by">{{ CLOSED.confirmedValue(approval.withheldByName ?? approval.withheldBy ?? '', formatDateTime(approval.withheldAt)) }}</span>
+      </DetailRow>
     </dl>
     <p v-if="approval.approvedAt" class="mt-3 max-w-prose text-small text-fg-2" data-test="approval-reserved">{{ APPROVAL.reserved }}</p>
     <p v-if="!canApprove && state !== 'approved'" class="mt-3 text-small text-fg-2" data-test="approval-ask">{{ APPROVAL.ask }}</p>
@@ -76,11 +90,17 @@ function approved(source: Source): void {
       </UiButton>
       <UiButton v-if="canCheck" icon="preview" data-test="check-website" @click="checking = true">{{ APPROVAL.check }}</UiButton>
       <UiButton v-if="canApprove && (state === 'approved' || (state === 'changed' && approval.until))" variant="danger" data-test="end-approval" @click="stopping = true">{{ APPROVAL.end }}</UiButton>
+      <UiButton v-if="canWithhold" variant="danger" data-test="withhold" @click="withholding = true">{{ APPROVAL.withhold }}</UiButton>
     </div>
     <SourceApproveDrawer v-if="canApprove" v-model:open="approving" :source="source" @saved="approved" @conflict="emit('conflict')" />
     <SourceCheckDrawer v-if="canCheck" v-model:open="checking" :source="source" />
     <ConfirmDialog
-      v-if="canApprove" v-model:open="stopping" :title="APPROVAL.endTitle" :confirm-label="APPROVAL.end" danger :consequence="APPROVAL.endConsequence" :action="end"
+      v-if="canApprove" v-model:open="stopping" :title="APPROVAL.endTitle" :confirm-label="APPROVAL.end" danger :consequence="atOnce ? APPROVAL.endConsequenceNow : APPROVAL.endConsequence" :action="end"
+    >
+      <template #choice><CheckField id="end-withhold" v-model="atOnce" :label="APPROVAL.withholdNow" :description="APPROVAL.withholdHint" /></template>
+    </ConfirmDialog>
+    <ConfirmDialog
+      v-if="canWithhold" v-model:open="withholding" :title="APPROVAL.withholdTitle" :confirm-label="APPROVAL.withholdAction" danger :consequence="APPROVAL.withholdConsequence" :action="withhold"
     />
   </UiCard>
 </template>

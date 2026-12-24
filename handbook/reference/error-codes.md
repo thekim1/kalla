@@ -75,6 +75,10 @@ The error code `client_stores_history` comes with HTTP status 409. The admin UI 
 
 The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sensitive-assistants-only-for-clients-without-history).
 
+## closed_approval_in_force
+
+The error code `closed_approval_in_force` comes with HTTP status 409. The admin UI shows “The website is approved. End the approval, and choose there to take the pages out of the answers at once.” The admin API's own text is “The website is approved. End the approval, and choose there to take the pages out of the answers at once.”
+
 ## closed_fetched_lower
 
 The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “Pages of this source are still stored with a lower information class, such as Public. If the source is Public, raise its information class first: its pages are then fetched again, and it can be marked when none is left with the old class. Deleted pages are left for 14 days.” The admin API's own text is “Pages of this source are still stored at a lower level, such as Public. Raise the source's level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days.”
@@ -140,6 +144,10 @@ The cross-rules that answer with `closed_readers_mixed`: [V41](v-rules.md#v41-th
 The error code `closed_readers_some` comes with HTTP status 400. The admin UI shows “Källa can’t limit an assistant to some departments yet, so it can’t use these pages. Choose pages that everyone who works here can read.” The admin API's own text is “Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.”
 
 The cross-rules that answer with `closed_readers_some`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
+
+## closed_withheld
+
+The error code `closed_withheld` comes with HTTP status 409. The admin UI shows “The pages of this website are out of the answers, so their text isn’t shown here either. It is shown again when a platform administrator approves the website.” The admin API's own text is “The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.”
 
 ## collection_built_in
 

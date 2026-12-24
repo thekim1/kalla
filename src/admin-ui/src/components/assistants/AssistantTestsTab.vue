@@ -162,7 +162,7 @@ defineExpose({ load })
               <span v-if="r.judgeNote" class="text-small text-fg-2">{{ r.judgeNote }}</span>
               <details class="text-small">
                 <summary class="cursor-pointer">{{ L.answer }}</summary>
-                <p class="whitespace-pre-wrap text-fg-2">{{ r.answer ?? L.notAnswered }}</p>
+                <p class="whitespace-pre-wrap text-fg-2">{{ r.withheld ? L.withheld : r.answer ?? L.notAnswered }}</p>
               </details>
             </li>
           </ul>

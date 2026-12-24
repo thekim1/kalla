@@ -594,6 +594,36 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         await OkAsync(await EditAsync(written), HttpStatusCode.Accepted);
     }
 
+    [Fact]
+    public async Task The_test_panel_searches_what_the_answers_search()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminAsync(seed);
+        using var platform = await PlatformAsync();
+        var word = "sop" + seed.N;
+        Guid profile;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            profile = (await db.Collections.SingleAsync(c => c.Id == seed.Collection, Ct)).EmbeddingProfileId;
+        }
+
+        await using (var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin)))
+        {
+            await writer.AddDocumentAsync(new FixtureDocumentSpec
+            {
+                CollectionId = seed.Collection, EmbeddingProfileId = profile, SourceId = seed.Source, Classification = Classification.Internal, Url = $"https://{seed.Host}/sopor", Title = "Sopor",
+            }, [new FixtureChunk($"Så hämtas {word}.")], Ct);
+        }
+
+        async Task<int> FoundAsync() => (await OkAsync(await admin.PostAsJsonAsync($"/api/collections/{seed.Collection}/test-retrieval", new { question = word, mode = "Keyword" }, Ct)))
+            .GetProperty("candidates").GetArrayLength();
+        (await FoundAsync()).ShouldBe(1);
+        await OkAsync(await WithholdAsync(platform, seed));
+        (await FoundAsync()).ShouldBe(0);
+        await OkAsync(await ApproveAsync(platform, seed));
+        (await FoundAsync()).ShouldBe(1);
+    }
+
     /// <summary>A live chunk set for the document, as its processing leaves it.</summary>
     private async Task GiveSetAsync(Guid document, Seed seed)
     {

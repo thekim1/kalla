@@ -284,6 +284,8 @@ address or User-Agent in, or keep the closed pages out of the source (*Skip*).
 **`host.reserved` and `host.not_approved` are not failures.** The address belongs to a website that isn't open to everyone
 ([how it works](how-it-works.md)), and is approved for another source, or not for this one. The crawler sends nothing to
 it. The page's document stays as it is, however many runs skip it, and the source's page and *Home* say which host it is.
+A website source with such a host among its own has incomplete runs from then on, so its pages on the *other* hosts that
+disappear aren't removed either (a page that answers 404 or 410 is). That lasts until the host is taken out of the source.
 A platform admin approves the source for the host, or its department takes the host out of the source, which removes the
 pages.
 

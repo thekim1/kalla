@@ -66,11 +66,12 @@ describe('the items of a website that is not open to everyone', () => {
   })
 
   it.each([
-    ['closed_waiting', { state: 'waiting' }, 'Waits for a platform administrator’s approval, and is not fetched until then: Staff pages in Intranet'],
+    ['closed_waiting', { state: 'waiting', withheldFrom: '23 Mar 2027' }, 'Waits for a platform administrator’s approval, and is not fetched until then. The pages it has leave the answers on 23 Mar 2027: Staff pages in Intranet'],
+    ['closed_waiting', { state: 'withheld', withheldFrom: '23 Mar 2027' }, 'Waits for a platform administrator’s approval. Its pages left the answers on 23 Mar 2027: Staff pages in Intranet'],
     ['closed_waiting', { state: 'changed' }, 'Waits for a new approval, and is not fetched until then: Staff pages in Intranet'],
     ['closed_ending', { state: 'approved', until: '24 Jan 2028' }, 'The approval ends on 24 Jan 2028, and the fetching with it: Staff pages in Intranet'],
     ['closed_ended', { state: 'ended', until: '24 Dec 2027', withheldFrom: '23 Mar 2028' }, 'The approval ended on 24 Dec 2027, so nothing is fetched. The pages leave the answers on 23 Mar 2028: Staff pages in Intranet'],
-    ['closed_ended', { state: 'withheld', until: '24 Dec 2027', withheldFrom: '23 Mar 2028' }, 'The pages have left the answers, since the approval ended on 24 Dec 2027: Staff pages in Intranet'],
+    ['closed_ended', { state: 'withheld', until: '24 Dec 2027', withheldFrom: '23 Mar 2028' }, 'The approval ended on 24 Dec 2027, and the pages left the answers on 23 Mar 2028: Staff pages in Intranet'],
     ['host_reserved', { hosts: 'staff.example' }, 'No longer fetches staff.example, which belongs to a website that isn’t open to everyone: Staff pages in Intranet'],
     ['host_reserved', { pages: '1' }, 'Skipped 1 address of a website that isn’t open to everyone: Staff pages in Intranet'],
     ['host_reserved', { pages: '7' }, 'Skipped 7 addresses of a website that isn’t open to everyone: Staff pages in Intranet'],

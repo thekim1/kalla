@@ -102,13 +102,13 @@ const resultColumns: Column[] = [
     <details v-if="changes.worse.length" class="mb-2">
       <summary class="cursor-pointer">{{ EVALUATION.worse(changes.worse.length) }}</summary>
       <ul class="mt-2 grid gap-1 text-small" data-test="worse">
-        <li v-for="r in changes.worse" :key="r.questionId">{{ r.question }} · {{ EVALUATION.rankChange(rank(r.previousRank), rank(r.rank)) }}</li>
+        <li v-for="r in changes.worse" :key="r.questionId">{{ r.question ?? EVALUATION.withheldQuestion }} · {{ EVALUATION.rankChange(rank(r.previousRank), rank(r.rank)) }}</li>
       </ul>
     </details>
     <details v-if="changes.better.length" class="mb-2">
       <summary class="cursor-pointer">{{ EVALUATION.better(changes.better.length) }}</summary>
       <ul class="mt-2 grid gap-1 text-small" data-test="better">
-        <li v-for="r in changes.better" :key="r.questionId">{{ r.question }} · {{ EVALUATION.rankChange(rank(r.previousRank), rank(r.rank)) }}</li>
+        <li v-for="r in changes.better" :key="r.questionId">{{ r.question ?? EVALUATION.withheldQuestion }} · {{ EVALUATION.rankChange(rank(r.previousRank), rank(r.rank)) }}</li>
       </ul>
     </details>
     <details class="mb-4">
@@ -134,6 +134,7 @@ const resultColumns: Column[] = [
       {{ showAll ? EVALUATION.hideResults : EVALUATION.showResults }}
     </UiButton>
     <DataTable v-if="showAll" class="mt-3" :columns="resultColumns" :rows="results" :row-key="(r) => r.questionId" :caption="EVALUATION.resultsCaption">
+      <template #cell-question="{ row }">{{ row.question ?? EVALUATION.withheldQuestion }}</template>
       <template #cell-layer="{ row }">{{ EVALUATION.layers[row.layer] ?? row.layer }}</template>
       <template #cell-rank="{ row }"><span class="tabular">{{ row.hit === null ? '–' : rank(row.rank) }}</span></template>
       <template #cell-previousRank="{ row }"><span class="tabular">{{ row.hit === null || !compared ? '–' : rank(row.previousRank) }}</span></template>

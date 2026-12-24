@@ -56,14 +56,20 @@ the owner's agreement. An approval lasts 12 months. Another host, or other reade
 
 - **It is reminded of on *Home*** 30 days before the end, to the department's admins and the platform admins. When it
   ends, or a platform admin ends it early, the crawl stops at once, also a run that is going, and nothing is deleted. The
-  answers go on for 90 days. Then the website's content is out of every search, answer, MCP call and download link, but
-  still stored: a new approval brings it back at once, without fetching it again.
+  answers go on for 90 days, and for 90 days after the mark while nobody has approved the website at all. Then the
+  website's content is out of every search, answer, MCP call and download link, but still stored: a new approval brings
+  it back within seconds, without fetching it again. The source's page and *Home* say the day from the start.
+- **For an owner who no longer agrees**, a platform admin can take the content out of the answers at once, when ending the
+  approval or later. Only a new approval takes that back.
+- **Content that is out of the answers isn't shown in the admin UI either:** not its text, previews of it, test questions
+  that were generated from it, or answers of test runs that could use it. The titles and addresses of the pages stay in the
+  department's own lists of documents, runs and reports, so that somebody can decide what to do with them.
 - **Its hosts are reserved.** Only closed sources that are approved for a host fetch it. Every other source in every
   department is refused, also its checks, previews, redirects, sitemaps and the parts that a page shows from that host. A
   host is its name with or without `www.`; a sub-domain counts only when the source names it. A source that already
   fetched the host is shown to the platform admin before the approval, those in a `public` knowledge base first. It then
-  skips the host, keeps the pages it has, and says so on its page and on *Home*. The owning department's admins, and nobody
-  else, can preview the website, and each preview is in the audit log.
+  skips the host, keeps the pages it has, and says so on its page and on *Home*. Only the
+  owning department's admins and the platform admins can preview the website, and each preview is in the audit log.
 - **A host is free again** in the first nightly maintenance after no approval covers it and no document of it is left, the
   14 days before a deleted one is purged included. That is after the source is deleted, or the host taken out of it.
 - **What the reservation can't see:** the same server under another name that nobody has named, and a copy of its pages

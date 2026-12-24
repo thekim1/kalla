@@ -118,6 +118,10 @@ type), *Layer*, *Expected documents* (a count, or "no answer expected") and *Sta
 document was deleted says so and is left out of the evaluation until another document is chosen or it is removed; a
 notice above the list counts them, with *Show them*.
 
+A question whose document comes from a website that isn't open to everyone, and is out of the answers now, is also left out
+of the evaluation. Its expected answer is not shown and it can't be changed, and a generated question isn't shown at all,
+since it was made from the document. All of it is back when a platform administrator approves the website again.
+
 ### Add question
 
 *Add question*, in the *Questions* card, opens the dialog *New test question*. *Question* is required ("Enter a

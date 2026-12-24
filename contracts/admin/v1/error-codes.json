@@ -62,6 +62,11 @@
       "message": "A sensitive assistant cannot be offered to a client that stores chat history."
     },
     {
+      "code": "closed_approval_in_force",
+      "status": 409,
+      "message": "The website is approved. End the approval, and choose there to take the pages out of the answers at once."
+    },
+    {
       "code": "closed_fetched_lower",
       "status": 409,
       "message": "Pages of this source are still stored at a lower level, such as Public. Raise the source\u0027s level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days."
@@ -120,6 +125,11 @@
       "code": "closed_readers_some",
       "status": 400,
       "message": "K\u00E4lla can\u0027t limit an assistant to some departments yet, so it can\u0027t use these pages. Choose pages that everyone who works here can read."
+    },
+    {
+      "code": "closed_withheld",
+      "status": 409,
+      "message": "The pages of this website are out of the answers, so their text isn\u0027t shown here either. It is shown again when a platform admin approves the website."
     },
     {
       "code": "collection_built_in",
