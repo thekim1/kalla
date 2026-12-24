@@ -33,7 +33,7 @@ public sealed class IndexWriterProfileGuardTests(RagDatabaseFixture database) : 
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."EmbeddingProfiles" SET "GatewayModel" = 'another-model' WHERE "Id" = $1""",
                 EngineKit.ProfileId);
             var (refusedSet, refusedChunk) = Set(seed, document);
-            var refused = await Should.ThrowAsync<StageTransientException>(() => writer.WriteInvisibleAsync(refusedSet, [refusedChunk], embeddedWith, Ct));
+            var refused = await Should.ThrowAsync<StageTransientException>(() => writer.WriteInvisibleAsync(seed.SourceId, refusedSet, [refusedChunk], embeddedWith, Ct));
             refused.Code.ShouldBe("embed.profile_changed");
             refused.CountsAttempt.ShouldBeFalse();
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."ChunkSets" WHERE "Id" = $1""", refusedSet.Id)).ShouldBe(0);
@@ -43,7 +43,7 @@ public sealed class IndexWriterProfileGuardTests(RagDatabaseFixture database) : 
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."EmbeddingProfiles" SET "GatewayModel" = $2 WHERE "Id" = $1""",
                 EngineKit.ProfileId, model);
             var (set, chunk) = Set(seed, document);
-            await writer.WriteInvisibleAsync(set, [chunk], embeddedWith, Ct);
+            await writer.WriteInvisibleAsync(seed.SourceId, set, [chunk], embeddedWith, Ct);
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."Chunks" WHERE "ChunkSetId" = $1""", set.Id)).ShouldBe(1);
         }
         finally

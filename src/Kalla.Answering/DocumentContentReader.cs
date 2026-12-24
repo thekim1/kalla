@@ -32,7 +32,9 @@ public sealed partial class EnvelopeContentReader(IBlobEnvelope envelope, ILogge
         ArgumentNullException.ThrowIfNull(content);
         try
         {
-            return await envelope.OpenReadAsync(content.Key, content.Level, ct) is { } blob ? new DocumentBytes(blob.Content, blob.Length) : null;
+            // An upload whose source has had another level has a copy at its document's (LevelBlobKeys); else the file as it was uploaded.
+            var copy = content.Key.Area == "uploads" ? await envelope.OpenReadAsync(LevelBlobKeys.At(content.Key, content.Level), content.Level, ct) : null;
+            return (copy ?? await envelope.OpenReadAsync(content.Key, content.Level, ct)) is { } blob ? new DocumentBytes(blob.Content, blob.Length) : null;
         }
         catch (Exception ex) when (ex is BlobIntegrityException or KeyProviderException)
         {

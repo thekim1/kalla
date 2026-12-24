@@ -108,9 +108,8 @@ public sealed class ClosedSourceSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task A_source_fetched_at_a_lower_level_is_not_marked_whatever_its_level_is_now()
+    public async Task A_source_with_a_document_at_a_lower_level_is_not_marked_whatever_its_level_is_now()
     {
-        // Its document keeps the level, so what is fetched after the mark would be stored there.
         var seed = await SeedAsync(Classification.Public);
         await AddDocumentAsync(seed.Source, Classification.Public);
         await Sql.ExecuteAsync(AdminRole, $"""
@@ -118,6 +117,16 @@ public sealed class ClosedSourceSchemaTests(RagDatabaseFixture database)
             UPDATE config."Sources" SET "Classification" = 'internal' WHERE "Id" = '{seed.Source}';
             """);
         await RefusedAsync($"""UPDATE config."Sources" SET {Answers} WHERE "Id" = '{seed.Source}'""", "closed_fetched_lower");
+
+        // Nor while a run at the lower level is going; an ended one is no obstacle, since nothing it left can be written there.
+        await Sql.ExecuteAsync(database.Connection(null), $"""
+            UPDATE content."Documents" SET "Classification" = 'internal' WHERE "SourceId" = '{seed.Source}';
+            INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "State", "StartedAt")
+            VALUES (gen_random_uuid(), '{seed.Source}', 'public', 'sync', 'manual', 'running', now());
+            """);
+        await RefusedAsync($"""UPDATE config."Sources" SET {Answers} WHERE "Id" = '{seed.Source}'""", "closed_fetched_lower");
+        await Sql.ExecuteAsync(database.Connection(null), $"""UPDATE content."Runs" SET "State" = 'cancelled' WHERE "SourceId" = '{seed.Source}'""");
+        await CloseAsync(seed.Source);
 
         // One fetched at the level it has is marked, and stays marked when its level is raised later.
         var other = await SeedAsync();

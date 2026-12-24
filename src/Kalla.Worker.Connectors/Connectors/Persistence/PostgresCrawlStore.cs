@@ -15,9 +15,11 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// </summary>
 internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time) : ICrawlFrontierStore, ICrawlRunStore
 {
-    // The source's live document for a claim (c) on a frontier row (f): its identity is the URL's redirect target when it redirected.
+    // The source's live document for a claim (c) on a frontier row (f): its identity is the URL's redirect target when it redirected. Only
+    // one at the claim's level: a document the source's new level has not reached (engine design §15) has nothing stored there, so its page
+    // is fetched in full, without validators and never skipped by lastmod.
     private const string SourceDocument = """
-        d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."DeletedAt" IS NULL
+        d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."DeletedAt" IS NULL AND d."Classification" = c."Classification"
         AND d."IdentityHash" = CASE WHEN f."RedirectTo" IS NULL THEN c."UrlHash" ELSE sha256(convert_to(f."RedirectTo", 'UTF8')) END
         """;
 
@@ -272,13 +274,13 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         """;
 
     // The document the last response produced: the requesting run's source's, by the unique (SourceId, IdentityKind, IdentityHash).
-    // With that source's settings: a response serves another source only when it was fetched the way that source fetches.
+    // Still at the frontier's level: the raw content is stored there for as long as that document is. With that source's settings: a response serves another source only when it was fetched the way that source fetches.
     private const string ResponseSql = """
         SELECT d."MediaType", d."ContentHashVersion", d."CanonicalHint", d."FetchMode", s."Settings"::text
         FROM content."Runs" r
         JOIN content."Documents" d ON d."SourceId" = r."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = $2
         JOIN config."Sources" s ON s."Id" = r."SourceId"
-        WHERE r."Id" = $1 AND d."ContentHash" = $3 AND d."MediaType" IS NOT NULL AND d."DeletedAt" IS NULL
+        WHERE r."Id" = $1 AND d."ContentHash" = $3 AND d."Classification" = $4 AND d."MediaType" IS NOT NULL AND d."DeletedAt" IS NULL
         """;
 
     private const string ReleaseRequestSql = """
@@ -614,7 +616,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(ResponseSql, connection)
         {
-            Parameters = { Db.P(runId), Db.P(Urls.UrlCanonicalizer.IdentityHash(row.RedirectTo ?? row.Url)), Db.P(Db.Bytes(contentHash)) },
+            Parameters = { Db.P(runId), Db.P(Urls.UrlCanonicalizer.IdentityHash(row.RedirectTo ?? row.Url)), Db.P(Db.Bytes(contentHash)), Db.P(row.Classification) },
         };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)

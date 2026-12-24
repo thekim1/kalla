@@ -107,16 +107,24 @@ public static class SourceEndpoints
                 // The deletion guard's count (connectors design §10, §13.2): an e-mail's attachments follow it, so they are left out.
                 var documents = await admin.Db.Documents.AsNoTracking().CountAsync(d => d.SourceId == id && d.DeletedAt == null && d.ParentDocumentId == null, ct);
                 var usedBy = await CollectionEndpoints.UsedByAsync(admin, source.CollectionId, ct);
+                var level = request.Classification ?? source.Classification;
                 List<string> more = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
+                if (level != source.Classification)
+                {
+                    // A level that can't be saved is refused here, before anyone reads what it does.
+                    CheckLevel(source, await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, ct), level);
+                    more.Add(SourceRules.LevelChange);
+                }
+
                 if (ClosedSources.CheckHosts(admin, source, settings).Count > 0)
                 {
                     more.Add(SourceRules.ClosedHosts);
                 }
 
                 return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(more).Order(StringComparer.Ordinal)],
-                    documents, usedBy, SourceRules.NeedsToken(effects) ? SourceRules.ImpactToken(source, settings) : null);
+                    documents, usedBy, SourceRules.NeedsToken(source, effects, level) ? SourceRules.ImpactToken(source, settings, level) : null);
             })
-            .RequireAuthorization(AdminPolicies.Edit).WithName("SourceImpact").WithSummary("What a settings change does; the token a scope or identity change needs");
+            .RequireAuthorization(AdminPolicies.Edit).WithName("SourceImpact").WithSummary("What a change of the settings or the level does; the token that a scope, identity or level change needs");
 
         sources.MapPut("/{id:guid}", async (Guid id, SourceUpdateRequest request, AdminContext admin, CancellationToken ct) =>
                 await SourceDto.LoadAsync(admin, await admin.WriteAsync(async attempt =>
@@ -132,18 +140,14 @@ public static class SourceEndpoints
                     var settings = SourceRules.Settings(source.Type, request.Settings);
                     var hosts = ClosedSources.CheckHosts(admin, source, settings);
                     var effects = SourceRules.Effects(source, settings);
-                    if (SourceRules.NeedsToken(effects) && !string.Equals(request.ImpactToken, SourceRules.ImpactToken(source, settings), StringComparison.Ordinal))
+                    var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
+                    CheckLevel(source, collection, request.Classification);
+                    if (SourceRules.NeedsToken(source, effects, request.Classification) &&
+                        !string.Equals(request.ImpactToken, SourceRules.ImpactToken(source, settings, request.Classification), StringComparison.Ordinal))
                     {
                         throw AdminFaults.Of(AdminErrorCodes.ImpactNotConfirmed);
                     }
 
-                    var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
-                    if (source.Closed)
-                    {
-                        ClosedSources.CheckLevel(source.Classification, request.Classification);
-                    }
-
-                    SourceRules.CheckLevel(collection, request.Classification);
                     CheckThirdPartyText(admin, request.ContainsThirdPartyText, source.ContainsThirdPartyText);
                     AuditAlso[] also = hosts.Count > 0 ? [await ClosedSources.AddHostsAsync(admin, source, hosts, attempt)] : [];
                     var before = SourceAudit.Of(source);
@@ -159,7 +163,7 @@ public static class SourceEndpoints
                         DepartmentId = collection.DepartmentId, Classification = source.Classification, Also = also,
                     };
                 }, ct), ct))
-            .RequireAuthorization(AdminPolicies.Edit).WithName("UpdateSource").WithSummary("Change a source (V1, V25; scope and identity changes need the impact token)");
+            .RequireAuthorization(AdminPolicies.Edit).WithName("UpdateSource").WithSummary("Change a source (V1, V25; scope, identity and level changes need the impact token)");
 
         sources.MapDelete("/{id:guid}", async (Guid id, [Microsoft.AspNetCore.Mvc.FromQuery] string? version, AdminContext admin, CancellationToken ct) =>
             {
@@ -372,6 +376,17 @@ public static class SourceEndpoints
         return source;
     }
 
+    /// <summary>V1, and that a closed source's level is only raised.</summary>
+    private static void CheckLevel(Source source, Collection collection, string level)
+    {
+        if (source.Closed)
+        {
+            ClosedSources.CheckLevel(source.Classification, level);
+        }
+
+        SourceRules.CheckLevel(collection, level);
+    }
+
     /// <summary>V13's input: <c>ContainsThirdPartyText</c> is writable by platform admins only (tools §5.4).</summary>
     private static void CheckThirdPartyText(AdminContext admin, bool? requested, bool current)
     {
@@ -484,17 +499,28 @@ public static class SourceRules
             StringComparison.Ordinal);
     }
 
-    public static bool NeedsToken(IReadOnlySet<SettingEffect> effects) => effects.Contains(SettingEffect.Scope) || effects.Contains(SettingEffect.Identity);
+    /// <summary>
+    /// The impact's effect for another level (engine design §15): the source's documents are fetched, or its files processed, again, and
+    /// stored at it. An identity change, so it takes the token.
+    /// </summary>
+    public const string LevelChange = "level";
+
+    public static bool NeedsToken(Source source, IReadOnlySet<SettingEffect> effects, string level)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(effects);
+        return effects.Contains(SettingEffect.Scope) || effects.Contains(SettingEffect.Identity) || level != source.Classification;
+    }
 
     /// <summary>
-    /// The confirmation that the caller saw this change's impact: a hash of the source, its version and the new settings, so
+    /// The confirmation that the caller saw this change's impact: a hash of the source, its version, the level and the new settings, so
     /// it is valid for exactly that change from exactly that state (not a secret; it only proves the impact was asked for).
     /// </summary>
-    public static string ImpactToken(Source source, string settings)
+    public static string ImpactToken(Source source, string settings, string level)
     {
         ArgumentNullException.ThrowIfNull(source);
         using var parsed = JsonDocument.Parse(settings);
-        var input = Encoding.UTF8.GetBytes(source.Id.ToString("N") + "\n" + source.Version.ToString(CultureInfo.InvariantCulture) + "\n");
+        var input = Encoding.UTF8.GetBytes(source.Id.ToString("N") + "\n" + source.Version.ToString(CultureInfo.InvariantCulture) + "\n" + level + "\n");
         return Convert.ToHexStringLower(SHA256.HashData([.. input, .. CanonicalJson.Serialize(parsed.RootElement)]))[..32];
     }
 
@@ -620,6 +646,12 @@ public sealed record SourceDto(
     /// <summary>The answers that marked it closed, its website not being open to everyone; null: it is an open source.</summary>
     public ClosedSourceDto? Closed { get; init; }
 
+    /// <summary>
+    /// How many of its documents are still stored, whole or in the copy that answers, at a level it had before (engine design §15): each
+    /// until it is fetched or processed at the source's level, or deleted.
+    /// </summary>
+    public int DocumentsAtOldLevel { get; init; }
+
     /// <summary>The source with its schedule in force and next run (engine design §9.6).</summary>
     public static async Task<SourceDto> LoadAsync(AdminContext admin, Source s, CancellationToken ct)
     {
@@ -630,6 +662,7 @@ public sealed record SourceDto(
         return new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, settings.RootElement.Clone(), s.Schedule, inForce, next, s.PipelineId, s.ContainsThirdPartyText,
             s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture))
         {
+            DocumentsAtOldLevel = await AtOldLevel(admin.Db, s.Id, s.Classification).CountAsync(ct),
             Closed = s is { Closed: true, Readers: { } readers, ClosedAt: { } at, ClosedBy: { } by, OwnerAgreedBy: { } agreedBy, OwnerAgreedOn: { } agreedOn }
                 ? new ClosedSourceDto(readers, at, by, agreedBy, agreedOn)
                 {
@@ -637,6 +670,14 @@ public sealed record SourceDto(
                 }
                 : null,
         };
+    }
+
+    /// <summary>The source's documents, not deleted, that are stored at another level than <paramref name="level"/>, or whose live set is.</summary>
+    internal static IQueryable<Document> AtOldLevel(RagDbContext db, Guid sourceId, string level)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Documents.AsNoTracking().Where(d => d.SourceId == sourceId && d.DeletedAt == null
+            && (d.Classification != level || db.ChunkSets.Any(s => s.Id == d.LiveChunkSetId && s.Classification != level)));
     }
 
     /// <summary>
@@ -663,7 +704,8 @@ public sealed record SourceAudit(
 }
 
 /// <summary>
-/// The effect tags of a change (kebab-case; plus <c>refetch</c> when every page is fetched again, <see cref="SourceRules.Refetches"/>), the source's
+/// The effect tags of a change (kebab-case; plus <c>refetch</c> when every page is fetched again, <see cref="SourceRules.Refetches"/>, and
+/// <c>level</c> when the source gets another level, <see cref="SourceRules.LevelChange"/>), the source's
 /// live documents, the collection's assistants, and the token when needed.
 /// </summary>
 public sealed record SourceImpact(IReadOnlyList<string> Effects, int LiveDocuments, IReadOnlyList<CollectionUser> UsedBy, string? ImpactToken);
@@ -720,7 +762,7 @@ public sealed record SourceCreateRequest : SourceFields
 
 public sealed record SourceUpdateRequest : SourceFields
 {
-    /// <summary>From <c>POST /api/sources/{id}/impact</c>, required when the change has a scope or identity effect (V25).</summary>
+    /// <summary>From <c>POST /api/sources/{id}/impact</c>, required when the change has a scope or identity effect or another level (V25).</summary>
     [StringLength(64)]
     public string? ImpactToken { get; init; }
 
@@ -731,7 +773,19 @@ public sealed record SourceUpdateRequest : SourceFields
     public JsonElement? Closed { get; init; }
 }
 
-public sealed record SourceImpactRequest : AdminRequest
+public sealed record SourceImpactRequest : AdminRequest, IValidatableObject
 {
     public JsonElement Settings { get; init; }
+
+    /// <summary>The level the source would get; null: the one it has.</summary>
+    [StringLength(20)]
+    public string? Classification { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Classification is not null && !Domain.Classification.IsValid(Classification))
+        {
+            yield return new ValidationResult($"The level must be one of {string.Join(", ", Domain.Classification.All)}.", [nameof(Classification)]);
+        }
+    }
 }

@@ -1,13 +1,13 @@
 ---
 id: K-69
-status: waiting
+status: done
 order: 811
 waits-on: [K-60]
 area: worker
 wave: "Sources that need a sign-in (user, 2026-12-22)"
 ---
 
-# K-69 A source's new level reaches the documents it has (#1708)
+# K-69 A source's new level reaches the documents it has (#1708) (#1710)
 
 - **Why:** a document keeps the level it was created with (`DocumentStore.UpdateSql`), so a source raised from `public` to `internal`
   goes on storing new text of its old pages as `public`, without encryption, and the purge leaves a raw copy behind.

@@ -15,7 +15,7 @@ public sealed class P1bSchemaPart3Tests(RagDatabaseFixture database)
     {
         var superuser = database.Connection(null);
         var index = await Sql.ScalarAsync<string>(superuser, "SELECT indexdef FROM pg_indexes WHERE indexname = 'IX_ChunkSets_Key'");
-        index.ShouldContain("\"ContentHash\", \"ParseRuleKey\")");
+        index.ShouldContain("\"ContentHash\", \"ParseRuleKey\", \"Classification\")");
         index.ShouldContain("NULLS NOT DISTINCT");
         (await Sql.ScalarAsync<string>(superuser, """SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = 'TR_ParseProfiles_ConfigChanged'"""))
             .ShouldBe("""CREATE TRIGGER "TR_ParseProfiles_ConfigChanged" AFTER INSERT OR DELETE OR UPDATE ON content."ParseProfiles" FOR EACH ROW EXECUTE FUNCTION config.rag_config_changed('false')""");

@@ -96,6 +96,7 @@ public static class EngineExtensions
         services.TryAddSingleton<DocumentIngest>();
         services.TryAddSingleton<UrlListSource>();
         services.TryAddSingleton<UploadSource>();
+        services.TryAddSingleton<FileLevels>();
         services.TryAddSingleton<AttachmentSource>();
         services.TryAddSingleton<CrawlSourceRunner>();
         services.TryAddSingleton<SourceReruns>();

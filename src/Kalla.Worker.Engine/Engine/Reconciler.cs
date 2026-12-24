@@ -66,12 +66,12 @@ internal sealed class Reconciler(SiteProfiles siteProfiles, ParseRuleCatalog par
             : [];
         var wanted = new ChunkSetKey(document.Id, pipelineVersionId, profile?.Id, source.EmbeddingProfileId,
             document.ContentHash ?? throw new InvalidOperationException("The document has no content yet."), ChunkSetSalt.Rule(AdminParseRuleSet.Key(rules)));
-        if (live is { State: ChunkSetStates.Live or ChunkSetStates.Held } && wanted.IsMetBy(live.Key))
+        if (live is { State: ChunkSetStates.Live or ChunkSetStates.Held } && live.Meets(wanted, document.Classification))
         {
             return new Reconciliation(ReconcileAction.Current, wanted, profile, live, null);
         }
 
-        var kept = await index.FindAsync(wanted, cancellationToken) is { State: ChunkSetStates.Superseded } found
+        var kept = await index.FindAsync(wanted, document.Classification, cancellationToken) is { State: ChunkSetStates.Superseded } found
             ? await chunkSets.GetAsync(found.Id, cancellationToken)
             : null;
         return new Reconciliation(kept is null ? ReconcileAction.Reprocess : ReconcileAction.SwapBack, wanted, profile, live, kept);

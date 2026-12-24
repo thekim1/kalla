@@ -121,11 +121,12 @@ internal sealed class CrawlSourceRunner(
         SELECT "Id", "MediaType" FROM content."Documents" WHERE "SourceId" = $1 AND "DeletedAt" IS NULL AND "MediaType" IS NOT NULL
         """;
 
-    // Live documents last reached deeper than the current maxDepth (a lowered limit, connectors design §12.3).
+    // Live documents last reached deeper than the current maxDepth (a lowered limit, connectors design §12.3): by the source's claim at
+    // its level, or, for a document the source's new level has not reached (engine design §15), by the one at the level it has.
     private const string BeyondDepthSql = """
         SELECT d."Id" FROM content."CrawlClaims" c
         JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
-        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."Depth" > $3 AND d."DeletedAt" IS NULL
+        WHERE c."Classification" IN ($1, d."Classification") AND c."SourceId" = $2 AND c."Depth" > $3 AND d."DeletedAt" IS NULL
         """;
 
     // The run's removal checks and the latest item of each.

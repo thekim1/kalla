@@ -43,6 +43,7 @@ internal sealed partial class SyncJobHandler(
     IJobQueue queue,
     JobDatabase database,
     ConfigVersionState config,
+    LeftLevelSweep leftLevels,
     TimeProvider time,
     ILogger<SyncJobHandler> logger) : IJobHandler
 {
@@ -51,6 +52,9 @@ internal sealed partial class SyncJobHandler(
     public const string RunInProgress = "sync.run_in_progress";
 
     private static readonly TimeSpan RunInProgressDelay = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long what follows a sync's last commit may take; the claims it leaves, the nightly maintenance removes.</summary>
+    private static readonly TimeSpan AfterCommit = TimeSpan.FromMinutes(1);
 
     // Each document's latest answer. A blocked item is a redirect whose target could not be asked (robots.disallow of another
     // page, often the sign-in host's), so it says nothing of the page itself.
@@ -140,6 +144,11 @@ internal sealed partial class SyncJobHandler(
             }
 
             run = await runs.OpenAsync(runId, source, payload, versionId, cancellationToken);
+            if (source.Type != SourceTypes.Upload && !SourceLevels.IsStale(run, source))
+            {
+                // Before the listing, which names each page by its host's profile (engine design §15). Nothing to do but after a change of the level.
+                await SiteProfileLevels.CarryAsync(database, source.SourceId, source.Classification, time.GetUtcNow(), cancellationToken);
+            }
         }
         else
         {
@@ -149,6 +158,12 @@ internal sealed partial class SyncJobHandler(
         if (run is not { State: RunStates.Running })
         {
             return new JobResult.Success();
+        }
+
+        // An upload's listing goes on: it only writes the batch's slots, which no later sync would find (SettingsEffects.EndStaleRunsAsync).
+        if (SourceLevels.IsStale(run, source) && !(source.Type == SourceTypes.Upload && payload.Phase == SyncPhase.List))
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
         }
 
         try
@@ -167,6 +182,10 @@ internal sealed partial class SyncJobHandler(
                 _ => await ReconcileAsync(source, run, job, cancellationToken),
             };
         }
+        catch (SourceReclassifiedException)
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
+        }
         catch (PipelineRefusedException refused)
         {
             return new JobResult.FatalError(refused.Reason);
@@ -178,6 +197,13 @@ internal sealed partial class SyncJobHandler(
         }
     }
 
+    /// <summary>The source has another level now (engine design §15): the run ends, and the scheduler starts a sync at that one.</summary>
+    private async Task<JobResult> ReclassifiedAsync(RunRow run, CancellationToken cancellationToken)
+    {
+        await runs.ReclassifiedAsync(run.Id, cancellationToken);
+        return new JobResult.Success(SourceLevels.CancelledResult);
+    }
+
     private async Task<JobResult> RequeueReleasedAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
         await urlLists.RequeueReleasedAsync(source, run.Id, cancellationToken);
@@ -185,7 +211,8 @@ internal sealed partial class SyncJobHandler(
     }
 
     /// <summary>
-    /// Connectors design §13: candidates from this run's explicit answers (<c>http.404</c>, …) and repeated failures, plus
+    /// Connectors design §13: candidates from this run's explicit answers (<c>http.404</c>, …) and repeated failures (of pages: a file
+    /// is a candidate only as <c>upload.deleted</c>), plus
     /// the identities the complete listing no longer has (<c>removed-from-list</c>, after a URL list's identity change
     /// <c>identity-changed</c> (<see cref="SettingsCandidates.UrlList"/>), <c>upload.deleted</c>, all exempt), or for
     /// a crawl the documents a complete traversal did not reach (<c>not-seen</c>); the guard decides; an older waiting
@@ -225,7 +252,10 @@ internal sealed partial class SyncJobHandler(
                 listed.Add(listedIdentity);
             }
 
-            candidates = [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)];
+            // A file is gone when an administrator deleted it, and for no other reason: what its fetches met says nothing of that.
+            candidates = source.Type == SourceTypes.UrlList
+                ? [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)]
+                : [];
             var unlisted = source.Type == SourceTypes.UrlList
                 ? SettingsCandidates.UrlList(all, listed, UrlListConnector.Settings(source.Settings).Canonicalizer(),
                     (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Identity)
@@ -295,10 +325,18 @@ internal sealed partial class SyncJobHandler(
         }
 
         await commit.CommitAsync(cancellationToken);
+        // The job is completed, so the next heartbeat finds no lease to renew and cancels the job's token; what follows goes on without it.
+        using var after = new CancellationTokenSource(AfterCommit, time);
         if (crawlReport is not null)
         {
             // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.
-            await crawls.RecordIncompleteRunsAsync(cancellationToken);
+            await crawls.RecordIncompleteRunsAsync(after.Token);
+        }
+
+        if (source.Type != SourceTypes.Upload)
+        {
+            // What the source claimed at a level it had before: the run has claimed its addresses at this one.
+            await leftLevels.ClaimsAsync(source.SourceId, after.Token);
         }
 
         return new JobResult.Committed();

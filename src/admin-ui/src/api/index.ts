@@ -236,7 +236,7 @@ export const api = {
     /** Run on schedule again. */
     resume: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/resume`, { version }),
     retryFailed: (id: string) => http.post<SyncStarted>(`/api/sources/${id}/retry-failed`),
-    impact: (id: string, body: { settings: Record<string, unknown> }) => http.post<SourceImpact>(`/api/sources/${id}/impact`, body),
+    impact: (id: string, body: { settings: Record<string, unknown>; classification?: Level }) => http.post<SourceImpact>(`/api/sources/${id}/impact`, body),
     update: (id: string, body: SourceUpdate) => http.put<Source>(`/api/sources/${id}`, body),
     runs: (id: string, after?: string) => http.get<KeysetPage<RunSummary>>(`/api/sources/${id}/runs`, { after, limit: 20 }),
     held: (id: string, after?: string) => http.get<KeysetPage<HeldDocument>>(`/api/sources/${id}/held`, { after, limit: 50 }),

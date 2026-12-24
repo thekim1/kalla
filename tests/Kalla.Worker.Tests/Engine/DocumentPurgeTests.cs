@@ -76,6 +76,9 @@ public sealed class DocumentPurgeTests(RagDatabaseFixture database) : DatabaseTe
         {
             (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Reason" FROM content."BlobTombstones" WHERE "Key" = $1""",
                 RawKey(removedHash) + suffix)).ShouldBe(DocumentPurge.TombstoneReason);
+            // What the source stored while it had another level, too.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Reason" FROM content."BlobTombstones" WHERE "Key" = $1""",
+                $"raw/{Classification.Internal}/{Convert.ToHexStringLower(removedHash)}" + suffix)).ShouldBe(DocumentPurge.TombstoneReason);
         }
 
         (await TombstonesAsync(twinHash)).ShouldBe(0);

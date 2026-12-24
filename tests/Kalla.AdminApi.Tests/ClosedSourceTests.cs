@@ -123,11 +123,15 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
         }, Ct);
     }
 
+    /// <summary>The save with the token of its impact, which another level needs, when it has one.</summary>
     private static async Task<HttpResponseMessage> PutSourceAsync(HttpClient client, Seed seed, string level, object? settings = null, object? extra = null)
     {
+        settings ??= new { startUrls = new[] { "https://staff.example/" } };
+        using var impact = await client.PostAsJsonAsync($"{seed.SourcePath}/impact", new { settings, classification = level }, Ct);
         var body = JsonSerializer.SerializeToNode(new
         {
-            name = "Renamed", classification = level, settings = settings ?? new { startUrls = new[] { "https://staff.example/" } }, version = await VersionAsync(client, seed.SourcePath),
+            name = "Renamed", classification = level, settings, version = await VersionAsync(client, seed.SourcePath),
+            impactToken = impact.IsSuccessStatusCode ? (await impact.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("impactToken").GetString() : null,
         })!.AsObject();
         foreach (var (key, value) in extra is null ? [] : JsonSerializer.SerializeToNode(extra)!.AsObject().ToList())
         {
@@ -257,13 +261,12 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
 
     /// <summary>What a source fetched at public leaves: each alone keeps it from being marked, whatever its level is raised to.</summary>
     public static TheoryData<string> Traces() =>
-        ["document", "deleted document", "running run", "cancelled run", "finished run", "claim", "queued job", "running job"];
+        ["document", "deleted document", "old copy", "running run", "claim", "queued job", "running job", "documents job"];
 
     [Theory]
     [MemberData(nameof(Traces))]
-    public async Task A_source_that_was_or_is_being_fetched_as_public_is_not_marked_also_when_its_level_is_raised_first(string trace)
+    public async Task A_source_with_something_at_public_or_on_its_way_there_is_not_marked_also_when_its_level_is_raised_first(string trace)
     {
-        // The pages keep the level they were first fetched at, so the closed text would go on being stored as public, unencrypted.
         var seed = await SeedAsync(sourceLevel: Classification.Public);
         using var admin = await AdminAsync(seed);
         await using (var db = TestPostgres.Context(database.Connection(null)))
@@ -271,6 +274,8 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
             await (trace switch
             {
                 "document" or "deleted document" => AddDocumentAsync(seed.Source, Classification.Public, deleted: trace != "document"),
+                "old copy" => OldCopyAsync(seed, Classification.Public),
+                "documents job" => DocumentsJobAsync(seed),
                 "claim" => db.Database.ExecuteSqlAsync($"""
                     INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "State")
                     VALUES ('public', sha256({seed.Source.ToByteArray()}), 'https://staff.example/', 'staff.example', 'idle');
@@ -288,12 +293,70 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
             });
         }
 
-        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchedLower); // not "raise the level", which would not help
+        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchedLower); // before the level, which it says to raise
         await OkAsync(await PutSourceAsync(admin, seed, "internal"));
-        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchedLower);
+        await RefusedAsync(await CloseAsync(admin, seed), trace == "running run" ? AdminErrorCodes.ClosedFetchingAgain : AdminErrorCodes.ClosedFetchedLower);
         (await RowAsync(seed.Source))!.Closed.ShouldBeFalse();
-        // The way the message says: the website again, marked from the start.
-        await OkAsync(await admin.PostAsJsonAsync($"{seed.Path}/sources", NewSource("https://staff.example/", Answers()), Ct), HttpStatusCode.Created);
+
+        // Once nothing is left at public, it is marked.
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.Database.ExecuteSqlAsync($$"""
+                DELETE FROM content."Jobs" WHERE "Payload" ->> 'sourceId' = {{seed.Source.ToString()}}
+                    OR "Payload" ->> 'documentId' IN (SELECT "Id"::text FROM content."Documents" WHERE "SourceId" = {{seed.Source}});
+                DELETE FROM content."Documents" WHERE "SourceId" = {{seed.Source}};
+                DELETE FROM content."CrawlClaims" WHERE "SourceId" = {{seed.Source}};
+                UPDATE content."Runs" SET "State" = 'cancelled' WHERE "SourceId" = {{seed.Source}}
+                """, Ct);
+        }
+
+        await OkAsync(await CloseAsync(admin, seed));
+    }
+
+    [Theory]
+    [InlineData("succeeded")]
+    [InlineData("cancelled")]
+    public async Task An_ended_run_at_public_keeps_no_source_from_being_marked(string state)
+    {
+        // Its jobs carry a level the source no longer has: they are refused (Kalla.Worker.Tests, SourceLevelRulesTests).
+        var seed = await SeedAsync(sourceLevel: Classification.Public);
+        using var admin = await AdminAsync(seed);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "State", "StartedAt")
+            VALUES ({Guid.NewGuid()}, {seed.Source}, 'public', 'sync', 'manual', {state}, now())
+            """, Ct);
+        await OkAsync(await PutSourceAsync(admin, seed, "internal"));
+        await AddDocumentAsync(seed.Source, Classification.Public);
+        await RefusedAsync(await CloseAsync(admin, seed), AdminErrorCodes.ClosedFetchingAgain); // the scheduler's next pass starts its sync
+
+        await db.Database.ExecuteSqlAsync($"""UPDATE content."Documents" SET "Classification" = 'internal' WHERE "SourceId" = {seed.Source}""", Ct);
+        await OkAsync(await CloseAsync(admin, seed));
+    }
+
+    /// <summary>A document at the source's new level whose old copy at <paramref name="level"/> still answers.</summary>
+    private async Task OldCopyAsync(Seed seed, string level)
+    {
+        await AddDocumentAsync(seed.Source, Classification.Internal);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.Database.ExecuteSqlAsync($"""
+            WITH s AS (INSERT INTO content."ChunkSets" ("Id", "DocumentId", "Classification", "CollectionId", "PipelineVersionId", "EmbeddingProfileId", "ContentHash", "InputHash",
+                                                       "StageKeys", "State", "PiiFlagged", "ChunkCount")
+                SELECT {Guid.CreateVersion7()}, d."Id", {level}, s."CollectionId", {Guid.NewGuid()}, c."EmbeddingProfileId", d."IdentityHash", d."IdentityHash", jsonb_build_object(), 'live', false, 0
+                  FROM content."Documents" d JOIN config."Sources" s ON s."Id" = d."SourceId" JOIN config."Collections" c ON c."Id" = s."CollectionId" WHERE d."SourceId" = {seed.Source}
+                RETURNING "Id", "DocumentId")
+            UPDATE content."Documents" d SET "LiveChunkSetId" = s."Id" FROM s WHERE d."Id" = s."DocumentId"
+            """, Ct);
+    }
+
+    private async Task DocumentsJobAsync(Seed seed)
+    {
+        await AddDocumentAsync(seed.Source, Classification.Internal);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO content."Jobs" ("Id", "Class", "State", "Classification", "Payload", "MaxAttempts")
+            SELECT {Guid.NewGuid()}, 'parse', 'running', 'public', jsonb_build_object('documentId', "Id"), 5 FROM content."Documents" WHERE "SourceId" = {seed.Source}
+            """, Ct);
     }
 
     [Fact]

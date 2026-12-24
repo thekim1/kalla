@@ -90,6 +90,11 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             return new JobResult.Success();
         }
 
+        if (SourceLevels.IsStale(run, source))
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
+        }
+
         try
         {
             var pipeline = await sources.VersionAsync(versionId, source.Type, cancellationToken);
@@ -101,6 +106,10 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                 _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
             };
         }
+        catch (SourceReclassifiedException)
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
+        }
         catch (PipelineRefusedException refused)
         {
             return new JobResult.FatalError(refused.Reason);
@@ -109,6 +118,13 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         {
             return StageResults.From(transient);
         }
+    }
+
+    /// <summary>The run's source has another level now (engine design §15): the run ends, and this job of it without effect.</summary>
+    private async Task<JobResult> ReclassifiedAsync(RunRow run, CancellationToken cancellationToken)
+    {
+        await runs.ReclassifiedAsync(run.Id, cancellationToken);
+        return new JobResult.Success(SourceLevels.CancelledResult);
     }
 
     /// <summary>One URL's job: every released claim of it, the payload's first (see the class remarks).</summary>
@@ -143,6 +159,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         // The lead is the first claim served: a claim whose source is paused or whose run ended is passed over, so the next one
         // leads, with the job's attempts, and its transient answer counts one.
         var lead = true;
+        var reclassified = false;
         for (var i = 0; i < claims.Count; i++)
         {
             if (i > 0 && !await LeaseHeldAsync(database, job, cancellationToken))
@@ -153,8 +170,9 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
 
             var claimJob = lead ? job : LaterClaim(job);
             var result = await ClaimAsync(claimJob, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
-            if (result is null)
+            if (result is null or JobResult.Success { ResultJson: SourceLevels.CancelledResult })
             {
+                reclassified |= result is not null;
                 continue;
             }
 
@@ -179,10 +197,10 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             }
         }
 
-        return (JobResult?)leadFatal ?? (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success();
+        return (JobResult?)leadFatal ?? (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success(reclassified ? SourceLevels.CancelledResult : null);
     }
 
-    /// <summary>One claim of the URL, committed holding the job's lease; null (passed over) when its source is paused or its run ended.</summary>
+    /// <summary>One claim of the URL, committed holding the job's lease; null (passed over) when its source is paused or its run ended, <see cref="SourceLevels.CancelledResult"/> (passed over too) when its source has another level now, which ends the run.</summary>
     private async Task<JobResult?> ClaimAsync(LeasedJob job, FetchPayload payload, CancellationToken cancellationToken)
     {
         var source = await sources.GetAsync(payload.SourceId, cancellationToken);
@@ -190,6 +208,11 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         if (source is not { Active: true } || run is not { State: RunStates.Running })
         {
             return null;
+        }
+
+        if (SourceLevels.IsStale(run, source))
+        {
+            return await ReclassifiedAsync(run, cancellationToken);
         }
 
         if (payload.GiveUp is { } reason)
@@ -218,6 +241,11 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                 SourceTypes.Crawl => await crawls.FetchAsync(source, run, pipeline, payload, job, completeJob: false, cancellationToken),
                 _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
             };
+        }
+        catch (SourceReclassifiedException)
+        {
+            // Passed over: another claim of the URL, of a source that has its level still, is served by a request of its own.
+            return await ReclassifiedAsync(run, cancellationToken);
         }
         catch (PipelineRefusedException refused)
         {
@@ -300,6 +328,7 @@ internal sealed partial class ParseJobHandler(
     DocumentStore documents,
     ProcessingSegment segment,
     DocumentIngest ingest,
+    RunStore runs,
     SiteProfiles siteProfiles,
     IJobQueue queue,
     JobDatabase database,
@@ -340,13 +369,18 @@ internal sealed partial class ParseJobHandler(
                 payload.PipelineVersionId, null, null, completeJob: true, cancellationToken);
         }
 
+        if (!string.Equals(document.Classification, source.Classification, StringComparison.Ordinal))
+        {
+            return await ReclassifiedAsync(runId, cancellationToken);
+        }
+
         try
         {
             var pipeline = await sources.VersionAsync(payload.PipelineVersionId, source.Type, cancellationToken);
             var profile = document.IdentityKind == IdentityKinds.Url
                 ? await siteProfiles.AppliedAsync(document.Classification, document.Url, cancellationToken)
                 : null;
-            var input = new SegmentInput(document, pipeline, source.CollectionClassification, RawContentKeys.Of(document))
+            var input = new SegmentInput(document, pipeline, source.CollectionClassification)
             {
                 DeclaredMediaType = document.MediaType,
                 SiteProfile = profile,
@@ -359,6 +393,10 @@ internal sealed partial class ParseJobHandler(
                 ? await YieldAsync(source, runId, payload, job, document, inputKey, yielded, cancellationToken)
                 : await ingest.CommitSegmentAsync(source, runId, payload.PipelineVersionId, job, document, payload.ExecutionId, result, null, completeJob: true, cancellationToken);
         }
+        catch (SourceReclassifiedException)
+        {
+            return await ReclassifiedAsync(runId, cancellationToken);
+        }
         catch (PipelineRefusedException refused)
         {
             return new JobResult.FatalError(refused.Reason);
@@ -367,6 +405,13 @@ internal sealed partial class ParseJobHandler(
         {
             return StageResults.From(transient);
         }
+    }
+
+    /// <summary>The document's source has another level now (engine design §15): the run ends, and this job of it without effect.</summary>
+    private async Task<JobResult> ReclassifiedAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        await runs.ReclassifiedAsync(runId, cancellationToken);
+        return new JobResult.Success(SourceLevels.CancelledResult);
     }
 
     /// <summary>
@@ -378,6 +423,7 @@ internal sealed partial class ParseJobHandler(
     {
         await using (var commit = await EngineCommit.BeginAsync(database, cancellationToken))
         {
+            await commit.HoldSourceAsync(document, cancellationToken);
             if (await commit.FenceAsync(document.Id, document.Classification, payload.ExecutionId, document.ContentHash!, cancellationToken))
             {
                 await commit.AddOutputsAsync(yielded.Outputs, cancellationToken);
@@ -433,6 +479,7 @@ internal sealed partial class EmbedJobHandler(
     ChunkSetSwap swaps,
     EngineSettings settings,
     DocumentIngest ingest,
+    RunStore runs,
     IJobQueue queue,
     JobDatabase database,
     ConfigVersionState config,
@@ -466,9 +513,21 @@ internal sealed partial class EmbedJobHandler(
             return await Terminal(source, payload, job, document, Outcome.Superseded, "execution.superseded", usage, cancellationToken);
         }
 
+        if (!string.Equals(document.Classification, source.Classification, StringComparison.Ordinal))
+        {
+            // Its source has another level now (engine design §15): nothing is embedded for the old one, whose set answers on.
+            await runs.ReclassifiedAsync(payload.RunId, cancellationToken);
+            return new JobResult.Success(SourceLevels.CancelledResult);
+        }
+
         try
         {
             return await EmbedAsync(source, payload, job, document, contentHash, usage, cancellationToken);
+        }
+        catch (SourceReclassifiedException)
+        {
+            await runs.ReclassifiedAsync(payload.RunId, cancellationToken);
+            return new JobResult.Success(SourceLevels.CancelledResult);
         }
         catch (PipelineRefusedException refused)
         {
@@ -495,8 +554,8 @@ internal sealed partial class EmbedJobHandler(
     {
         await sources.VersionAsync(payload.PipelineVersionId, source.Type, cancellationToken);
         var inputKey = Convert.FromHexString(payload.InputKey);
-        if (await nodeOutputs.FindAsync(inputKey, cancellationToken) is not { } inputRow ||
-            await outputs.GetAsync<ChunkSetDraft>(inputKey, cancellationToken) is not { } input)
+        if (await nodeOutputs.FindAsync(document.Classification, inputKey, cancellationToken) is not { } inputRow ||
+            await outputs.GetAsync<ChunkSetDraft>(document.Classification, inputKey, cancellationToken) is not { } input)
         {
             return await Terminal(source, payload, job, document, Outcome.Failed, "embed.input_missing", usage, cancellationToken);
         }
@@ -505,12 +564,12 @@ internal sealed partial class EmbedJobHandler(
         var key = new ChunkSetKey(document.Id, payload.PipelineVersionId, document.SiteProfileVersionId, source.EmbeddingProfileId, contentHash,
             payload.ParseRuleKey);
         var live = await index.LiveAsync(document.Id, cancellationToken);
-        if (live is not null && key.IsMetBy(live.Key))
+        if (live is not null && live.Meets(key, document.Classification))
         {
             return await Terminal(source, payload, job, document, Outcome.Unchanged, null, usage, cancellationToken);
         }
 
-        var existing = await index.FindAsync(key, cancellationToken);
+        var existing = await index.FindAsync(key, document.Classification, cancellationToken);
 
         if (existing is { State: ChunkSetStates.Superseded })
         {
@@ -525,7 +584,8 @@ internal sealed partial class EmbedJobHandler(
             await index.DeleteWritingAsync(existing.Id, cancellationToken);
         }
 
-        if (existing is null && live is not null && !ChunkSetSalt.IsForced(key.ParseRuleKey) && live.Key.EmbeddingProfileId == key.EmbeddingProfileId &&
+        if (existing is null && live is not null && string.Equals(live.Classification, document.Classification, StringComparison.Ordinal) &&
+            !ChunkSetSalt.IsForced(key.ParseRuleKey) && live.Key.EmbeddingProfileId == key.EmbeddingProfileId &&
             live.InputHash.AsSpan().SequenceEqual(inputRow.InputHash))
         {
             return await ReKeyAsync(source, payload, job, document, contentHash, live, key, usage, cancellationToken);
@@ -557,7 +617,7 @@ internal sealed partial class EmbedJobHandler(
         }
 
         // Guarded: an admin may have changed the profile while this document was embedded (B-30, #554 review).
-        await index.WriteInvisibleAsync(set, rows, profile, cancellationToken);
+        await index.WriteInvisibleAsync(document.SourceId, set, rows, profile, cancellationToken);
         return await SwapAsync(source, payload, job, document, contentHash, set, live, swappedBack: false, usage, cancellationToken);
     }
 
@@ -577,6 +637,7 @@ internal sealed partial class EmbedJobHandler(
     {
         await using (var commit = await EngineCommit.BeginAsync(database, cancellationToken))
         {
+            await commit.HoldSourceAsync(document, cancellationToken);
             if (await commit.FenceAsync(document.Id, document.Classification, payload.ExecutionId, contentHash, cancellationToken) &&
                 await ChunkSetSwap.IsPublishedAsync(commit, source.PipelineId, payload.PipelineVersionId, cancellationToken))
             {

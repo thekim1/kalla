@@ -201,7 +201,7 @@ public static class UploadEndpoints
                 {
                     var slot = slots.SingleOrDefault(s => s.Id == uploadId) ?? throw AdminFaults.Field("uploadIds", AdminErrorCodes.NotFound);
                     if (slot.DeletedAt is not { } deletedAt || deletedAt < since ||
-                        !await blobs.ExistsAsync(SlotKey(source.Id, slot.Id, Convert.ToHexStringLower(slot.Sha256)), ct))
+                        !await StoredAsync(blobs, SlotKey(source.Id, slot.Id, Convert.ToHexStringLower(slot.Sha256)), ct))
                     {
                         throw AdminFaults.Of(AdminErrorCodes.FileNotRestorable, new Dictionary<string, string> { ["name"] = slot.FileName });
                     }
@@ -486,7 +486,21 @@ public static class UploadEndpoints
     public static BlobKey ManifestKey(Guid sourceId, Guid batchId) => new($"uploads/{sourceId:D}/batches/{batchId:D}.json");
 
     /// <summary>An upload slot's bytes: write-once per hash (connectors design §9.1).</summary>
-    public static BlobKey SlotKey(Guid sourceId, Guid uploadId, string sha256) => new($"uploads/{sourceId:D}/{uploadId:D}/{sha256}");
+    public static BlobKey SlotKey(Guid sourceId, Guid uploadId, string sha256) => LevelBlobKeys.Upload(sourceId, uploadId, sha256);
+
+    /// <summary>Whether a slot's bytes are stored, as they were uploaded or in a copy that a change of the source's level made.</summary>
+    private static async Task<bool> StoredAsync(IBlobStore blobs, BlobKey key, CancellationToken ct)
+    {
+        foreach (var stored in Domain.Classification.All.Select(l => LevelBlobKeys.At(key, l)).Prepend(key))
+        {
+            if (await blobs.ExistsAsync(stored, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static BlobKey BatchKey(Guid batchId) => new($"tmp/upload-batches/{batchId:D}/batch.json");
 

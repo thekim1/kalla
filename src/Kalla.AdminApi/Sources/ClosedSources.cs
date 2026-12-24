@@ -4,6 +4,7 @@ using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Persistence;
+using Kalla.Pipelines.Jobs;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
@@ -96,10 +97,10 @@ public static class ClosedSources
         }
 
         Check(answers, StockholmTime.DayOf(admin.Now));
-        // Before the level: raising it would not help a source that has been fetched.
+        // Before the level: a source that has been fetched is told what raising it does first.
         if (await FetchedBelowAsync(admin.Db, source.Id, source.Classification == Classification.Public ? Classification.Internal : source.Classification, ct))
         {
-            throw AdminFaults.Of(AdminErrorCodes.ClosedFetchedLower);
+            throw AdminFaults.Of(await FetchingAgainAsync(admin.Db, source, ct) ? AdminErrorCodes.ClosedFetchingAgain : AdminErrorCodes.ClosedFetchedLower);
         }
 
         if (source.Classification == Classification.Public || collection.Classification == Classification.Public)
@@ -201,12 +202,29 @@ public static class ClosedSources
     }
 
     /// <summary>
-    /// Whether the source was ever fetched below <paramref name="level"/>, or a job that would is waiting
-    /// (<c>config.rag_source_fetched_below</c>, which the mark's trigger asks too): its documents keep the level they were first
-    /// fetched at, so new text of them would be stored there.
+    /// Whether anything of the source is stored below <paramref name="level"/>, or may still be on its way there
+    /// (<c>config.rag_source_fetched_below</c>, which the mark's trigger asks too).
     /// </summary>
     private static Task<bool> FetchedBelowAsync(RagDbContext db, Guid sourceId, string level, CancellationToken ct) =>
         db.Database.SqlQuery<bool>($"""SELECT config.rag_source_fetched_below({sourceId}, {level}) AS "Value" """).SingleAsync(ct);
+
+    /// <summary>
+    /// Whether the source's pages are on their way to its level (engine design §15): a run or a sync of it is going or waiting, or the
+    /// scheduler's next pass starts one, since the newest sync was at another level.
+    /// </summary>
+    private static async Task<bool> FetchingAgainAsync(RagDbContext db, Source source, CancellationToken ct)
+    {
+        if (source.Classification == Classification.Public || source.State != SourceStates.Active)
+        {
+            return false;
+        }
+
+        var sync = JobDedupKeys.Sync(source.Id);
+        return await db.Runs.AnyAsync(r => r.SourceId == source.Id && r.State == RunStates.Running, ct)
+            || await db.Jobs.AnyAsync(j => j.DedupKey == sync && (j.State == JobStates.Queued || j.State == JobStates.Running), ct)
+            || await db.Runs.Where(r => r.SourceId == source.Id && r.Kind == RunKinds.Sync).OrderByDescending(r => r.StartedAt).Select(r => r.Classification)
+                .FirstOrDefaultAsync(ct) is { } newest && newest != source.Classification;
+    }
 
     /// <summary>The answer to who can read the pages, then the confirmations; each refusal names its field.</summary>
     private static void Check(ClosedAnswers? answers, DateOnly today)

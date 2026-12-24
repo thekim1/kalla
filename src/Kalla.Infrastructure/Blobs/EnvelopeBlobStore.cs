@@ -26,7 +26,8 @@ public static class BlobLevelScopes
 /// the key belongs to. The data-model §9 layout names the level in <c>raw/{level}/…</c>, <c>parse/{level}/…</c> and
 /// <c>stages/{level}/…</c>, also below a preview's prefix (<c>previews/{jobId}/raw/{level}/…</c>). Uploads
 /// (<c>uploads/{sourceId}/{slot}/{sha256}</c>, written by the admin through <see cref="IBlobEnvelope.PutAsync"/>),
-/// quarantined files (<c>quarantine/…</c>) and a preview's own outputs (<c>previews/{jobId}/…</c> otherwise) name none:
+/// quarantined files (<c>quarantine/…</c>) and a preview's own outputs (<c>previews/{jobId}/…</c> otherwise) name none, but for a
+/// copy written at one level (<see cref="LevelBlobKeys"/>), whose name ends with it:
 /// they belong to the level of the view (<see cref="ForLevel"/>, the source's level), and without one they are refused
 /// rather than read or stored in plaintext. Everything else (upload batch manifests; robots.txt; scratch) is stored as it
 /// is. Existence, deletes and listings pass through. A promote into an encrypted level is refused, because a scratch blob
@@ -113,6 +114,11 @@ public sealed class EnvelopeBlobStore : IBlobStore, IBlobLevelScope
         {
             var level = segments[first + 1];
             return Classification.IsValid(level) ? level : throw new ArgumentException($"Blob key '{key}' names no level.", nameof(key));
+        }
+
+        if (!preview && (segments[0] == "quarantine" || IsUpload(segments)) && LevelBlobKeys.LevelOf(segments[^1]) is { } named)
+        {
+            return named;
         }
 
         if (preview || segments[0] == "quarantine" || IsUpload(segments))

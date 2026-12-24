@@ -137,6 +137,7 @@ const runPoll = usePoll(async (current) => {
   runs.items.value = runs.items.value.map((r) => (r.id === fresh.id ? fresh : r))
   if (fresh.state === 'running') return false
   void loadRuns()
+  if (oldLevelText.value) void refreshSource()
   return true
 })
 // A poll's own patch replaces the row too, so a poll already running is left to go on.
@@ -176,6 +177,24 @@ const demoted = computed(() =>
   ((source.data.value?.settings.demote ?? []) as { pattern: string; factor?: number }[]).map((d) => `${d.pattern} ×${String(d.factor ?? 0.5).replace('.', ',')}`),
 )
 
+// The source got another information class: how many documents it has not reached yet, read again when a run ends.
+const oldLevelText = computed(() => {
+  const current = source.data.value
+  if (!current?.documentsAtOldLevel) return null
+  return (current.type === 'upload' ? SOURCE_PAGE.oldLevelFiles : SOURCE_PAGE.oldLevel)(current.documentsAtOldLevel, LEVEL_LABEL[current.classification])
+})
+/** The run that a new information class starts by itself, within a minute: looked for until it is there, then followed as any run. */
+let newestAtSave: string | undefined
+const startPoll = usePoll(async (current) => {
+  await loadRuns()
+  return !current() || runs.items.value[0]?.id !== newestAtSave
+})
+async function refreshSource(): Promise<void> {
+  const id = props.id
+  const fresh = await api.sources.get(id).catch(() => null)
+  if (fresh && id === props.id) source.data.value = fresh
+}
+
 async function edit(): Promise<void> {
   // A source's knowledge base is the caller's own, so this is the owner's detail.
   collection.value ??= await api.collections.get(source.data.value!.collectionId).then((c) => (c.shared ? null : c)).catch(() => null)
@@ -184,7 +203,11 @@ async function edit(): Promise<void> {
 
 function saved(updated: Source): void {
   source.data.value = updated
-  ui.notify(SOURCE_EDIT.saved)
+  const level = !!oldLevelText.value
+  ui.notify(level ? SOURCE_EDIT.savedLevel : SOURCE_EDIT.saved)
+  if (!level || paused.value) return
+  newestAtSave = runs.items.value[0]?.id
+  startPoll.start(false)
 }
 
 async function loadRuns(): Promise<void> {
@@ -295,6 +318,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
       </PageHeader>
       <p v-if="builtIn" class="mb-4 text-fg-2" data-test="built-in-note">{{ SOURCE.builtInNote }}</p>
       <p v-if="paused" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="paused-banner">{{ SOURCE_PAGE.paused }}</p>
+      <p v-if="oldLevelText" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="old-level">{{ oldLevelText }}</p>
       <InlineError v-if="syncError" :message="problemMessage(syncError)" class="mb-4" />
       <p v-if="activeProgress && activeRun" class="mb-4 tabular" aria-live="polite" data-test="run-progress">
         <RouterLink :to="runTo(activeRun)" class="text-accent-ink underline">{{ activeProgress }}</RouterLink>

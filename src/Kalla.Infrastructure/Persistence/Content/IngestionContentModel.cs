@@ -229,7 +229,10 @@ internal static class IngestionContentModel
             e.Property(x => x.ConsecutiveFailures).HasDefaultValue((short)0);
             e.HasIndex(x => new { x.SourceId, x.IdentityKind, x.IdentityHash }).IsUnique();
             e.HasIndex(x => x.PurgeAfter).HasFilter("\"DeletedAt\" IS NOT NULL");
-            e.HasIndex(x => x.SourceId, "IX_Documents_SourceId_Live").HasFilter("\"DeletedAt\" IS NULL");
+            // A source's live documents, and whether any of them is at another level than the source (asked at every scheduler pass).
+            e.HasIndex(x => new { x.SourceId, x.Classification }, "IX_Documents_SourceId_Live").HasFilter("\"DeletedAt\" IS NULL");
+            // Whether a document of a level still has a content (the blob purge, the purge of documents, the sweep of outputs).
+            e.HasIndex(x => new { x.ContentHash, x.Classification });
             e.Property(x => x.Depth).HasDefaultValue((short)0);
             // Purging an e-mail purges its attachments (data-model §2.2).
             e.HasOne<Document>().WithMany().HasForeignKey(x => x.ParentDocumentId).OnDelete(DeleteBehavior.Cascade);
@@ -239,11 +242,15 @@ internal static class IngestionContentModel
         modelBuilder.Entity<NodeOutput>(e =>
         {
             e.ToTable("NodeOutputs", ContentSchema, t => ClassificationCheck(t, "NodeOutputs"));
-            e.HasKey(x => x.CacheKey);
+            // Levels never share an output (engine design §8): the same content processed at two levels has two rows.
+            e.HasKey(x => new { x.CacheKey, x.Classification });
             e.Property(x => x.Classification).HasMaxLength(20);
             e.Property(x => x.NodeType).HasMaxLength(100);
             e.Property(x => x.BlobPath).HasMaxLength(1024);
             e.HasIndex(x => x.LastUsedAt);
+            // The sweep of outputs nothing uses follows a content's stages by their hashes.
+            e.HasIndex(x => x.InputHash);
+            e.HasIndex(x => x.OutputHash);
         });
 
         modelBuilder.Entity<ChunkSet>(e =>
@@ -260,8 +267,9 @@ internal static class IngestionContentModel
             e.Property(x => x.PiiCounts).HasColumnType("jsonb");
             e.Property(x => x.ParseRuleKey).HasMaxLength(300);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
-            // The set's key; a page without a site profile version is one key (nulls not distinct), engine design §14.
-            e.HasIndex(x => new { x.DocumentId, x.PipelineVersionId, x.SiteProfileVersionId, x.EmbeddingProfileId, x.ContentHash, x.ParseRuleKey }, "IX_ChunkSets_Key")
+            // The set's key; a page without a site profile version is one key (nulls not distinct), engine design §14. With the level:
+            // the same content at a source's new level is another set, written while the old one answers (§15).
+            e.HasIndex(x => new { x.DocumentId, x.PipelineVersionId, x.SiteProfileVersionId, x.EmbeddingProfileId, x.ContentHash, x.ParseRuleKey, x.Classification }, "IX_ChunkSets_Key")
                 .IsUnique().AreNullsDistinct(false);
             // The orphan sweep (engine design §14).
             e.HasIndex(x => new { x.State, x.CreatedAt }, "IX_ChunkSets_Writing").HasFilter("\"State\" = 'writing'");

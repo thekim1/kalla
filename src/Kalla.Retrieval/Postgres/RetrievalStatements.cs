@@ -197,7 +197,7 @@ public static class RetrievalStatements
     /// <summary>
     /// The columns of a cited document (<c>HydratedDocument</c>, in this order; <c>$3</c> is the visible sources). An
     /// e-mail's attachment (knowledge design §10.3, connectors design §10) is visible only while the e-mails above it are
-    /// live in its source and level (its access is its e-mail's), and reads its parent's title and the identity kind and
+    /// live in its source at an allowed level (its access is its e-mail's), and reads its parent's title and the identity kind and
     /// URL of the e-mail at the top of the chain (depth is at most 2, so two joins reach it).
     /// </summary>
     public const string DocumentColumns = """
@@ -212,13 +212,16 @@ public static class RetrievalStatements
                CASE WHEN g."Id" IS NOT NULL THEN g."Url" ELSE p."Url" END AS "TopUrl"
         """;
 
-    /// <summary>The document <c>d</c> with its parent <c>p</c> and the parent's parent <c>g</c>, each live in <c>d</c>'s source and level.</summary>
+    /// <summary>
+    /// The document <c>d</c> with its parent <c>p</c> and the parent's parent <c>g</c>, each live in <c>d</c>'s source and at an allowed
+    /// level (<c>$2</c>): an e-mail and its attachments are at two levels while the source's new one reaches them (engine design §15).
+    /// </summary>
     public const string DocumentChain = """
         FROM content."Documents" d
         LEFT JOIN content."Documents" p ON p."Id" = d."ParentDocumentId" AND p."DeletedAt" IS NULL
-                                         AND p."SourceId" = d."SourceId" AND p."Classification" = d."Classification"
+                                         AND p."SourceId" = d."SourceId" AND p."Classification" = ANY ($2)
         LEFT JOIN content."Documents" g ON g."Id" = p."ParentDocumentId" AND g."DeletedAt" IS NULL
-                                         AND g."SourceId" = d."SourceId" AND g."Classification" = d."Classification"
+                                         AND g."SourceId" = d."SourceId" AND g."Classification" = ANY ($2)
         """;
 
     /// <summary>The texts the reranker scores (§6.7): searchable chunks in the scope at an allowed level.</summary>

@@ -64,7 +64,12 @@
     {
       "code": "closed_fetched_lower",
       "status": 409,
-      "message": "This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. Delete it and add the website again as not open to everyone."
+      "message": "Pages of this source are still stored at a lower level, such as Public. Raise the source\u0027s level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days."
+    },
+    {
+      "code": "closed_fetching_again",
+      "status": 409,
+      "message": "The source\u0027s pages are being fetched again at its new level. Mark it when none is left at the old one."
     },
     {
       "code": "closed_host_manage_only",

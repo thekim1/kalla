@@ -184,15 +184,15 @@ describe('Marking a source that exists', () => {
     wrapper.unmount()
   })
 
-  it('says to add a Public source again instead: its pages stay Public whatever its level is raised to', async () => {
+  it('says to raise a Public source first, which fetches its pages again', async () => {
     const wrapper = await open({ ...source, classification: 'public' })
-    expect(find('[data-test=closed-public]')!.textContent).toContain('Delete the source, and add the website again as not open to everyone')
+    expect(find('[data-test=closed-public]')!.textContent).toContain('Raise the information class of its knowledge base, and then of the source')
     expect(find('[data-test=save-closed]')).toBeNull()
     wrapper.unmount()
   })
 
-  it('shows the refusal of a source that was fetched as Public before its level was raised', async () => {
-    vi.spyOn(api.sources, 'close').mockRejectedValue(new ApiError(409, 'POST', { status: 409, title: 'x', code: 'closed_fetched_lower' }))
+  it.each(['closed_fetched_lower', 'closed_fetching_again'])('shows the refusal of a source with pages left at the level it had: %s', async (code) => {
+    vi.spyOn(api.sources, 'close').mockRejectedValue(new ApiError(409, 'POST', { status: 409, title: 'x', code }))
     const wrapper = await open()
     await click('#close-readers-everyone')
     await click('#close-everyone-gets')
@@ -200,7 +200,7 @@ describe('Marking a source that exists', () => {
     input('#close-agreed-by', 'Web team')
     input('#close-agreed-on', today)
     await click('[data-test=save-closed]')
-    expect(text()).toContain(ERROR_MESSAGES.closed_fetched_lower!)
+    expect(text()).toContain(ERROR_MESSAGES[code]!)
     expect(wrapper.emitted('saved')).toBeUndefined()
     wrapper.unmount()
   })

@@ -542,7 +542,7 @@ public sealed class PreviewLearnsProfileTests(RagDatabaseFixture database, FakeG
     }
 
     private static PreviewStore StoreOf(WorkerHost worker, SourceSeed seed, Guid jobId) =>
-        new(new PreviewBlobs(worker.Services.GetRequiredService<IBlobStore>().ForLevel(seed.Classification), jobId), worker.Services.GetRequiredService<INodeOutputStore>(), null);
+        new(new PreviewBlobs(worker.Services.GetRequiredService<IBlobStore>().ForLevel(seed.Classification), jobId), worker.Services.GetRequiredService<INodeOutputStore>(), seed.Classification, null);
 
     private static PreviewContent Content(Uri url) => new(0, Kalla.Domain.Classification.Internal, new byte[32], new BlobKey("raw/internal/x")) { Url = url.AbsoluteUri, MediaType = "text/html" };
 

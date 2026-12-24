@@ -60,12 +60,16 @@ public static class AdminErrorCodes
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
     /// <summary>
-    /// A source that was fetched at a lower level than it has now, or is about to be, can't be marked as a website that isn't open to
-    /// everyone: its pages keep the level they were first fetched at.
+    /// A source with something stored, or on its way, at a lower level than it would be marked at can't be marked as a website that isn't
+    /// open to everyone. Raising its level brings its pages over; a deleted one is left until it is purged.
     /// </summary>
     public static AdminErrorCode ClosedFetchedLower { get; } = new("closed_fetched_lower", 409,
-        "This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. " +
-        "Delete it and add the website again as not open to everyone.");
+        "Pages of this source are still stored at a lower level, such as Public. Raise the source's level if it is Public; its pages are then " +
+        "fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days.");
+
+    /// <summary>As <see cref="ClosedFetchedLower"/>, while the pages are being fetched again at the source's level.</summary>
+    public static AdminErrorCode ClosedFetchingAgain { get; } = new("closed_fetching_again", 409,
+        "The source's pages are being fetched again at its new level. Mark it when none is left at the old one.");
 
     /// <summary>Another host <c>{host}</c> in a source whose website isn't open to everyone needs <c>Manage</c>, as the mark does.</summary>
     public static AdminErrorCode ClosedHostManageOnly { get; } = new("closed_host_manage_only", 403,
@@ -627,6 +631,7 @@ public static class AdminErrorCodes
         ClientManagedByDeployment,
         ClientStoresHistory,
         ClosedFetchedLower,
+        ClosedFetchingAgain,
         ClosedHostManageOnly,
         ClosedLevelLowered,
         ClosedManageOnly,

@@ -38,7 +38,7 @@ public sealed class SyncSchedulerTests(RagDatabaseFixture database) : DatabaseTe
             var settings = new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance);
             var jitter = SourceSchedules.Jitter(seed.SourceId, (await settings.GetAsync(Ct)).ScheduleJitterMinutes);
             var time = new FakeTimeProvider(FirstOccurrence + jitter - TimeSpan.FromMinutes(1));
-            var scheduler = new SyncScheduler(db, database.Queue(RagDatabase.Worker), settings, Options.Create(new WorkerOptions()), time,
+            var scheduler = new SyncScheduler(db, database.Queue(RagDatabase.Worker), settings, new RunStore(db), Options.Create(new WorkerOptions()), time,
                 NullLogger<SyncScheduler>.Instance);
 
             (await scheduler.TickAsync(Ct)).ShouldBe(0, "one minute before the occurrence plus jitter nothing is due");

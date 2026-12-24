@@ -298,7 +298,7 @@ public sealed class FetchPathTests : IAsyncLifetime
             .ShouldBeOfType<FetchOutcome.Quarantined>();
 
         outcome.Signature.ShouldBe(EicarOnlyScanner.Signature);
-        outcome.Key.Value.ShouldBe($"quarantine/{sourceId:D}/{outcome.Sha256}");
+        outcome.Key.Value.ShouldBe($"quarantine/{sourceId:D}/{outcome.Sha256}.public");
         (await path.Blobs.ExistsAsync(outcome.Key, TestContext.Current.CancellationToken)).ShouldBeTrue();
         (await path.Blobs.ExistsAsync(new BlobKey($"raw/public/{outcome.Sha256}"), TestContext.Current.CancellationToken)).ShouldBeFalse();
     }

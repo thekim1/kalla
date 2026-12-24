@@ -62,7 +62,8 @@ internal enum SwapResult
 /// the source's <c>piiMode</c>; a flagged set's first
 /// <c>PiiFlaggedAt</c> at the swap time, #175), the document's site-profile version set to the set's,
 /// the run item and the job's completion, then the job's model calls (<see cref="SwapRequest.Usage"/>). Live answers see the old
-/// set until this commit and the new one after it.
+/// set until this commit and the new one after it. A set the document has from a level it left is deleted in the same commit,
+/// and the source is held at the document's level (engine design §15): a swap that finds another one writes nothing.
 /// </summary>
 internal sealed partial class ChunkSetSwap(
     EngineSettings settings,
@@ -164,6 +165,7 @@ internal sealed partial class ChunkSetSwap(
             CostUsd = swap.Usage?.PendingCostUsd,
             ContentHash = swap.ContentHash,
         }, cancellationToken);
+        await commit.HoldSourceAsync(document, cancellationToken);
         if (swap.Job is not null && !await commit.CompleteJobAsync(queue, swap.Job, null, cancellationToken))
         {
             return SwapResult.LeaseLost;

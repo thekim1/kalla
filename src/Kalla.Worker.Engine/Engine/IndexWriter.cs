@@ -9,7 +9,18 @@ using Kalla.Worker.Processing.Persistence;
 namespace Kalla.Worker.Engine;
 
 /// <summary>A chunk set found by its key or as a document's live pointer.</summary>
-public sealed record ChunkSetRow(Guid Id, ChunkSetKey Key, string State, byte[] InputHash, int ChunkCount);
+public sealed record ChunkSetRow(Guid Id, ChunkSetKey Key, string State, byte[] InputHash, int ChunkCount, string Classification)
+{
+    /// <summary>
+    /// Whether the set is what a document at <paramref name="level"/> wants under <paramref name="wanted"/>: a set of another level
+    /// than its document never is, whatever its key (engine design §15).
+    /// </summary>
+    public bool Meets(ChunkSetKey wanted, string level)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        return string.Equals(Classification, level, StringComparison.Ordinal) && wanted.IsMetBy(Key);
+    }
+}
 
 /// <summary>
 /// The index writer of engine design §14 (data-model §2.2, §3.2). A chunk is searchable iff <c>Chunks."DeletedAt"</c> is
@@ -56,13 +67,13 @@ public sealed class IndexWriter(JobDatabase database)
 
     private const string SetColumns = """
         "Id", "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "State", "InputHash", "ChunkCount",
-        "ParseRuleKey"
+        "ParseRuleKey", "Classification"
         """;
 
     private const string FindSql = $"""
         SELECT {SetColumns} FROM content."ChunkSets"
         WHERE "DocumentId" = $1 AND "PipelineVersionId" = $2 AND "SiteProfileVersionId" IS NOT DISTINCT FROM $3 AND "EmbeddingProfileId" = $4
-          AND "ContentHash" = $5 AND "ParseRuleKey" IS NOT DISTINCT FROM $6
+          AND "ContentHash" = $5 AND "ParseRuleKey" IS NOT DISTINCT FROM $6 AND "Classification" = $7
         """;
 
     private const string LiveSql = $"""
@@ -79,6 +90,11 @@ public sealed class IndexWriter(JobDatabase database)
         """;
 
     private const string SupersedeSetSql = """UPDATE content."ChunkSets" SET "State" = 'superseded', "SupersededAt" = $2 WHERE "Id" = $1""";
+
+    // The sets of a level the document has left (engine design §15): gone at the swap that replaces them, not kept for a rollback.
+    private const string LeftSetsSql = """
+        DELETE FROM content."ChunkSets" WHERE "DocumentId" = $1 AND "Id" <> $2 AND "Classification" <> (SELECT "Classification" FROM content."Documents" WHERE "Id" = $1)
+        """;
 
     private const string HideChunksSql = """UPDATE content."Chunks" SET "DeletedAt" = $2 WHERE "ChunkSetId" = $1 AND "DeletedAt" IS NULL""";
 
@@ -126,13 +142,13 @@ public sealed class IndexWriter(JobDatabase database)
 
     private readonly ConcurrentDictionary<Guid, bool> _profileIndexes = new();
 
-    /// <summary>The set with <paramref name="key"/>, or null.</summary>
-    public async Task<ChunkSetRow?> FindAsync(ChunkSetKey key, CancellationToken cancellationToken)
+    /// <summary>The set with <paramref name="key"/> at <paramref name="level"/>, or null.</summary>
+    public async Task<ChunkSetRow?> FindAsync(ChunkSetKey key, string level, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
         return await ReadSetAsync(FindSql, cancellationToken,
             Db.P(key.DocumentId), Db.P(key.PipelineVersionId), Db.P(key.SiteProfileVersionId), Db.P(key.EmbeddingProfileId), Db.P(key.ContentHash),
-            Db.P(key.ParseRuleKey));
+            Db.P(key.ParseRuleKey), Db.P(level));
     }
 
     /// <summary>The set the document's live pointer names (<c>live</c> or <c>held</c>), or null.</summary>
@@ -179,7 +195,7 @@ public sealed class IndexWriter(JobDatabase database)
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await WriteChunksAsync(connection, chunks, cancellationToken);
+        await WriteChunksAsync(connection, chunks, null, cancellationToken);
     }
 
     /// <summary>
@@ -191,7 +207,8 @@ public sealed class IndexWriter(JobDatabase database)
     /// values. Once the set exists the profile cannot change, so its index is ensured at the profile's size after the insert.
     /// </summary>
     /// <exception cref="StageTransientException"><c>embed.profile_changed</c>.</exception>
-    public async Task WriteInvisibleAsync(ChunkSetRecord set, IReadOnlyList<ChunkRecord> chunks, EmbeddingProfileRecord embeddedWith,
+    /// <exception cref="SourceReclassifiedException">The source <paramref name="sourceId"/> no longer has the set's level; the set is gone.</exception>
+    public async Task WriteInvisibleAsync(Guid sourceId, ChunkSetRecord set, IReadOnlyList<ChunkRecord> chunks, EmbeddingProfileRecord embeddedWith,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -211,14 +228,27 @@ public sealed class IndexWriter(JobDatabase database)
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            await HoldAsync(transaction);
             await transaction.CommitAsync(cancellationToken);
         }
 
         await EnsureProfileIndexAsync(embeddedWith.Id, embeddedWith.Dimensions, cancellationToken);
-        await WriteChunksAsync(connection, chunks, cancellationToken);
+        try
+        {
+            await WriteChunksAsync(connection, chunks, HoldAsync, cancellationToken);
+        }
+        catch (SourceReclassifiedException)
+        {
+            await DeleteWritingAsync(set.Id, cancellationToken);
+            throw;
+        }
+
+        // Each batch holds the source's level (engine design §15), as the swap will.
+        Task HoldAsync(NpgsqlTransaction transaction) => SourceLevels.HoldAsync(connection, transaction, sourceId, set.Classification, cancellationToken);
     }
 
-    private static async Task WriteChunksAsync(NpgsqlConnection connection, IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
+    private static async Task WriteChunksAsync(NpgsqlConnection connection, IReadOnlyList<ChunkRecord> chunks, Func<NpgsqlTransaction, Task>? hold,
+        CancellationToken cancellationToken)
     {
         foreach (var batch in chunks.Chunk(BatchSize))
         {
@@ -226,6 +256,11 @@ public sealed class IndexWriter(JobDatabase database)
             await using (var command = InsertChunks(batch, connection, transaction))
             {
                 await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (hold is not null)
+            {
+                await hold(transaction);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -245,11 +280,12 @@ public sealed class IndexWriter(JobDatabase database)
         await SupersedeAsync(connection, transaction, previous, chunkSetId, at, cancellationToken);
         await ApplyStateAsync(connection, transaction, chunkSetId, rejected ? ChunkSetState.Held : state, at, documentDeleted, cancellationToken);
         await PointAsync(connection, transaction, documentId, chunkSetId, pipelineVersionId, cancellationToken);
+        await ExecuteAsync(connection, transaction, LeftSetsSql, cancellationToken, Db.P(documentId), Db.P(chunkSetId));
     }
 
     /// <summary>
     /// Rule 2a (#501) inside the caller's fenced transaction, after its fence and published-version checks: the profile guard
-    /// (as <see cref="WriteInvisibleAsync(ChunkSetRecord, IReadOnlyList{ChunkRecord}, EmbeddingProfileRecord, CancellationToken)"/>),
+    /// (as <see cref="WriteInvisibleAsync(Guid, ChunkSetRecord, IReadOnlyList{ChunkRecord}, EmbeddingProfileRecord, CancellationToken)"/>),
     /// the profile's HNSW index, the set inserted as <paramref name="state"/> and its chunks inserted once (visible when
     /// <c>live</c> and the document is not soft-deleted, else deleted), the previous set superseded and the live pointer moved.
     /// At most <see cref="BatchSize"/> chunks: one <c>INSERT … SELECT FROM unnest</c>. Returns false, having written nothing,
@@ -298,6 +334,7 @@ public sealed class IndexWriter(JobDatabase database)
         }
 
         await PointAsync(connection, transaction, set.Key.DocumentId, set.Id, set.Key.PipelineVersionId, cancellationToken);
+        await ExecuteAsync(connection, transaction, LeftSetsSql, cancellationToken, Db.P(set.Key.DocumentId), Db.P(set.Id));
         return true;
     }
 
@@ -332,6 +369,7 @@ public sealed class IndexWriter(JobDatabase database)
     private static async Task SupersedeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid? previous, Guid chunkSetId, DateTimeOffset at,
         CancellationToken cancellationToken)
     {
+        // A set of a level the document has left is deleted besides, once the pointer has moved (LeftSetsSql).
         if (previous is { } old && old != chunkSetId)
         {
             await ExecuteAsync(connection, transaction, SupersedeSetSql, cancellationToken, Db.P(old), Db.P(at));
@@ -525,6 +563,6 @@ public sealed class IndexWriter(JobDatabase database)
 
         var key = new ChunkSetKey(reader.GetGuid(1), reader.GetGuid(2), Db.Nullable<Guid>(reader, 3), reader.GetGuid(4), reader.GetFieldValue<byte[]>(5),
             Db.String(reader, 9));
-        return new ChunkSetRow(reader.GetGuid(0), key, reader.GetString(6), reader.GetFieldValue<byte[]>(7), reader.GetInt32(8));
+        return new ChunkSetRow(reader.GetGuid(0), key, reader.GetString(6), reader.GetFieldValue<byte[]>(7), reader.GetInt32(8), reader.GetString(10));
     }
 }

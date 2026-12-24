@@ -13,12 +13,12 @@ internal sealed record PreviewOutput<T>(string Stage, bool Truncated, T Value);
 
 /// <summary>
 /// The outputs of one preview job (engine design §8, §11). Stage values are looked up by their stage key in this job's
-/// copies (a requeued preview), then in the live output cache <b>read-only</b> (the <c>NodeOutputs</c> row and its blob;
+/// copies (a requeued preview), then in the live output cache at the preview's level <b>read-only</b> (the <c>NodeOutputs</c> row and its blob;
 /// <c>LastUsedAt</c> is never touched), then in the base preview's copies (<c>basePreviewJobId</c>), which are copied into
 /// this job's prefix. Computed values are stored only here: <c>previews/{jobId}/keys/{stage}/{key}.json.gz</c>. What the
 /// admin streams is <c>previews/{jobId}/{n}/{name}.json</c>, cut to 2 MB with a marker.
 /// </summary>
-internal sealed class PreviewStore(PreviewBlobs blobs, INodeOutputStore live, Guid? baseJobId)
+internal sealed class PreviewStore(PreviewBlobs blobs, INodeOutputStore live, string level, Guid? baseJobId)
 {
     /// <summary>The largest output shown per stage (engine design §11).</summary>
     public const int MaxOutputBytes = 2 * 1024 * 1024;
@@ -36,7 +36,7 @@ internal sealed class PreviewStore(PreviewBlobs blobs, INodeOutputStore live, Gu
             return (own, ProcessingJson.OutputHash(own));
         }
 
-        if (await live.FindAsync(key, cancellationToken) is { } row &&
+        if (await live.FindAsync(level, key, cancellationToken) is { } row &&
             await ReadAsync<T>(new BlobKey(row.IsParseOutput ? $"{row.BlobPath}/{StageOutputs.ResultFile}" : row.BlobPath), !row.IsParseOutput, cancellationToken) is { } cached)
         {
             return (cached, row.OutputHash);

@@ -65,7 +65,7 @@ public sealed class VectorRoundTripTests(RagDatabaseFixture database) : Database
                 }, EngineKit.ProfileId, vector) { DeletedAt = DateTimeOffset.UtcNow };
             }).ToList();
 
-            await new IndexWriter(database.Database(RagDatabase.Worker)).WriteInvisibleAsync(set, chunks, embeddedWith, Ct);
+            await new IndexWriter(database.Database(RagDatabase.Worker)).WriteInvisibleAsync(seed.SourceId, set, chunks, embeddedWith, Ct);
 
             var read = await new PostgresChunkSetStore(database.Database(RagDatabase.Worker)).ChunksAsync(set.Id, Ct);
             read.Count.ShouldBe(2);

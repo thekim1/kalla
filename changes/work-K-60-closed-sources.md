@@ -3,8 +3,7 @@
   asks who can read the pages today; only *Everyone who works here* is accepted, and the other two answers say why
   they are refused. Two confirmations are given once and saved with who and when: everyone who can use the knowledge
   base gets answers from every page the server can open, and the website's owner has agreed. An existing website or
-  address list is marked from its ⋯ menu, unless it has been fetched as `public`: then it is deleted and added again.
-  The mark can't be taken back.
+  address list is marked from its ⋯ menu. The mark can't be taken back.
 - **What follows from the mark** (#1658): the source and its knowledge base are never `public`, and their information
   class can only be raised, until the source is deleted and its pages have been purged. MCP clients and other callers
   with a token or key of their own can't search the knowledge base, whatever *Access over MCP* lists, until a platform

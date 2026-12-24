@@ -110,7 +110,7 @@ internal sealed partial class StagePreview(
         // An unsaved source's level is the job's: the one chosen in its form, at most the collection's. The admin reads the outputs by it too.
         var level = source?.Classification ?? job.Classification;
         // The preview's own outputs name no level in their keys; they are encrypted by this one (data-model §7, §9).
-        var store = new PreviewStore(new PreviewBlobs(blobs.ForLevel(level), job.Id), nodeOutputs, payload.BasePreviewJobId);
+        var store = new PreviewStore(new PreviewBlobs(blobs.ForLevel(level), job.Id), nodeOutputs, level, payload.BasePreviewJobId);
         var run = new PreviewRun(job.Id, pipeline, collection, Stages(pipeline.Pipeline, payload.UntilStage), store, usage)
         {
             Embed = payload.Embed,
@@ -218,7 +218,7 @@ internal sealed partial class StagePreview(
                 throw new StageFatalException(Outcome.Failed, DocumentUnknown);
             }
 
-            content = new PreviewContent(index, document.Classification, hash, RawContentKeys.Of(document))
+            content = new PreviewContent(index, document.Classification, hash, await RawContentKeys.OfAsync(store.Blobs, document, cancellationToken))
             {
                 MediaType = document.MediaType,
                 FetchMode = document.IdentityKind == Domain.Entities.IdentityKinds.Upload ? null : await documents.FetchModeAsync(document.Id, cancellationToken),

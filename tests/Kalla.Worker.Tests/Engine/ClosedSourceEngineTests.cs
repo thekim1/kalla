@@ -13,7 +13,7 @@ namespace Kalla.Worker.Tests.Engine;
 
 /// <summary>
 /// A source whose website isn't open to everyone, in the engine: what is fetched after the mark is stored at the source's level and
-/// encrypted, never at <c>public</c>. A document keeps the level it was first fetched at, so a source fetched at <c>public</c> can't be marked.
+/// encrypted, never at <c>public</c>. A source fetched at <c>public</c> can be marked once its pages have been brought over to a higher level.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
 public sealed class ClosedSourceEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
@@ -24,7 +24,7 @@ public sealed class ClosedSourceEngineTests(RagDatabaseFixture database, FakeGat
         """;
 
     [Fact]
-    public async Task Nothing_of_a_marked_source_is_stored_as_public_and_one_fetched_as_public_is_not_marked()
+    public async Task Nothing_of_a_marked_source_is_stored_as_public_and_one_fetched_as_public_is_marked_when_nothing_is_left_there()
     {
         var text = "före";
         var tag = Guid.NewGuid().ToString("N");
@@ -38,10 +38,18 @@ public sealed class ClosedSourceEngineTests(RagDatabaseFixture database, FakeGat
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, fetched))).Added.ShouldBe(1);
             await RaiseAsync(fetched);
             await RaiseAsync(marked);
+            await EngineKit.PauseOtherSourcesAsync(database, fetched, marked);
 
             var refused = await Should.ThrowAsync<PostgresException>(() => Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), Mark, fetched.SourceId));
             refused.ConstraintName.ShouldBe("closed_fetched_lower");
             await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), Mark, marked.SourceId);
+
+            // The sync that the raised level starts brings its page over, and the mark is refused no longer.
+            await EngineKit.PauseAsync(database, marked);
+            (await EngineKit.WaitForRunAsync(database, await LevelChangeKit.LevelRunAsync(database, fetched))).Updated.ShouldBe(1);
+            await LevelChangeKit.ClaimsLeftAsync(database, fetched);
+            await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), Mark, fetched.SourceId);
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "State" = 'active' WHERE "Id" = $1""", marked.SourceId);
 
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, marked with { Classification = Classification.Internal }))).Added.ShouldBe(1);
             text = "efter"; // the page changes, so it is stored, parsed and embedded again

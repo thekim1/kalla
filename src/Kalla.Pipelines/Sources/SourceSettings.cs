@@ -14,7 +14,14 @@ namespace Kalla.Pipelines.Sources;
 /// marked <see cref="EffectAttribute.Refetch"/> once more: a change of them starts a sync that fetches every page again
 /// (§12.3: <c>fetchMode</c>, <c>readySelector</c>, <c>scrollToLoad</c>).
 /// </summary>
-public sealed record SettingsHashes(string Identity, string Scope, string Behaviour, string Fetch);
+public sealed record SettingsHashes(string Identity, string Scope, string Behaviour, string Fetch)
+{
+    /// <summary>
+    /// The source's level when the run opened (the <c>classification</c> of connectors design §12.3, an identity change); empty on a
+    /// run that was cancelled because it changed. Null on a run from before the level was kept here.
+    /// </summary>
+    public string? Level { get; init; }
+}
 
 /// <summary>Binding, per-tag hashing and change classification of <c>Sources.Settings</c>.</summary>
 public static class SourceSettings

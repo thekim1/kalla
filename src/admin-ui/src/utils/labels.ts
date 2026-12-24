@@ -777,8 +777,8 @@ export const CLOSED = {
   noHint: 'It needs a sign-in, or lets in only some networks or servers.',
   owner: 'The website’s owner agreed',
   ownerAgreed: 'The website’s owner has agreed that Källa reads these pages.',
-  /** The drawer that marks a source, for one that is Public: raising it would not reach the pages already fetched. */
-  publicSource: 'This source is Public, and the pages fetched from it stay Public. Delete the source, and add the website again as not open to everyone, in a knowledge base that is Internal or higher.',
+  /** The drawer that marks a source, for one that is Public: its pages are brought over by raising it first. */
+  publicSource: 'This source is Public. Raise the information class of its knowledge base, and then of the source, to Internal or higher. Its pages are then fetched again and stored with the new class, and the source can be marked when none is left as Public.',
   question: 'Is the website open to everyone?',
   readers: {
     everyone: 'Everyone who works here',
@@ -1353,10 +1353,13 @@ export const SOURCE_EDIT = {
   edit: 'Edit',
   identity: 'Addresses are recognised in a new way. Documents may be fetched again and old ones removed.',
   impactTitle: 'The change affects what is fetched',
+  level: (n: number, level: string) =>
+    `The information class changes to ${level}. Every document of the source (${formatNumber(n)} now) is fetched again, and processed and stored as ${level}. That takes about as long as the first fetch. Answers use a document’s old copy until the new one is ready.`,
   refetch: 'Pages are fetched in a new way: every page of the source is fetched again now. A browser is slower than HTTP, so this fetch takes longer.',
   save: 'Save',
   saveAnyway: 'Save anyway',
   saved: 'The source has been saved. The change applies from the next fetch.',
+  savedLevel: 'The source has been saved. Its documents are stored again with the new information class.',
   scope: (n: number) => `The scope changes. Of the source’s ${formatNumber(n)} documents, those that end up outside are removed at the next fetch.`,
   title: 'Edit source',
   usedBy: (names: string) => `Affects the assistants: ${names}.`,
@@ -2205,6 +2208,11 @@ export const SOURCE_PAGE = {
   nextRunDue: 'Due now',
   nextRunPaused: 'None: the source is paused',
   noRuns: 'No run yet. Choose Fetch now.',
+  /** Documents the source's new information class has not reached yet; the count goes down as they are fetched or processed again. */
+  oldLevel: (n: number, level: string) =>
+    `${formatNumber(n)} ${n === 1 ? 'document is' : 'documents are'} still stored with the information class the source had before. ${n === 1 ? 'It is' : 'They are'} fetched again and stored as ${level}. A page that the website no longer has is removed instead.`,
+  oldLevelFiles: (n: number, level: string) =>
+    `${formatNumber(n)} ${n === 1 ? 'document is' : 'documents are'} still stored with the information class the source had before. ${n === 1 ? 'It is' : 'They are'} processed again and stored as ${level}.`,
   pause: 'Pause',
   pauseConflict: 'Someone else changed the source. It has been reloaded; try again.',
   paused: 'The source is paused: it is not fetched on schedule until you resume it. A fetch that is already running finishes.',

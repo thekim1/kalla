@@ -15,7 +15,7 @@ namespace Kalla.Worker.Engine;
 /// <item>each attachment with bytes is upserted as a <c>Documents</c> row of kind <c>attachment</c>
 /// (<c>&lt;parent identity&gt;#att/&lt;ordinal&gt;</c>, the parent's source and level, <c>ParentDocumentId</c>,
 /// <c>AttachmentOrdinal</c>, <c>Depth</c> = the parent's + 1, the sanitised name as <c>DisplayName</c>) and gets one
-/// <c>fetch</c> job when it is new, its bytes changed or it was deleted; an unchanged child gets an <c>unchanged</c> run item;</item>
+/// <c>fetch</c> job when it is new, its bytes changed, it was deleted or it, its answering copy or an attachment of its own is not at the e-mail's level yet (§15); an unchanged child gets an <c>unchanged</c> run item;</item>
 /// <item>children whose ordinal is gone (or now has no bytes) are soft-deleted with theirs, chunks included;</item>
 /// <item>past depth 2 (the e-mail, an e-mail attached to it, and that one's attachments) no document is made: each
 /// attachment is a run item <c>skipped</c> <c>attachment.depth</c>; a reference is <c>skipped</c> <c>attachment.reference</c>,
@@ -39,8 +39,16 @@ internal static class AttachmentChildren
                                         "DisplayName", "ParentDocumentId", "AttachmentOrdinal", "Depth", "LastRunId", "FirstSeenAt", "LastSeenAt")
         VALUES ($1, $2, $3, 'attachment', $4, $5, 1, $6, $7, $8, $9, $10, $11, $11)
         ON CONFLICT ("SourceId", "IdentityKind", "IdentityHash") DO UPDATE
-           SET "DisplayName" = EXCLUDED."DisplayName", "LastRunId" = EXCLUDED."LastRunId", "LastSeenAt" = EXCLUDED."LastSeenAt"
+           SET "DisplayName" = EXCLUDED."DisplayName", "LastRunId" = EXCLUDED."LastRunId", "LastSeenAt" = EXCLUDED."LastSeenAt",
+               "Classification" = CASE WHEN content."Documents"."ContentHash" IS NULL THEN EXCLUDED."Classification" ELSE content."Documents"."Classification" END
         RETURNING "Id", "ContentHash", "DeletedAt" IS NOT NULL
+        """;
+
+    private const string BehindSql = $"SELECT EXISTS ({SourceLevels.BehindTree})";
+
+    // The other levels the source has had runs at: an earlier parse of the e-mail may have stored its parts there.
+    private const string EarlierLevelsSql = """
+        SELECT DISTINCT "Classification" FROM content."Runs" WHERE "SourceId" = $1 AND "Classification" <> $2
         """;
 
     private const string GoneSql = """
@@ -123,8 +131,14 @@ internal static class AttachmentChildren
                 deleted = reader.GetBoolean(2);
             }
 
+            bool behind;
+            await using (var ask = new NpgsqlCommand(BehindSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(id), Db.P(parent.Classification) } })
+            {
+                behind = await ask.ExecuteScalarAsync(cancellationToken) is true;
+            }
+
             var sha = Convert.FromHexString(attachment.Sha256!);
-            if (contentHash is null || deleted || !contentHash.AsSpan().SequenceEqual(sha))
+            if (contentHash is null || deleted || !contentHash.AsSpan().SequenceEqual(sha) || behind)
             {
                 jobs.Add(SyncJobs.FetchAttachment(source, runId, new AttachmentFetch
                 {
@@ -171,6 +185,35 @@ internal static class AttachmentChildren
         {
             await commit.EnqueueAsync(queue, jobs, cancellationToken);
         }
+
+        await LeavePartsAsync(commit, parent, attachments, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// The parts of the e-mail at the levels its source had before (engine design §15): stored again at this one by the parse that has just
+    /// ended, and tombstoned there, also those that never became documents.
+    /// </summary>
+    private static async Task LeavePartsAsync(EngineCommit commit, DocumentRow parent, IReadOnlyList<DocAttachment> attachments, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        string[] parts = [.. attachments.Where(a => a.Sha256 is not null).Select(a => a.Sha256!)];
+        if (parts.Length == 0)
+        {
+            return;
+        }
+
+        var levels = new List<string>();
+        await using (var read = new NpgsqlCommand(EarlierLevelsSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(parent.SourceId), Db.P(parent.Classification) } })
+        await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                levels.Add(reader.GetString(0));
+            }
+        }
+
+        await SourceLevels.TombstoneAsync(commit.Connection, commit.Transaction, [.. levels.SelectMany(l => parts.Select(p => $"raw/{l}/{p}"))],
+            SourceLevels.Reclassified, now, cancellationToken);
     }
 
     /// <summary>Soft-deletes <paramref name="documentIds"/> and every descendant, their live sets' chunks with them (§10: deletion follows the parent).</summary>

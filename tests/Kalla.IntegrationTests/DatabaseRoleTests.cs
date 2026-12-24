@@ -448,6 +448,11 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         (await Sql.ScalarAsync<bool>(database.Connection(Admin), fetched)).ShouldBeFalse();
         await Sql.ShouldBeDeniedAsync(database.Connection(Api), fetched);
         await Sql.ShouldBeDeniedAsync(database.Connection(Worker), fetched);
+        // Only the worker holds a source at a level while it writes there.
+        var held = $"SELECT content.rag_hold_source_level('{unknown}', 'internal')";
+        (await Sql.ScalarAsync<bool>(database.Connection(Worker), held)).ShouldBeFalse();
+        await Sql.ShouldBeDeniedAsync(database.Connection(Api), held);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Admin), held);
         // Retrieval counters (data-model §12.3): only the api flushes them, and only through the function.
         const string count = "SELECT content.rag_count_retrievals(current_date, '{}', '{}', '{}', '{}', '{}', '{}')";
         (await Sql.ScalarAsync<int>(database.Connection(Api), count)).ShouldBe(0);
