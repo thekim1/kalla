@@ -1,3 +1,4 @@
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Definitions;
 using Kalla.Worker.Processing.Html;
 using Kalla.Worker.Processing;
@@ -212,14 +213,7 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
             (state.Parsed, state.ParsedHash, hit) = (cachedParse.Value, cachedParse.OutputHash, true);
             if (!await plan.PartsStored(cachedParse.Value, cancellationToken))
             {
-                try
-                {
-                    await ParseAsync(detected);
-                }
-                catch (StageFatalException)
-                {
-                    // The parser can't read the e-mail any more: what is known of it stands, and only the attachments are missing.
-                }
+                await ParseAttachmentsAsync();
             }
         }
         else
@@ -297,6 +291,28 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         async Task<ParsedDocument> ParseAsync(DetectResult pages) =>
             await parser.ParseAsync(await state.RawAsync(cancellationToken), pages, context.SiteProfile?.Profile, StageInputs.Parse(pipeline),
                 plan.RequestId, cancellationToken, plan.Progress(parseKey), context.Rules);
+
+        // What is known of the e-mail stands when it can't be read any more, because its own file is gone or damaged or the parser refuses it:
+        // only the attachments are missing then. A parser that is busy is asked again, as for any parse.
+        async Task ParseAttachmentsAsync()
+        {
+            try
+            {
+                await state.RawAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is StageTransientException or BlobIntegrityException)
+            {
+                return;
+            }
+
+            try
+            {
+                await ParseAsync(detected);
+            }
+            catch (StageFatalException)
+            {
+            }
+        }
 
         bool Wants(string stage)
         {

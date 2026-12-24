@@ -76,6 +76,7 @@ internal sealed partial class DocumentIngest(
     IQuarantineStore quarantine,
     ScanWait scanWait,
     EngineSettings settings,
+    IBlobStore blobs,
     ILoggerFactory loggers,
     TimeProvider time,
     ILogger<DocumentIngest> logger)
@@ -120,6 +121,17 @@ internal sealed partial class DocumentIngest(
                     // took the job over, if it is anyone's.
                     await SourceLevels.TombstoneAsync(database, [.. SourceLevels.Written(content.Raw.Key.Value)], "lease.lost", now, cancellationToken);
                     return new JobResult.Success();
+                }
+
+                // New or changed content may have been in the store already, waiting for the purge. The document has it from here on, so a purge
+                // that comes later leaves it; one that was taking it has done so when its tombstone is free, and the file is fetched again.
+                if (upsert.ContentChanged && content.Raw.Key.Area == "raw")
+                {
+                    await SourceLevels.ReclaimAsync(database, SourceLevels.RawKeys(fetch.Source.Classification, fetched.ContentHash), cancellationToken);
+                    if (!await blobs.ExistsAsync(content.Raw.Key, cancellationToken))
+                    {
+                        return new JobResult.TransientError("raw.purged", TimeSpan.FromSeconds(1), CountsAttempt: false);
+                    }
                 }
 
                 var frontier = Frontier(fetch, 200, content.Validators, fetched.ContentHash);

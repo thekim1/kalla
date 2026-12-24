@@ -19,10 +19,12 @@ namespace Kalla.Worker.Engine;
 /// </para>
 /// Part of the nightly <c>MaintenanceService</c> (the host's), after the purge of documents and before the blob purge.
 /// </summary>
-public sealed class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvider time)
+public sealed partial class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvider time, ILogger<UnusedRaw> logger)
 {
     /// <summary>Files asked about in one statement: enough that the tables are read a few times for a large store.</summary>
     public const int BatchSize = 50_000;
+
+    internal int Batch { get; init; } = BatchSize;
 
     // The frontier has no index on the hash: with a batch this large it is read once for it.
     private const string UsedSql = """
@@ -61,15 +63,29 @@ public sealed class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvid
             if (blob.Key.Value.Split('/') is [_, _, var file] && BlobPurgeSweep.Hash(file) is { } hash)
             {
                 batch.Add((blob.Key.Value, hash));
-                if (batch.Count == BatchSize)
+                if (batch.Count == Batch)
                 {
-                    total += await MarkAsync(level, batch, cancellationToken);
+                    total += await TryMarkAsync(level, batch, cancellationToken);
                     batch.Clear();
                 }
             }
         }
 
-        return batch.Count == 0 ? total : total + await MarkAsync(level, batch, cancellationToken);
+        return batch.Count == 0 ? total : total + await TryMarkAsync(level, batch, cancellationToken);
+    }
+
+    /// <summary>One batch; one that fails is logged and left to the next week, and holds up none of the others.</summary>
+    private async Task<long> TryMarkAsync(string level, List<(string Key, byte[] Hash)> files, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await MarkAsync(level, files, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogFailed(logger, ex, files.Count, level);
+            return 0;
+        }
     }
 
     private async Task<long> MarkAsync(string level, List<(string Key, byte[] Hash)> files, CancellationToken cancellationToken)
@@ -88,4 +104,7 @@ public sealed class UnusedRaw(JobDatabase database, IBlobStore blobs, TimeProvid
         var byUse = files.ToLookup(f => Convert.ToHexStringLower(f.Hash) is var hash && used.Contains(hash) ? Use.Used : held.Contains(hash) ? Use.Held : Use.None, f => f.Key);
         return await UnusedUploads.MarkAsync(connection, byUse[Use.Used], byUse[Use.None], LeftLevelSweep.UnusedReason, time.GetUtcNow(), cancellationToken);
     }
+
+    [LoggerMessage(LogLevel.Error, "{Count} raw files at {Level} could not be looked through; they are tried again on the level's next night")]
+    private static partial void LogFailed(ILogger logger, Exception exception, int count, string level);
 }

@@ -14,7 +14,8 @@ public sealed record UnfinishedUploadsResult(int Closed, int Removed);
 /// filled gets newer ones, and the time in <c>batch.json</c> says only when it was started.
 /// <para>
 /// In two nights, because a commit may have started just before: the first removes <c>batch.json</c>, without which the admin answers every request
-/// for the batch that it is not there, and the next the rest, long after the last commit that saw it has ended.
+/// for the batch that it is not there, and the next the rest, long after the last commit that saw it has ended. <c>closed.json</c>, written before
+/// <c>batch.json</c> goes, dates the closing by the store's own clock, so another pass of the same night, by another worker, removes nothing.
 /// </para>
 /// Deleted directly, as all scratch is. Part of the nightly <c>MaintenanceService</c> (the host's).
 /// </summary>
@@ -22,26 +23,34 @@ public sealed partial class UnfinishedUploads(IBlobStore blobs, TimeProvider tim
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
 
+    /// <summary>A closed batch waits this long: until the next night, also when that night's pass comes to it a little earlier.</summary>
+    public static readonly TimeSpan Closing = TimeSpan.FromHours(12);
+
     private const string Prefix = "tmp/upload-batches";
 
     public async Task<UnfinishedUploadsResult> RunAsync(CancellationToken cancellationToken)
     {
-        var batches = new Dictionary<string, (DateTimeOffset Newest, bool Open)>(StringComparer.Ordinal);
+        var batches = new Dictionary<string, (DateTimeOffset Newest, DateTimeOffset Closed, bool Open)>(StringComparer.Ordinal);
         await foreach (var blob in blobs.ListAsync(new BlobKey(Prefix), cancellationToken))
         {
             var parts = blob.Key.Value.Split('/');
-            var seen = batches.GetValueOrDefault(parts[2], (Newest: DateTimeOffset.MinValue, Open: false));
-            batches[parts[2]] = (seen.Newest > blob.LastModified ? seen.Newest : blob.LastModified, seen.Open || parts is [_, _, _, "batch.json"]);
+            var seen = batches.GetValueOrDefault(parts[2]);
+            batches[parts[2]] = parts is [_, _, _, "closed.json"]
+                ? seen with { Closed = blob.LastModified }
+                : (seen.Newest > blob.LastModified ? seen.Newest : blob.LastModified, seen.Closed, seen.Open || parts is [_, _, _, "batch.json"]);
         }
 
-        var cutoff = time.GetUtcNow() - Lifetime;
+        var now = time.GetUtcNow();
         int closed = 0, removed = 0;
-        foreach (var (batch, (_, open)) in batches.Where(b => b.Value.Newest < cutoff))
+        foreach (var (batch, (_, _, open)) in batches.Where(b => b.Value.Open
+            ? b.Value.Newest < now - Lifetime
+            : b.Value.Newest < now - Closing && b.Value.Closed < now - Closing))
         {
             try
             {
                 if (open)
                 {
+                    await blobs.PutAsync(new BlobKey($"{Prefix}/{batch}/closed.json"), new MemoryStream("{}"u8.ToArray()), 2, cancellationToken);
                     await blobs.DeleteAsync(new BlobKey($"{Prefix}/{batch}/batch.json"), cancellationToken);
                     closed++;
                 }

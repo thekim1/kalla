@@ -316,7 +316,7 @@ internal sealed class ProcessingSegment(
             : SourceLevels.TombstoneAsync(database, [prefix], UnfinishedParse, (time ?? TimeProvider.System).GetUtcNow(), cancellationToken);
 
     private Task ReclaimAsync(BlobKey key, CancellationToken cancellationToken) =>
-        database is null ? Task.CompletedTask : SourceLevels.ReclaimAsync(database, key, cancellationToken);
+        database is null ? Task.CompletedTask : SourceLevels.ReclaimAsync(database, [key.Value], cancellationToken);
 
     /// <summary>
     /// Whether the store has the attachments of an e-mail whose parse comes from the cache: those that never became documents are removed after a

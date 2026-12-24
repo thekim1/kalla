@@ -196,7 +196,7 @@ internal sealed class UploadSource(
     /// </summary>
     private async Task<bool> ReclaimAsync(BlobKey key, CancellationToken cancellationToken)
     {
-        await SourceLevels.ReclaimAsync(database, key, cancellationToken);
+        await SourceLevels.ReclaimAsync(database, [key.Value], cancellationToken);
         return await blobs.ExistsAsync(key, cancellationToken);
     }
 

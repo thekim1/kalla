@@ -3,7 +3,9 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
@@ -153,7 +155,7 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
 
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var listed = new List<string>();
-        var step = new UnusedRaw(database.Database(RagDatabase.Worker), new HookedBlobs(Blobs()) { Listing = listed.Add }, clock);
+        var step = new UnusedRaw(database.Database(RagDatabase.Worker), new HookedBlobs(Blobs()) { Listing = listed.Add }, clock, NullLogger<UnusedRaw>.Instance);
         for (var night = 0; night < 7; night++)
         {
             await step.RunAsync(Ct);
@@ -262,6 +264,167 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         plan.ShouldNotContain(l => l.Contains("Seq Scan", StringComparison.Ordinal), string.Join('\n', plan));
     }
 
+    [Theory]
+    [InlineData("lost")]
+    [InlineData("damaged")]
+    [InlineData("busy")]
+    public async Task An_email_whose_refused_attachments_are_gone_is_processed_again_from_its_cached_parse(string mail)
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await EngineKit.SeedUploadAsync(database, Classification.Internal);
+        try
+        {
+            var bytes = Named("mail", _parser.Mail($"mail {_tag}", string.Concat(Enumerable.Repeat("Nämnden behandlar ärendet vid sitt nästa sammanträde i Umeå. ", 60)),
+                [("virus.txt", "file", Named("virus", Eicar))]));
+            await CommitAsync(seed, (UploadOperation.Add, Guid.NewGuid(), "a.eml", bytes));
+            var set = await AnswerAsync();
+            new DirectoryInfo(Path.Combine(BlobRoot.FullName, "raw")).EnumerateFiles("*", SearchOption.AllDirectories).ShouldHaveSingleItem().Delete();
+            var own = new DirectoryInfo(Path.Combine(BlobRoot.FullName, "uploads")).EnumerateFiles(Convert.ToHexStringLower(SHA256.HashData(bytes)), SearchOption.AllDirectories).ShouldHaveSingleItem();
+            switch (mail)
+            {
+                case "lost":
+                    own.Delete();
+                    break;
+                case "damaged":
+                    var stored = await File.ReadAllBytesAsync(own.FullName, Ct);
+                    stored[^17] ^= 0x01;
+                    await File.WriteAllBytesAsync(own.FullName, stored, Ct);
+                    break;
+                default:
+                    _parser.Refuse(bytes, "not_ready");
+                    break;
+            }
+
+            await EngineKit.PublishAsync(database, seed, "files", """{"chunkTokens":200}""");
+            var run = await EngineKit.SyncNowAsync(database, seed, SyncKind.Reprocess);
+            if (mail == "busy")
+            {
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                while (await Sql.ScalarAsync<long>(database.Connection(null), """
+                    SELECT count(*) FROM content."Jobs" WHERE "Class" = 'parse' AND "State" = 'queued' AND "LastError" LIKE 'parser.not_ready%'
+                    """) == 0)
+                {
+                    waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30), "a parser that is not ready is asked again");
+                    await Task.Delay(50, Ct);
+                }
+
+                _parser.Accept(bytes);
+                await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Jobs" SET "AvailableAt" = now() WHERE "State" = 'queued'""");
+            }
+
+            await EngineKit.WaitForRunAsync(database, run);
+
+            (await OutcomesAsync(run)).ShouldBe([mail == "busy" ? "malware clamav.eicar_test_signature" : "failed attachment.missing"]);
+            (await AnswerAsync()).ShouldNotBe(set, "the e-mail has the new version");
+            (await AnsweringAsync(seed)).ShouldBe(1);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+
+        Task<Guid> AnswerAsync() => Sql.ScalarAsync<Guid>(database.Connection(null), """
+            SELECT "LiveChunkSetId" FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = 'upload'
+            """, seed.SourceId);
+    }
+
+    [Fact]
+    public async Task A_batch_of_files_that_fails_holds_up_no_other()
+    {
+        foreach (var name in new[] { "a", "b", "c", "d", "e" })
+        {
+            await StoreAsync($"raw/public/{Hex(name)}");
+        }
+
+        var logs = new FakeLogCollector();
+        var step = new UnusedRaw(database.Database(RagDatabase.Worker), Blobs(), TimeProvider.System, new FakeLogger<UnusedRaw>(logs)) { Batch = 1 };
+        await Sql.ExecuteAsync(database.Connection(null), $"""
+            CREATE FUNCTION content.refuse_one() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+                IF NEW."Key" = 'raw/public/{Hex("c")}' THEN RAISE EXCEPTION 'canceling statement due to statement timeout'; END IF; RETURN NEW; END $f$;
+            CREATE TRIGGER refuse_one BEFORE INSERT ON content."BlobTombstones" FOR EACH ROW EXECUTE FUNCTION content.refuse_one();
+            """);
+        try
+        {
+            (await step.OfLevelAsync(Classification.Public, Ct)).ShouldBe(4);
+        }
+        finally
+        {
+            await Sql.ExecuteAsync(database.Connection(null), """DROP TRIGGER refuse_one ON content."BlobTombstones"; DROP FUNCTION content.refuse_one();""");
+        }
+
+        (await WaitingAsync()).ShouldBe(["public/a", "public/b", "public/d", "public/e"], ignoreOrder: true);
+        logs.GetSnapshot().Where(l => l.Level == LogLevel.Error).ShouldHaveSingleItem().Message.ShouldStartWith("1 raw files at public");
+        (await step.OfLevelAsync(Classification.Public, Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_page_whose_earlier_text_comes_back_while_the_purge_removes_it_is_fetched_again()
+    {
+        var text = "first";
+        await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page(text + _tag))));
+        await using var worker = await StartAsync(site);
+        var web = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
+        try
+        {
+            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, web));
+            var first = await HashAsync();
+            text = "second";
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, web))).Updated.ShouldBe(1);
+
+            // The first text is no longer kept for a rollback, and its file is due.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                DELETE FROM content."ChunkSets" s USING content."Documents" d WHERE d."Id" = s."DocumentId" AND d."SourceId" = $1 AND s."State" = 'superseded'
+                """, web.SourceId);
+            var key = $"raw/internal/{first}";
+            await Sql.ExecuteAsync(database.Connection(null), """
+                INSERT INTO content."BlobTombstones" ("Key", "DeletedAt", "Reason") VALUES ($1, now() - interval '40 days', 'test')
+                """, key);
+            var (reached, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+            var purge = Purge(new HookedBlobs(Blobs())
+            {
+                Deleting = async k =>
+                {
+                    if (k == key)
+                    {
+                        reached.TrySetResult();
+                        await release.Task;
+                    }
+                },
+            }).RunAsync(Ct);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+            text = "first";
+            var run = await EngineKit.SyncNowAsync(database, web);
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (await EngineKit.RunAsync(database, run) is null or { State: RunStates.Running } && await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'DELETE FROM content."BlobTombstones"%'
+                """) == 0)
+            {
+                waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+                await Task.Delay(20, Ct);
+            }
+
+            release.TrySetResult();
+            await purge;
+
+            (await EngineKit.WaitForRunAsync(database, run)).State.ShouldBe(RunStates.Succeeded);
+            (await HashAsync()).ShouldBe(first);
+            File.Exists(Path.Combine(BlobRoot.FullName, key)).ShouldBeTrue();
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."Documents" d JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" AND s."ContentHash" = d."ContentHash" WHERE d."SourceId" = $1
+                """, web.SourceId)).ShouldBe(1, "it answers with the first text");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, web);
+        }
+
+        Task<string> HashAsync() => Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT encode("ContentHash", 'hex') FROM content."Documents" WHERE "SourceId" = $1
+            """, web.SourceId);
+    }
+
     [Fact]
     public async Task An_attachment_the_purge_is_removing_is_stored_again()
     {
@@ -282,7 +445,7 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         }).RunAsync(Ct);
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        var parts = new RawAttachmentBlobs(Blobs(), Classification.Internal, (k, ct) => SourceLevels.ReclaimAsync(database.Database(RagDatabase.Worker), k, ct));
+        var parts = new RawAttachmentBlobs(Blobs(), Classification.Internal, (k, ct) => SourceLevels.ReclaimAsync(database.Database(RagDatabase.Worker), [k.Value], ct));
         var put = parts.PutAsync(new MemoryStream(bytes), Ct);
         await Task.Delay(300, Ct);
         put.IsCompleted.ShouldBeFalse("it waits for the purge");
