@@ -104,7 +104,7 @@ test('a knowledge base with files gets another information class, and then its f
 
   // An assistant whose draft is asked before, during and after the change: the files it finds.
   const assistant = await (await post(page, '/api/assistants', { name, departmentId, classification: 'internal' })).json()
-  const { draft } = await getJson(page, `/api/assistants/${assistant.id}/draft`)
+  const draft = await getJson(page, `/api/assistants/${assistant.id}/draft`)
   const saved = await put(page, `/api/assistants/${assistant.id}/draft`, {
     gatewayModel: 'fors/chat-eu', systemPrompt: draft.systemPrompt, collectionLinks: [{ collectionId: collection.id, tags: [] }], version: draft.version,
   })
