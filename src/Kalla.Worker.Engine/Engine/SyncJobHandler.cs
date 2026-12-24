@@ -261,7 +261,8 @@ internal sealed partial class SyncJobHandler(
 
             // A file is gone when an administrator deleted it, and for no other reason: what its fetches met says nothing of that.
             candidates = source.Type == SourceTypes.UrlList
-                ? [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)]
+                // Kept here too: a page that isn't a failure for its host's sake can still be one its admin took off the list.
+                ? [.. approvals.Kept(source, all, DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now), now)]
                 : [];
             var unlisted = source.Type == SourceTypes.UrlList
                 ? SettingsCandidates.UrlList(all, listed, UrlListConnector.Settings(source.Settings).Canonicalizer(),

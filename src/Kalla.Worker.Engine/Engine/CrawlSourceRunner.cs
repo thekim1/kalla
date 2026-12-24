@@ -259,9 +259,9 @@ internal sealed class CrawlSourceRunner(
                     break;
                 case ListingEvent<CrawlCheckpoint>.Failure failure:
                     batch.Add(listed);
-                    if (failure.Reason != CrawlConnector.RobotsUnreachable && !failure.Reason.StartsWith(CrawlConnector.SitemapReasonPrefix, StringComparison.Ordinal))
+                    if (failure.Reason != CrawlConnector.RobotsUnreachable && !HostRefusals.Is(failure.Reason) && !failure.Reason.StartsWith(CrawlConnector.SitemapReasonPrefix, StringComparison.Ordinal))
                     {
-                        // An invalid or out-of-scope start URL: a failed seed with its item (sitemap and robots failures pause their host).
+                        // An invalid or out-of-scope start URL: a failed seed with its item (sitemap and robots failures, and another source's reserved host, pause their host).
                         refused.Add(new RunItemRow(run.Id, source.Classification, null, failure.Identity, Outcome.Failed) { Reason = failure.Reason });
                     }
 

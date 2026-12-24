@@ -423,7 +423,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
         {
             for (var mask = FilterFragments.None; mask <= FilterFragments.All; mask++)
             {
-                var scope = mask.HasFlag(FilterFragments.Topics) ? topical : whole;
+                var scope = (mask.HasFlag(FilterFragments.Topics) ? topical : whole) with { Withheld = mask.HasFlag(FilterFragments.Withheld) ? [Guid.NewGuid()] : [] };
                 var filters = new RetrievalFilters(
                     mask.HasFlag(FilterFragments.Tags) ? ["taxa"] : null,
                     mask.HasFlag(FilterFragments.DocumentTypes) ? ["pdf"] : null,
@@ -444,7 +444,7 @@ public sealed class RetrievalTests(RagDatabaseFixture database) : IAsyncLifetime
             """, connection);
         await using var reader = await prepared.ExecuteReaderAsync(Ct);
         (await reader.ReadAsync(Ct)).ShouldBeTrue();
-        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetBoolean(3)).ShouldBe((16L, 16L, 16L, true));
+        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetBoolean(3)).ShouldBe((32L, 32L, 32L, true));
         await reader.DisposeAsync();
 
         // No SET runs: the HNSW settings on this api connection are the role defaults (data-model §1.1).

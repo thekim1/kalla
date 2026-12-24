@@ -26,8 +26,24 @@ public sealed class ApprovalAdminHost(AdminDatabaseFixture database) : AdminHost
 {
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
-    protected override WebApplicationFactory<Program> Configure(WebApplicationFactory<Program> host) =>
-        host.WithWebHostBuilder(web => web.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock)));
+    private readonly DirectoryInfo _files = Directory.CreateTempSubdirectory("kalla-admin-approval-");
+
+    protected override WebApplicationFactory<Program> Configure(WebApplicationFactory<Program> host)
+    {
+        File.WriteAllText(Path.Combine(_files.FullName, "rag-blob-internal"), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) + "\n");
+        return host.WithWebHostBuilder(web =>
+        {
+            web.UseSetting("BlobStore:Root", Path.Combine(_files.FullName, "blobs"));
+            web.UseSetting("KeyProvider:Directory", _files.FullName);
+            web.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
+        });
+    }
+
+    protected override ValueTask CleanupAsync()
+    {
+        _files.Delete(recursive: true);
+        return default;
+    }
 }
 
 /// <summary>
@@ -97,7 +113,14 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
 
     private Task<HttpClient> AdminAsync(Seed seed) => UserAsync(RagRoles.DepartmentAdmin, seed.Code);
 
-    private Task<HttpClient> PlatformAsync() => UserAsync(RagRoles.PlatformAdmin);
+    /// <summary>Another person than the one <see cref="UserAsync"/> signs in, whatever their roles.</summary>
+    private async Task<HttpClient> PlatformAsync()
+    {
+        var client = host.Factory.CreateHttpsClient();
+        client.DefaultRequestHeaders.Add(HeaderAuthenticationHandler.RoleHeader, RagRoles.PlatformAdmin);
+        client.DefaultRequestHeaders.Add(HeaderAuthenticationHandler.SubjectHeader, "platform-user");
+        return await client.WithXsrfTokenAsync();
+    }
 
     private static async Task<JsonElement> GetAsync(HttpClient client, string path) => await client.GetFromJsonAsync<JsonElement>(path, Ct);
 

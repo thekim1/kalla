@@ -112,7 +112,7 @@ public sealed class WithheldContentTests(KnowledgeFixture db) : IClassFixture<Kn
             ? [.. (await knowledge.RetrieveAsync(db.Who(db.OwuiClient, live.Current), new RetrievalRequest(Query, db.AssistantId, null, Mode: Enum.Parse<RetrievalMode>(mode, true),
                 Purpose: RetrievalPurpose.Chat, Expand: ExpandMode.Section), Ct)).Results.Select(r => r.DocumentId).Distinct().Order()]
             : [.. (JsonNode.Parse(await (await client.PostAsJsonAsync(new Uri("/v1/retrieve", UriKind.Relative), new { query = Query, mode }, Ct)).Content.ReadAsStringAsync(Ct))!["results"]!.AsArray())
-                .Select(r => r!["document_id"]!.GetValue<Guid>()).Distinct().Order()];
+                .Select(r => r!["document"]!["id"]!.GetValue<Guid>()).Distinct().Order()];
 
         async Task IsAsync(bool answers)
         {
