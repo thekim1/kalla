@@ -357,9 +357,10 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         await UploadSlotLock.TakeAsync(connection, hold, [slot.Id], Ct);
         var commit = admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1 } }, Ct);
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (await Sql.ScalarAsync<long>(database.Connection(null), """
+        await using var waiting = new NpgsqlCommand("""
             SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-            """) == 0)
+            """, connection, hold);
+        while (await waiting.ExecuteScalarAsync(Ct) is 0L)
         {
             commit.IsCompleted.ShouldBeFalse();
             waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
