@@ -71,6 +71,44 @@ internal static class LevelChangeKit
     }
 
     /// <summary>
+    /// One night of the source: its runs become a day older, the drift sweep and, half an hour later, the maintenance run, and the sync it starts ends, a job that waits for the next
+    /// hour (a spent budget) on its last attempt. Returns how many syncs it started.
+    /// </summary>
+    public static async Task<int> NightAsync(RagDatabaseFixture database, IServiceProvider services, SourceSeed seed)
+    {
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Runs" SET "StartedAt" = "StartedAt" - interval '1 day' WHERE "SourceId" = $1""", seed.SourceId);
+        await services.GetRequiredService<DriftSweep>().RunAsync(Ct);
+        await IdleAsync(database, seed);
+        var before = await SyncsAsync();
+        await services.GetRequiredService<MaintenanceService>().RunAsync(Ct);
+        (await Scheduler(database).TickAsync(Ct)).ShouldBe(0, "the night's sync is the only one");
+        await IdleAsync(database, seed);
+        return (int)(await SyncsAsync() - before);
+
+        Task<long> SyncsAsync() => Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."Runs" WHERE "SourceId" = $1 AND "Kind" = 'sync'
+            """, seed.SourceId);
+    }
+
+    /// <summary>Waits until the source has no run and no job going on.</summary>
+    public static async Task IdleAsync(RagDatabaseFixture database, SourceSeed seed)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (await Sql.ScalarAsync<long>(database.Connection(null), """
+            WITH hurried AS (UPDATE content."Jobs" SET "AvailableAt" = now(), "MaxAttempts" = "Attempts" + 1
+                              WHERE "State" = 'queued' AND "Attempts" > 0 AND "Class" = 'embed' AND "AvailableAt" > now() RETURNING 1)
+            SELECT (SELECT count(*) FROM content."Runs" WHERE "SourceId" = $1 AND "State" = 'running')
+                 + (SELECT count(*) FROM content."Jobs" WHERE "State" IN ('queued', 'running') AND "Class" <> 'eval'
+                       AND ("Payload" ->> 'sourceId' = $1::text OR "RunId" IN (SELECT "Id" FROM content."Runs" WHERE "SourceId" = $1)))
+                 + (SELECT count(pg_notify('rag_jobs', 'embed')) FROM hurried)
+            """, seed.SourceId) > 0)
+        {
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(90));
+            await Task.Delay(50, Ct);
+        }
+    }
+
+    /// <summary>
     /// Everything of the source at <paramref name="level"/>: rows of its documents, sets, chunks, claims and slots, and every file of the
     /// blob store that names the level, or that is stored as only the level stores it (plain at <c>public</c>, <c>URB2</c> at others).
     /// </summary>
@@ -193,18 +231,27 @@ internal static class LevelChangeKit
     }
 }
 
-/// <summary>A gateway that refuses for good the embeddings of a text.</summary>
+/// <summary>A gateway that refuses for good the embeddings of a text, or has no budget for them.</summary>
 internal sealed class Refusals
 {
     public volatile string? Text;
+
+    /// <summary>The embeddings of this text answer that the budget is spent.</summary>
+    public volatile string? Unpaid;
 
     public DelegatingHandler Handler() => new Refuser(this);
 
     private sealed class Refuser(Refusals refusals) : DelegatingHandler
     {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            refusals.Text is { } text && request.Content is not null && (await request.Content.ReadAsStringAsync(cancellationToken)).Contains(text, StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":{"message":"refused","type":"invalid_request_error","code":"refused"}}""") }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+            return refusals.Text is { } text && body.Contains(text, StringComparison.Ordinal) ? Refusal(HttpStatusCode.BadRequest, "refused")
+                : refusals.Unpaid is { } unpaid && body.Contains(unpaid, StringComparison.Ordinal) ? Refusal(HttpStatusCode.PaymentRequired, "budget_exceeded")
                 : await base.SendAsync(request, cancellationToken);
+        }
+
+        private static HttpResponseMessage Refusal(HttpStatusCode status, string code) =>
+            new(status) { Content = new StringContent($$$"""{"error":{"message":"{{{code}}}","type":"invalid_request_error","code":"{{{code}}}"}}""") };
     }
 }

@@ -38,6 +38,17 @@ internal static class SourceLevels
     /// <summary>The <c>Jobs.Result</c> of such a job, as a paused source's.</summary>
     public const string CancelledResult = """{"cancelled":"source.reclassified"}""";
 
+    /// <summary>
+    /// What <c>EXISTS</c> asks of the document <c>$1</c>: that it, or an attachment below it, is not at the level <c>$2</c>, or its
+    /// answering copy is not.
+    /// </summary>
+    internal const string BehindTree = """
+        (SELECT 1 FROM content."Documents" x LEFT JOIN content."ChunkSets" c ON c."Id" = x."LiveChunkSetId"
+          WHERE (x."Id" = $1 OR x."ParentDocumentId" = $1
+                 OR x."ParentDocumentId" IN (SELECT p."Id" FROM content."Documents" p WHERE p."ParentDocumentId" = $1 AND p."DeletedAt" IS NULL))
+            AND x."DeletedAt" IS NULL AND (x."Classification" <> $2 OR c."Classification" <> $2))
+        """;
+
     private const string HoldSql = "SELECT content.rag_hold_source_level($1, $2)";
 
     // Dated anew when the key waits already: whoever leaves a blob last gives it the whole delay. In key order, so two writers of

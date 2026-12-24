@@ -15,7 +15,7 @@ namespace Kalla.Worker.Engine;
 /// <item>each attachment with bytes is upserted as a <c>Documents</c> row of kind <c>attachment</c>
 /// (<c>&lt;parent identity&gt;#att/&lt;ordinal&gt;</c>, the parent's source and level, <c>ParentDocumentId</c>,
 /// <c>AttachmentOrdinal</c>, <c>Depth</c> = the parent's + 1, the sanitised name as <c>DisplayName</c>) and gets one
-/// <c>fetch</c> job when it is new, its bytes changed, it was deleted or it is not at the e-mail's level yet (§15); an unchanged child gets an <c>unchanged</c> run item;</item>
+/// <c>fetch</c> job when it is new, its bytes changed, it was deleted or it, its answering copy or an attachment of its own is not at the e-mail's level yet (§15); an unchanged child gets an <c>unchanged</c> run item;</item>
 /// <item>children whose ordinal is gone (or now has no bytes) are soft-deleted with theirs, chunks included;</item>
 /// <item>past depth 2 (the e-mail, an e-mail attached to it, and that one's attachments) no document is made: each
 /// attachment is a run item <c>skipped</c> <c>attachment.depth</c>; a reference is <c>skipped</c> <c>attachment.reference</c>,
@@ -41,8 +41,10 @@ internal static class AttachmentChildren
         ON CONFLICT ("SourceId", "IdentityKind", "IdentityHash") DO UPDATE
            SET "DisplayName" = EXCLUDED."DisplayName", "LastRunId" = EXCLUDED."LastRunId", "LastSeenAt" = EXCLUDED."LastSeenAt",
                "Classification" = CASE WHEN content."Documents"."ContentHash" IS NULL THEN EXCLUDED."Classification" ELSE content."Documents"."Classification" END
-        RETURNING "Id", "ContentHash", "DeletedAt" IS NOT NULL, "Classification"
+        RETURNING "Id", "ContentHash", "DeletedAt" IS NOT NULL
         """;
+
+    private const string BehindSql = $"SELECT EXISTS ({SourceLevels.BehindTree})";
 
     // The other levels the source has had runs at: an earlier parse of the e-mail may have stored its parts there.
     private const string EarlierLevelsSql = """
@@ -113,7 +115,6 @@ internal static class AttachmentChildren
             Guid id;
             byte[]? contentHash;
             bool deleted;
-            string level;
             await using (var upsert = new NpgsqlCommand(UpsertSql, commit.Connection, commit.Transaction)
             {
                 Parameters =
@@ -128,11 +129,16 @@ internal static class AttachmentChildren
                 id = reader.GetGuid(0);
                 contentHash = reader.IsDBNull(1) ? null : (byte[])reader.GetValue(1);
                 deleted = reader.GetBoolean(2);
-                level = reader.GetString(3);
+            }
+
+            bool behind;
+            await using (var ask = new NpgsqlCommand(BehindSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(id), Db.P(parent.Classification) } })
+            {
+                behind = await ask.ExecuteScalarAsync(cancellationToken) is true;
             }
 
             var sha = Convert.FromHexString(attachment.Sha256!);
-            if (contentHash is null || deleted || !contentHash.AsSpan().SequenceEqual(sha) || !string.Equals(level, parent.Classification, StringComparison.Ordinal))
+            if (contentHash is null || deleted || !contentHash.AsSpan().SequenceEqual(sha) || behind)
             {
                 jobs.Add(SyncJobs.FetchAttachment(source, runId, new AttachmentFetch
                 {

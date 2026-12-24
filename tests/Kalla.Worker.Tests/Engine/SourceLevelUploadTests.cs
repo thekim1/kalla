@@ -1,11 +1,13 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Jobs;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
+using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Embedding;
 using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Tests.Blobs;
@@ -28,6 +30,8 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
     private readonly EmbeddingGate _gate = new();
     private readonly CountingScanner _scanner = new();
     private readonly Refusals _refuse = new();
+    private readonly MailConverter _parser = new();
+    private readonly FakeLogCollector _logs = new();
 
     [Theory]
     [InlineData("before the scheduler's pass", 1)]
@@ -215,18 +219,18 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
             (await CatchUpAsync(worker)).ShouldBe(0, "nor twice in a night");
 
             // The next night it fails again, and the one after that it doesn't.
-            await NightAsync(seed);
+            await AgeAsync(seed);
             (await CatchUpAsync(worker)).ShouldBe(1);
             (await EngineKit.WaitForRunAsync(database, await NewestSyncAsync(seed))).Failed.ShouldBe(2);
             answers.Fewest.ShouldBe(2);
             _refuse.Text = null;
-            await NightAsync(seed);
+            await AgeAsync(seed);
             await worker.Services.GetRequiredService<MaintenanceService>().RunAsync(Ct);
             var last = await EngineKit.WaitForRunAsync(database, await NewestSyncAsync(seed));
             (last.Updated, last.Failed).ShouldBe((1, 1));
 
             // What is left can't be read at any level, and is not asked for again: not at night, and not after a batch either.
-            await NightAsync(seed);
+            await AgeAsync(seed);
             (await CatchUpAsync(worker)).ShouldBe(0);
             await CommitAsync(seed, (UploadOperation.Add, Guid.NewGuid(), "ny.md", File("ny")));
             (await Scheduler(database).TickAsync(Ct)).ShouldBe(0);
@@ -235,6 +239,192 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
                 SELECT string_agg(d."Classification" || ' ' || s."Classification", ',' ORDER BY d."Classification") FROM content."Documents" d
                   JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" WHERE d."SourceId" = $1
                 """, seed.SourceId)).ShouldBe("internal internal,internal internal,public public");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task After_many_nights_with_every_trouble_at_once_all_that_answered_answers_and_only_what_cannot_be_read_is_left()
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await SeedAsync();
+        try
+        {
+            var slots = Enumerable.Range(0, 9).Select(_ => Guid.NewGuid()).ToArray();
+            var lostMail = _parser.Mail($"Borttappad {_tag}", "Brevet finns inte kvar.", [("lost.pdf", "file", Pdf("lost-part"))]);
+            var refusedMail = _parser.Mail($"Refuserad {_tag}", "Brevet kan inte läsas igen.", [("refused.pdf", "file", Pdf("refused-part"))]);
+            var forwarded = _parser.Mail($"Vidarebefordrat {_tag}", "Ett brev i ett brev.", [("inner.pdf", "file", Pdf("inner-part"))]);
+            // Everything that answers from the start, a mail within a mail too.
+            await CommitAsync(seed,
+                (UploadOperation.Add, slots[0], "hel.md", File("hel")), (UploadOperation.Add, slots[1], "lost.md", File("lost")),
+                (UploadOperation.Add, slots[2], "damaged.md", File("damaged")), (UploadOperation.Add, slots[3], "embedding.md", File("stuck")),
+                (UploadOperation.Add, slots[4], "budget.md", File("unpaid")), (UploadOperation.Add, slots[5], "v1.md", File("answers")),
+                (UploadOperation.Add, slots[6], "post.eml", _parser.Mail($"Kallelse {_tag}", "Handlingar bifogas.",
+                    [("a.pdf", "file", Pdf("whole-part")), ("b.pdf", "file", Pdf("found-part")), ("c.pdf", "file", Pdf("stuck-part")), ("virus.txt", "file", Eicar),
+                        ("d.xyz", "file", [0, 1, 2, 3, 4, 5, 6, 7]), ("e.eml", "message", forwarded)])),
+                (UploadOperation.Add, slots[7], "lost.eml", lostMail), (UploadOperation.Add, slots[8], "refused.eml", refusedMail));
+            // And files that are none: infected, one of them in the place of a version that answers, and refused.
+            await CommitAsync(seed, (UploadOperation.Replace, slots[5], "v2.txt", Eicar), (UploadOperation.Add, Guid.NewGuid(), "fel.pdf", [0, 1, 2, 3, 4, 5, 6, 7]));
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "LastSeenAt" = now() - interval '30 days', "FirstSeenAt" = now() - interval '60 days' WHERE "SourceId" = $1
+                """, seed.SourceId);
+            var answered = await AnsweringAsync(seed);
+            answered.Length.ShouldBe(16);
+
+            BlobOf(File("lost")).Delete();
+            BlobOf(lostMail).Delete();
+            await System.IO.File.WriteAllBytesAsync(BlobOf(File("damaged")).FullName, File("annat"), Ct);
+            _parser.Refuse(refusedMail, "document_corrupt");
+            _refuse.Text = "stuck";
+            _refuse.Unpaid = "unpaid";
+            _scanner.Finds = "found-part";
+
+            seed = await SetLevelAsync(database, seed, Classification.Internal);
+            await using var watch = Watch(database, seed);
+            await LevelRunAsync(database, seed);
+            await IdleAsync(database, seed);
+            var (findings, quarantined, events) = (_scanner.Findings, await QuarantineAsync(seed), Events(seed));
+
+            for (var night = 1; night <= 6; night++)
+            {
+                (await NightAsync(database, worker.Services, seed)).ShouldBe(1, $"night {night}: something can still be moved, and one sync a night tries it");
+                (await AnsweringAsync(seed)).ShouldBe(answered, $"night {night}");
+                (_scanner.Findings, Events(seed)).ShouldBe((findings, events), $"night {night}: a finding is made once");
+                (await QuarantineAsync(seed)).ShouldBe(quarantined);
+            }
+
+            // What the drift sweep finds at the level and not embedded, it finishes before the night's sync is asked for.
+            _refuse.Text = _refuse.Unpaid = null;
+            (await NightAsync(database, worker.Services, seed)).ShouldBeLessThanOrEqualTo(1);
+            var scans = _scanner.Scans;
+            for (var night = 8; night <= 10; night++)
+            {
+                (await NightAsync(database, worker.Services, seed)).ShouldBe(0, $"night {night}: nothing is left that can be moved");
+            }
+
+            _scanner.Scans.ShouldBe(scans);
+            (_scanner.Findings, Events(seed)).ShouldBe((findings, events));
+            (await AnsweringAsync(seed)).ShouldBe(answered);
+            watch.Fewest.ShouldBe(answered.Length);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT (SELECT count(*) FROM content."DeletionProposals" WHERE "SourceId" = $1) + (SELECT count(*) FROM content."Documents" WHERE "SourceId" = $1 AND "DeletedAt" IS NOT NULL)
+                     + (SELECT count(*) FROM content."RunItems" i JOIN content."Runs" r ON r."Id" = i."RunId" WHERE r."SourceId" = $1 AND i."Outcome" = 'deleted')
+                """, seed.SourceId)).ShouldBe(0, "nobody took a file away");
+            (await Sql.ScalarAsync<string[]>(database.Connection(null), """
+                SELECT array_agg(coalesce(p."DisplayName" || ' > ', '') || d."DisplayName" ORDER BY 1) FROM content."Documents" d
+                  JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" LEFT JOIN content."Documents" p ON p."Id" = d."ParentDocumentId"
+                 WHERE d."SourceId" = $1 AND (d."Classification" = 'public' OR s."Classification" = 'public')
+                """, seed.SourceId)).Order(StringComparer.Ordinal).ShouldBe(["damaged.md", "lost.eml", "lost.eml > lost.pdf", "lost.md", "refused.eml", "refused.eml > refused.pdf"], Case.Sensitive,
+                "the store or the parser can't read them any more");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_lost_file_is_never_deleted_and_moves_by_a_retry_when_it_is_back_and_one_the_administrator_deletes_is_deleted()
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await SeedAsync();
+        try
+        {
+            var (lost, deleted) = (Guid.NewGuid(), Guid.NewGuid());
+            await CommitAsync(seed, (UploadOperation.Add, lost, "a.md", File("lost")), (UploadOperation.Add, deleted, "b.md", File("borta")));
+            var blob = BlobOf(File("lost"));
+            var bytes = await System.IO.File.ReadAllBytesAsync(blob.FullName, Ct);
+            blob.Delete();
+            // As many failed fetches as would have a page removed, counted before files were left out of that.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "LastSeenAt" = now() - interval '30 days', "ConsecutiveFailures" = 4 WHERE "SourceId" = $1
+                """, seed.SourceId);
+            seed = await SetLevelAsync(database, seed, Classification.Internal);
+            (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed))).Failed.ShouldBe(1);
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Failed.ShouldBe(1, "it is in the next report too");
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg("ConsecutiveFailures"::text || CASE WHEN "DeletedAt" IS NULL THEN '' ELSE ' deleted' END, ',' ORDER BY "ConsecutiveFailures") FROM content."Documents" WHERE "SourceId" = $1
+                """, seed.SourceId)).ShouldBe("0,4", "a file that can't be read was taken away by nobody, and is not counted as a page is");
+
+            await System.IO.File.WriteAllBytesAsync(blob.FullName, bytes, Ct);
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed, SyncKind.RetryFailed, RunTrigger.Retry))).Updated.ShouldBe(1);
+            (await CommitAsync(seed, (UploadOperation.Delete, deleted, null, null))).Deleted.ShouldBe(1);
+
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(1);
+            await NothingLeftAsync(worker, seed);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task An_attachment_replaced_by_an_infected_one_moves_with_the_version_that_answers_and_is_found_once()
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await SeedAsync();
+        try
+        {
+            var slot = Guid.NewGuid();
+            await CommitAsync(seed, (UploadOperation.Add, slot, "post.eml", _parser.Mail($"Ett {_tag}", "Med bilaga.", [("a.pdf", "file", Pdf("first-part"))])));
+            await CommitAsync(seed, (UploadOperation.Replace, slot, "post.eml", _parser.Mail($"Två {_tag}", "Med en annan.", [("a.pdf", "file", Eicar)])));
+            var (findings, quarantined, events) = (_scanner.Findings, await QuarantineAsync(seed), Events(seed));
+            (findings, quarantined.Length, events).ShouldBe((1, 1, 1));
+
+            seed = await SetLevelAsync(database, seed, Classification.Internal);
+            await using (var answers = Watch(database, seed))
+            {
+                (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed))).Updated.ShouldBe(2);
+                answers.Fewest.ShouldBe(2);
+            }
+
+            (await NightAsync(database, worker.Services, seed)).ShouldBe(0);
+            (_scanner.Findings, Events(seed)).ShouldBe((findings, events));
+            (await QuarantineAsync(seed)).ShouldBe(quarantined);
+            await NothingLeftAsync(worker, seed);
+            (await LiveTextAsync(seed, "first-part")).ShouldBe(1);
+
+            // The e-mail uploaded again asks the scanner again.
+            await CommitAsync(seed, (UploadOperation.Replace, slot, "post.eml", _parser.Mail($"Tre {_tag}", "Samma bilaga.", [("a.pdf", "file", Eicar)])));
+            _scanner.Findings.ShouldBe(findings + 1);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task An_earlier_version_that_never_answered_is_scanned_before_it_is_processed()
+    {
+        await using var site = await TestSite.StartAsync(_ => { });
+        await using var worker = await StartAsync(site);
+        var seed = await SeedAsync();
+        try
+        {
+            // Three versions: one answers, one was taken in and not embedded, and one is no document; the scanner knows more since.
+            var slot = Guid.NewGuid();
+            await CommitAsync(seed, (UploadOperation.Add, slot, "a.md", File("answers")));
+            _refuse.Text = "never";
+            await CommitAsync(seed, (UploadOperation.Replace, slot, "a.md", File("never")));
+            await CommitAsync(seed, (UploadOperation.Replace, slot, "a.pdf", [0, 1, 2, 3, 4, 5, 6, 7]));
+            _refuse.Text = null;
+            _scanner.Finds = "never";
+
+            await SyncedAsync(worker, await SetLevelAsync(database, seed, Classification.Internal), documents: 1);
+
+            (await LiveTextAsync(seed, "answers")).ShouldBe(1);
+            (await LiveTextAsync(seed, "never")).ShouldBe(0);
+            _scanner.Findings.ShouldBe(1);
+            (await QuarantineAsync(seed)).Length.ShouldBe(1);
+            (await SlotAsync(slot)).ShouldBe("refused upload.type_mismatch");
         }
         finally
         {
@@ -280,7 +470,7 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
     private static Task<int> CatchUpAsync(WorkerHost worker) => worker.Services.GetRequiredService<LevelCatchUp>().RunAsync(Ct);
 
     /// <summary>The source's runs become a day older.</summary>
-    private Task NightAsync(SourceSeed seed) => Sql.ExecuteAsync(database.Connection(null), """
+    private Task AgeAsync(SourceSeed seed) => Sql.ExecuteAsync(database.Connection(null), """
         UPDATE content."Runs" SET "StartedAt" = "StartedAt" - interval '1 day' WHERE "SourceId" = $1
         """, seed.SourceId);
 
@@ -317,13 +507,27 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
          WHERE d."SourceId" = $1 AND c."DeletedAt" IS NULL AND c."Text" LIKE '%' || $2 || '%'
         """, seed.SourceId, text);
 
-    private Task<WorkerHost> StartAsync(TestSite site) => EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, _gate, settings: QuietScheduler, services: s =>
+    private Task<WorkerHost> StartAsync(TestSite site) => EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, _gate, _logs, QuietScheduler, services: s =>
     {
         s.AddSingleton<IMalwareScanner>(_scanner);
-        s.AddSingleton<IParserConverter>(new MailConverter());
+        s.AddSingleton<IParserConverter>(_parser);
         s.AddSingleton<IParserBuild>(new FixedBuild("sha256:" + _tag));
-        s.AddHttpClient(EmbeddingClient.HttpClientName).AddHttpMessageHandler(() => _refuse.Handler());
+        s.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
+        s.AddHttpClient(EmbeddingClient.HttpClientName).SetHandlerLifetime(Timeout.InfiniteTimeSpan).AddHttpMessageHandler(() => _refuse.Handler());
     });
+
+    /// <summary>The documents that answer, with the content they answer with.</summary>
+    private Task<string[]> AnsweringAsync(SourceSeed seed) => Sql.ScalarAsync<string[]>(database.Connection(null), """
+        SELECT array_agg(d."CanonicalIdentity" || ' ' || encode(s."ContentHash", 'hex') ORDER BY d."CanonicalIdentity") FROM content."Documents" d
+          JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" AND s."State" = 'live' WHERE d."SourceId" = $1 AND d."DeletedAt" IS NULL
+        """, seed.SourceId);
+
+    /// <summary>The security events of malware found in the source.</summary>
+    private int Events(SourceSeed seed) => _logs.GetSnapshot().Count(e => e.Id.Id == 5102 && e.Message.Contains(seed.SourceId.ToString(), StringComparison.Ordinal));
+
+    private FileInfo BlobOf(byte[] bytes) => BlobRoot.EnumerateFiles(Hash(bytes), SearchOption.AllDirectories).Single(f => f.FullName.Contains("uploads", StringComparison.Ordinal));
+
+    private byte[] Pdf(string marker) => Encoding.ASCII.GetBytes($"%PDF-1.7\n% {marker} {_tag}\n%%EOF\n");
 
     private byte[] File(string title) => Encoding.UTF8.GetBytes(
         $"# {title} {_tag}\n\nUmeå kommun ansvarar för {title}. Här finns information om hur du ansöker, vad det kostar och vem du kontaktar.\n");
@@ -337,6 +541,9 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
         private int _scans;
         private int _findings;
 
+        /// <summary>A signature the scanner has got: files with this text are infected.</summary>
+        public string? Finds { get; set; }
+
         public int Scans => Volatile.Read(ref _scans);
 
         public int Findings => Volatile.Read(ref _findings);
@@ -344,7 +551,12 @@ public sealed class SourceLevelUploadTests(RagDatabaseFixture database, FakeGate
         public async Task<ScanResult> ScanAsync(Stream content, string origin, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _scans);
-            var result = await _inner.ScanAsync(content, origin, cancellationToken);
+            using var bytes = new MemoryStream();
+            await content.CopyToAsync(bytes, cancellationToken);
+            bytes.Position = 0;
+            var result = Finds is { } text && bytes.ToArray().AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0
+                ? new ScanResult.Malware("Test.New-1")
+                : await _inner.ScanAsync(bytes, origin, cancellationToken);
             if (result is ScanResult.Malware)
             {
                 Interlocked.Increment(ref _findings);

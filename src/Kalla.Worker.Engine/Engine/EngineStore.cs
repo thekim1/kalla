@@ -192,9 +192,7 @@ public sealed class DocumentStore(JobDatabase database)
            AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $5 AND "State" = 'running' AND "LeaseOwner" = $6 AND "LeaseNumber" = $7)
         """;
 
-    private const string AttachmentsBehindSql = """
-        SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "ParentDocumentId" = $1 AND "Classification" <> $2 AND "DeletedAt" IS NULL)
-        """;
+    private const string AttachmentsBehindSql = $"SELECT EXISTS ({SourceLevels.BehindTree})";
 
     // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
     private const string SourceDocumentsSql = """
@@ -354,8 +352,8 @@ public sealed class DocumentStore(JobDatabase database)
     }
 
     /// <summary>
-    /// Whether an e-mail has an attachment that is not at its level (engine design §15; one whose own fetch failed when the e-mail was
-    /// brought over): the e-mail is then processed again, from the caches, and its attachments fetched. No query for other documents.
+    /// Whether an e-mail has an attachment that is not at its level, or answers with a copy that is not (engine design §15; one whose own
+    /// fetch or embedding failed when the e-mail was brought over): the e-mail is then processed again, from the caches, and its attachments fetched. No query for other documents.
     /// </summary>
     public async Task<bool> AttachmentsBehindAsync(DocumentRow document, CancellationToken cancellationToken)
     {

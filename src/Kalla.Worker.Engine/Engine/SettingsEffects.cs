@@ -60,7 +60,7 @@ internal static partial class SettingsEffects
     private const string ChangedSql = $"""
         SELECT s."Id", s."Type", s."Classification", c."DepartmentId", s."Settings"::text, r."SettingsHashes"::text,
                CASE WHEN r."SettingsHashes" ? 'level' THEN r."SettingsHashes" ->> 'level' <> s."Classification"
-                    WHEN s."Type" = 'upload' THEN EXISTS (SELECT 1 FROM {LevelCatchUp.Left} l WHERE {LevelCatchUp.Movable})
+                    WHEN s."Type" = 'upload' THEN EXISTS (SELECT 1 FROM {LevelCatchUp.Left} l {LevelCatchUp.Unreadable} WHERE {LevelCatchUp.Movable})
                     ELSE EXISTS (SELECT 1 FROM (VALUES ('public'), ('internal'), ('sensitive')) l(level)
                                   WHERE l.level <> s."Classification"
                                     AND EXISTS (SELECT 1 FROM content."Documents" d
@@ -73,6 +73,7 @@ internal static partial class SettingsEffects
             WHERE x."SourceId" = s."Id" AND x."Kind" = 'sync' AND x."SettingsHashes" IS NOT NULL
             ORDER BY x."StartedAt" DESC
             LIMIT 1) r
+        {LevelCatchUp.LastSync}
         WHERE s."State" = 'active' AND s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL AND p."PublishedVersionId" IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM content."Runs" o WHERE o."SourceId" = s."Id" AND o."State" = 'running')
           AND NOT EXISTS (SELECT 1 FROM content."Jobs" j

@@ -432,7 +432,8 @@ internal sealed partial class DocumentIngest(
 
     /// <summary>
     /// A terminal outcome without a segment; with <paramref name="countsFailure"/> a known <paramref name="document"/>'s
-    /// <c>ConsecutiveFailures</c> goes one up in the same fenced transaction (connectors design §13.1, #1505).
+    /// <c>ConsecutiveFailures</c> goes one up in the same fenced transaction (connectors design §13.1, #1505): only a page's, since a file
+    /// that can't be read, scanned or processed was taken away by nobody.
     /// </summary>
     private Task<JobResult> TerminalAsync(FetchCase fetch, DocumentRow? document, Outcome outcome, string? reason, FrontierCompletion? frontier,
         bool countsFailure, CancellationToken cancellationToken)
@@ -440,7 +441,7 @@ internal sealed partial class DocumentIngest(
         ArgumentNullException.ThrowIfNull(fetch);
         var item = TerminalItem(fetch.Source, fetch.Run.Id, document, document?.CanonicalIdentity ?? fetch.Identity, outcome, reason, fetch.Pipeline.VersionId);
         return CommitTerminalAsync(fetch.Job, fetch.ContentHash is null ? item : item with { ContentHash = fetch.ContentHash }, frontier, null, fetch.CompletesJob,
-            countsFailure ? document?.Id : null, cancellationToken);
+            countsFailure && fetch.IdentityKind == IdentityKinds.Url ? document?.Id : null, cancellationToken);
     }
 
     /// <summary>

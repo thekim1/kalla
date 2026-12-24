@@ -30,32 +30,13 @@ internal sealed class UploadSource(
     IUploadSlotWriter writer,
     RunStore runs,
     DocumentStore documents,
-    DocumentIngest ingest,
+    FileLevels levels,
+    LevelCatchUp catchUp,
     IBlobStore blobs,
     IJobQueue queue,
     JobDatabase database,
     TimeProvider time)
 {
-    // The slots with a document at another level than the source's, or whose answering copy is: the file's own, or an attachment of the
-    // e-mail in it.
-    private const string BehindSql = """
-        SELECT d."CanonicalIdentity" FROM content."Documents" d
-         WHERE d."SourceId" = $1 AND d."DeletedAt" IS NULL AND d."CanonicalIdentity" LIKE 'upload:%'
-           AND (d."Classification" <> $2 OR EXISTS (SELECT 1 FROM content."ChunkSets" s WHERE s."Id" = d."LiveChunkSetId" AND s."Classification" <> $2))
-        """;
-
-    // As BehindSql, of one document and its attachments; and the content of its answering copy.
-    private const string DocumentBehindSql = """
-        SELECT EXISTS (SELECT 1 FROM content."Documents" d LEFT JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId"
-                        WHERE (d."Id" = $1 OR d."ParentDocumentId" = $1) AND d."DeletedAt" IS NULL AND (d."Classification" <> $2 OR s."Classification" <> $2)),
-               (SELECT s."ContentHash" FROM content."Documents" d JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId" WHERE d."Id" = $1)
-        """;
-
-    // A document that never got a copy that answers, of bytes that are none: there is nothing of it to store again.
-    private const string EmptyDocumentSql = """
-        UPDATE content."Documents" SET "Classification" = $2 WHERE "Id" = $1 AND "LiveChunkSetId" IS NULL AND "Classification" <> $2
-        """;
-
     private const string LevelSql = """UPDATE content."Uploads" SET "Classification" = $2 WHERE "Id" = $1 AND "Sha256" = $3 AND "Classification" <> $2""";
 
     private const string DeletedLevelSql = """
@@ -111,30 +92,31 @@ internal sealed class UploadSource(
     }
 
     /// <summary>
-    /// A sync without a batch: one <c>fetch</c> job for each live slot that is not at the source's level, or not processed to its end.
+    /// A sync without a batch: one <c>fetch</c> job for each live slot that has something to move (<see cref="LevelCatchUp"/>), or is not
+    /// processed to its end. A file that the last such sync could not read is not tried again: it is in this run's report as it was in that one's.
     /// What the store has of the source and no live slot holds, an earlier version of a file or a deleted one, is tombstoned: it was
     /// stored at a level the source may have left. A file restored meanwhile is there for longer than it can be restored.
     /// </summary>
     private async Task<JobResult> ListBehindAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
         var all = await slots.ListAsync(source.SourceId, cancellationToken);
-        var behind = new HashSet<string>(StringComparer.Ordinal);
-        await using (var connection = await database.OpenAsync(cancellationToken))
+        var (behind, unreadable) = await catchUp.OfAsync(source.SourceId, cancellationToken);
+        await using (var commit = await EngineCommit.BeginAsync(database, cancellationToken))
         {
-            await using (var command = new NpgsqlCommand(BehindSql, connection) { Parameters = { Db.P(source.SourceId), Db.P(source.Classification) } })
-            await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+            await using (var deleted = new NpgsqlCommand(DeletedLevelSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(source.SourceId), Db.P(source.Classification) } })
             {
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    behind.Add(reader.GetString(0).Split('#')[0]);
-                }
+                await deleted.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            await using var deleted = new NpgsqlCommand(DeletedLevelSql, connection) { Parameters = { Db.P(source.SourceId), Db.P(source.Classification) } };
-            await deleted.ExecuteNonQueryAsync(cancellationToken);
+            foreach (var file in unreadable)
+            {
+                await commit.AddRunItemAsync(new RunItemRow(run.Id, source.Classification, file.DocumentId, file.Identity, Outcome.Failed) { Reason = file.Reason }, cancellationToken);
+            }
+
+            await commit.CommitAsync(cancellationToken);
         }
 
-        var jobs = all.Where(s => s.DeletedAt is null && (s.Classification != source.Classification || Unfinished.Contains(s.State) || behind.Contains(s.Identity)))
+        var jobs = all.Where(s => s.DeletedAt is null && (Unfinished.Contains(s.State) || behind.Contains(s.Identity)))
             .Select(s => SyncJobs.FetchUpload(source, run.Id, s.Id)).ToList();
         if (jobs.Count > 0)
         {
@@ -163,9 +145,8 @@ internal sealed class UploadSource(
 
     /// <summary>
     /// A slot's file. One that is not at the source's level yet (engine design §15), or whose document is not, moves whatever comes of it:
-    /// its bytes are stored at the level when they can be read, a refused and an infected file's too. The level changes how a file is stored
-    /// and not what it is: bytes that passed the scan, or that already answer, are not scanned again, and a known finding stands without a new
-    /// one. When the slot's own bytes don't become a document, the document is brought over with the earlier version of the file it has.
+    /// its bytes are stored at the level when they can be read, a refused and an infected file's too. Bytes that passed the scan, or that
+    /// already answer, are not scanned again, and a known finding stands without a new one. The document follows (<see cref="FileLevels"/>).
     /// </summary>
     public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
     {
@@ -175,94 +156,53 @@ internal sealed class UploadSource(
             return new JobResult.Success();
         }
 
-        var known = await documents.FindAsync(source.SourceId, IdentityKinds.Upload, slot.Identity, cancellationToken) is { DeletedAt: null, ContentHash: not null } live
-            ? live
-            : null;
-        var (documentBehind, answering) = known is null ? (false, null) : await DocumentBehindAsync(known.Id, source.Classification, cancellationToken);
-        var moves = documentBehind || slot.Classification != source.Classification;
-        var ownBytes = known is not null && Convert.ToHexStringLower(known.ContentHash!) == slot.Sha256;
-        var hint = new UploadHint(slot.Id, slot.Sha256, slot.FileName, slot.DeclaredMediaType);
-
-        var finding = moves && slot.State == UploadState.Malware;
-        var passed = moves && ownBytes && known!.MediaType is not null && (slot.State == UploadState.Indexed || slot.ScannedAt is not null);
-        FetchOutcome outcome;
-        if (finding || passed)
-        {
-            outcome = await connector.StoreAsync(source.SourceId, hint, source.Classification, known?.MediaType, cancellationToken);
-        }
-        else
-        {
-            outcome = await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, false),
-                new WorkItem(IdentityKind.Upload, slot.Identity, null, 0, new WorkHints(Upload: hint)), cancellationToken);
-        }
-
-        var ends = finding || outcome is not FetchOutcome.Content;
-
-        // A file that is refused, infected or waits for its scan was read too, and so it is stored at the level (none that can't be read).
-        var stored = outcome is FetchOutcome.Content ? outcome
-            : await connector.StoreAsync(source.SourceId, hint, source.Classification, null, cancellationToken);
-        if (stored is FetchOutcome.Content { Raw.Key: var key })
-        {
-            await AtLevelAsync(source, slot, key, ends && ownBytes ? known!.Id : null, cancellationToken);
-        }
-
-        if (!finding && !passed && outcome is FetchOutcome.Content { Facts.ScannedAt: var scannedAt })
+        var document = await levels.OfAsync(await documents.FindAsync(source.SourceId, IdentityKinds.Upload, slot.Identity, cancellationToken), source.Classification,
+            cancellationToken);
+        var sha = Convert.FromHexString(slot.Sha256);
+        var moves = document.Behind || slot.Classification != source.Classification;
+        var bytes = new FileBytes(StoreAsync, version => ReadAsync(version, false, null));
+        var finding = moves && slot.State == UploadState.Malware ? slot.Reason ?? string.Empty : null;
+        var passed = moves && document.Has(sha) && document.Row!.MediaType is not null && (slot.State == UploadState.Indexed || slot.ScannedAt is not null);
+        var outcome = finding is not null || passed ? await StoreAsync(sha, document.Row?.MediaType) : await bytes.FetchAsync(sha);
+        if (finding is null && !passed && outcome is FetchOutcome.Content { Facts.ScannedAt: var scannedAt })
         {
             await writer.SetStateAsync(slot.Id, slot.Sha256, scannedAt is null ? UploadState.Unscanned : UploadState.Clean, scannedAt, null, null, null,
                 cancellationToken);
         }
 
-        // The version the document has, or answers with, when it isn't the slot's.
-        var version = !documentBehind || !ends ? null : ownBytes ? answering : known!.ContentHash;
-        var earlier = version is not null && Convert.ToHexStringLower(version) != slot.Sha256 ? version : null;
-        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Upload, slot.Identity, null)
-        {
-            DisplayName = slot.FileName,
-            ContentHash = Convert.FromHexString(slot.Sha256),
-            CompletesJob = earlier is null,
-        };
-        var result = finding && outcome is FetchOutcome.Content
-            ? await ingest.TerminalAsync(fetch, known, Outcome.Malware, slot.Reason, null, cancellationToken)
-            : await ingest.HandleAsync(fetch, outcome, cancellationToken);
-        return earlier is null || result is JobResult.TransientError
-            ? result
-            : await EarlierVersionAsync(fetch with { DisplayName = null, ContentHash = earlier, CompletesJob = true }, slot, ownBytes ? null : known!.MediaType,
-                cancellationToken);
-    }
+        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Upload, slot.Identity, null) { DisplayName = slot.FileName, ContentHash = sha };
+        return await levels.HandleAsync(fetch, outcome, outcome is FetchOutcome.Content ? finding : null, document, bytes, cancellationToken);
 
-    /// <summary>An earlier version of the slot's file (the case's content), which the document has: stored and processed at the level.</summary>
-    private async Task<JobResult> EarlierVersionAsync(FetchCase fetch, UploadSlot slot, string? mediaType, CancellationToken cancellationToken)
-    {
-        var sha = Convert.ToHexStringLower(fetch.ContentHash!);
-        var outcome = await connector.StoreAsync(fetch.Source.SourceId, new UploadHint(slot.Id, sha, slot.FileName, null), fetch.Source.Classification,
-            mediaType, cancellationToken);
-        if (outcome is FetchOutcome.Content { Raw.Key: var key })
+        Task<FetchOutcome> StoreAsync(byte[] version, string? mediaType) => ReadAsync(version, true, mediaType);
+
+        // Whatever comes of it: a file that is refused, infected or waits for its scan was read too, and so it is stored at the level.
+        async Task<FetchOutcome> ReadAsync(byte[] version, bool known, string? mediaType)
         {
-            await SourceLevels.TombstoneAsync(database, OtherCopies(UploadConnector.BlobKeyOf(fetch.Source.SourceId, slot.Id, sha), key), SourceLevels.Reclassified,
-                time.GetUtcNow(), cancellationToken);
+            var current = version.AsSpan().SequenceEqual(sha);
+            var hint = new UploadHint(slot.Id, Convert.ToHexStringLower(version), slot.FileName, current ? slot.DeclaredMediaType : null);
+            var read = known
+                ? await connector.StoreAsync(source.SourceId, hint, source.Classification, mediaType, cancellationToken)
+                : await connector.FetchAsync(new FetchContext(source.SourceId, source.Classification, run.Id, source.Settings, false),
+                    new WorkItem(IdentityKind.Upload, slot.Identity, null, 0, new WorkHints(Upload: hint)), cancellationToken);
+            var stored = known || read is FetchOutcome.Content ? read : await connector.StoreAsync(source.SourceId, hint, source.Classification, null, cancellationToken);
+            if (stored is FetchOutcome.Content { Raw.Key: var key })
+            {
+                await AtLevelAsync(source, slot, hint.Sha256, key, cancellationToken);
+            }
+
+            return read;
         }
-
-        return await ingest.HandleAsync(fetch, outcome, cancellationToken);
-    }
-
-    private async Task<(bool Behind, byte[]? Answering)> DocumentBehindAsync(Guid documentId, string level, CancellationToken cancellationToken)
-    {
-        await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(DocumentBehindSql, connection) { Parameters = { Db.P(documentId), Db.P(level) } };
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        await reader.ReadAsync(cancellationToken);
-        return (reader.GetBoolean(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1));
     }
 
     /// <summary>
-    /// The slot's file is stored at the source's level now, under <paramref name="key"/>: the slot says so, and the file as it was stored
-    /// at another level is tombstoned. The old copy is read until its document takes the level too, well within the purge's delay.
-    /// <paramref name="document"/> is one these bytes will not be processed for: with no copy that answers, it takes the level here.
+    /// A version of the slot's file is stored at the source's level now, under <paramref name="key"/>: the slot says so when it is its own,
+    /// and the file as it was stored at another level is tombstoned. The old copy is read until its document takes the level too, well
+    /// within the purge's delay.
     /// </summary>
-    private async Task AtLevelAsync(SourceContext source, UploadSlot slot, BlobKey key, Guid? document, CancellationToken cancellationToken)
+    private async Task AtLevelAsync(SourceContext source, UploadSlot slot, string sha256, BlobKey key, CancellationToken cancellationToken)
     {
-        var original = UploadConnector.BlobKeyOf(source.SourceId, slot.Id, slot.Sha256);
-        if (slot.Classification == source.Classification && key == original && document is null)
+        var original = UploadConnector.BlobKeyOf(source.SourceId, slot.Id, sha256);
+        if (slot.Classification == source.Classification && key == original)
         {
             return;
         }
@@ -272,16 +212,10 @@ internal sealed class UploadSource(
             await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
             await using (var level = new NpgsqlCommand(LevelSql, commit.Connection, commit.Transaction)
             {
-                Parameters = { Db.P(slot.Id), Db.P(source.Classification), Db.P(Convert.FromHexString(slot.Sha256)) },
+                Parameters = { Db.P(slot.Id), Db.P(source.Classification), Db.P(Convert.FromHexString(sha256)) },
             })
             {
                 await level.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            if (document is { } documentId)
-            {
-                await using var empty = new NpgsqlCommand(EmptyDocumentSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(documentId), Db.P(source.Classification) } };
-                await empty.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await SourceLevels.TombstoneAsync(commit.Connection, commit.Transaction, OtherCopies(original, key), SourceLevels.Reclassified, time.GetUtcNow(), cancellationToken);

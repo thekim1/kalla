@@ -25,40 +25,95 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
 
     public static BlobKey KeyOf(string classification, string sha256) => new($"raw/{classification}/{sha256}");
 
-    public async Task<FetchOutcome> FetchAsync(Guid sourceId, string classification, string identity, string sha256, string name, string? declaredMediaType,
-        CancellationToken cancellationToken)
+    /// <summary>The reason of a file a scan found <paramref name="signature"/> in (<c>clamav.&lt;family&gt;</c>).</summary>
+    public static string FindingReason(string signature) => ClamAvProtocol.FamilyReason(signature);
+
+    /// <summary>
+    /// The part stored at <paramref name="classification"/> (engine design §15), from whichever level it is stored at, and nothing more: it is
+    /// neither scanned nor refused, because a document has it. The content has <paramref name="mediaType"/>, or the sniffed type without one;
+    /// any other outcome says that the bytes can't be read at any level.
+    /// </summary>
+    public async Task<FetchOutcome> StoreAsync(string classification, string identity, string sha256, string name, string? mediaType, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(sha256);
-        var key = KeyOf(classification, sha256);
-        var store = blobs.ForLevel(classification);
+        FetchOutcome? failure = null;
+        foreach (var level in Domain.Classification.All.OrderBy(l => l == classification ? 0 : 1))
+        {
+            var (body, failed) = await ReadAsync(level, sha256, cancellationToken);
+            if (body is null)
+            {
+                failure = failure is null or FetchOutcome.Failed { Reason: Missing } ? failed : failure;
+                continue;
+            }
+
+            await using (body)
+            {
+                var key = KeyOf(classification, sha256);
+                if (level != classification)
+                {
+                    await using var stream = body.OpenRead();
+                    await blobs.ForLevel(classification).PutAsync(key, stream, body.Length, cancellationToken);
+                }
+
+                if (mediaType is null)
+                {
+                    await using var stream = body.OpenRead();
+                    mediaType = FileTypeSniffer.Sniff(stream, name).MediaType ?? "application/octet-stream";
+                }
+
+                return new FetchOutcome.Content(new RawContentRef(key, body.Sha256, HtmlNoiseNormalizer.RulesVersion, mediaType, body.Length), Validators.None,
+                    new FetchFacts(null, identity, [], null));
+            }
+        }
+
+        return failure!;
+    }
+
+    private async Task<(FetchedBody? Body, FetchOutcome? Failure)> ReadAsync(string level, string sha256, CancellationToken cancellationToken)
+    {
         FetchedBody? body;
         try
         {
-            await using var stream = await store.OpenReadAsync(key, null, cancellationToken);
+            await using var stream = await blobs.ForLevel(level).OpenReadAsync(KeyOf(level, sha256), null, cancellationToken);
             if (stream is null)
             {
-                return new FetchOutcome.Failed(Missing);
+                return (null, new FetchOutcome.Failed(Missing));
             }
 
             body = await FetchedBody.CaptureAsync(stream, MaxBytes, truncate: false, "application/octet-stream", null, cancellationToken);
         }
         catch (BlobIntegrityException)
         {
-            return new FetchOutcome.Failed(UploadConnector.BlobDamaged);
+            return (null, new FetchOutcome.Failed(UploadConnector.BlobDamaged));
         }
 
         if (body is null)
         {
-            return new FetchOutcome.Refused(RunItemOutcome.TooLarge, TooLarge);
+            return (null, new FetchOutcome.Refused(RunItemOutcome.TooLarge, TooLarge));
+        }
+
+        if (!string.Equals(body.Sha256, sha256, StringComparison.Ordinal))
+        {
+            await body.DisposeAsync();
+            return (null, new FetchOutcome.Failed(HashMismatch));
+        }
+
+        return (body, null);
+    }
+
+    public async Task<FetchOutcome> FetchAsync(Guid sourceId, string classification, string identity, string sha256, string name, string? declaredMediaType,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sha256);
+        var key = KeyOf(classification, sha256);
+        var store = blobs.ForLevel(classification);
+        var (body, failure) = await ReadAsync(classification, sha256, cancellationToken);
+        if (body is null)
+        {
+            return failure!;
         }
 
         await using (body)
         {
-            if (!string.Equals(body.Sha256, sha256, StringComparison.Ordinal))
-            {
-                return new FetchOutcome.Failed(HashMismatch);
-            }
-
             ScanResult scan;
             await using (var stream = body.OpenRead())
             {

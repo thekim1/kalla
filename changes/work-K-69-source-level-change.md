@@ -12,3 +12,5 @@
 - **Text in the store that nothing uses any more is removed** (#1708): the processed copies of a page's earlier
   versions and of deleted documents, which stayed until now, go with the nightly maintenance and the delay for deleted
   content.
+- **An uploaded file is removed only when an administrator deletes it** (#1708). Until now a file that could not be read
+  or scanned in four runs in a row was removed as a page that no longer answers is, if it was more than 14 days old.

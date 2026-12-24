@@ -233,7 +233,7 @@ counts the documents that the source's new class has not reached yet. The number
 or for files processed again, and the line is gone when none is left. A page that the website no longer has is removed
 instead. A page that couldn't be fetched stays in the number until a later fetch succeeds; *Fetch now* tries again at
 once. A file whose processing failed is tried again once a night. One that can no longer be read from the store stays in
-the number until it is replaced or deleted.
+the number, and goes on answering, until it is replaced or deleted.
 
 ### Only include
 

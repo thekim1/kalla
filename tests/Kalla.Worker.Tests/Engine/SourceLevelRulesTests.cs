@@ -286,20 +286,27 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
         {
             var slot = Guid.NewGuid();
             var mail = parser.Mail("Kallelse " + _tag, "Härmed kallas ledamöterna.",
-                [("protokoll.pdf", "file", Pdf("protokoll")), ("karta.pdf", "file", Pdf("karta")), ("okänd.xyz", "file", [0, 1, 2, 3, 4, 5, 6, 7])]);
+                [("protokoll.pdf", "file", Pdf("protokoll")), ("karta.pdf", "file", Pdf("karta")), ("okänd.xyz", "file", [0, 1, 2, 3, 4, 5, 6, 7]),
+                    ("brev.eml", "message", parser.Mail("Vidarebefordrat " + _tag, "Ett brev i brevet.", [("inre.pdf", "file", Pdf("inre"))]))]);
             await EngineKit.WaitForRunAsync(database, await UploadKit.CommitAsync(database, BlobRoot, seed, (UploadOperation.Add, slot, "kallelse.eml", mail)));
-            (await AtAsync(database, seed, BlobRoot, Classification.Public)).Count(l => l.StartsWith("document ", StringComparison.Ordinal)).ShouldBe(4, "the e-mail, two files and one that can't be read");
+            (await AtAsync(database, seed, BlobRoot, Classification.Public)).Count(l => l.StartsWith("document ", StringComparison.Ordinal)).ShouldBe(6, "the e-mail, two files, an e-mail with one more, and one that can't be read");
 
             await using (var answers = Watch(database, seed))
             {
                 seed = await SetLevelAsync(database, seed, Classification.Internal);
-                (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed))).Updated.ShouldBe(3);
-                answers.Fewest.ShouldBe(3);
+                (await EngineKit.WaitForRunAsync(database, await LevelRunAsync(database, seed))).Updated.ShouldBe(5);
+                answers.Fewest.ShouldBe(5);
             }
 
             // As if one attachment's fetch had failed for good: it is still at the old level when the e-mail is not.
             await Sql.ExecuteAsync(database.Connection(null), """
                 UPDATE content."Documents" SET "Classification" = 'public' WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%#att/1'
+                """, seed.SourceId);
+            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
+
+            // And one of the e-mail within the e-mail.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "Classification" = 'public' WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%#att/%#att/1'
                 """, seed.SourceId);
             await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
 

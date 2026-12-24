@@ -211,7 +211,8 @@ internal sealed partial class SyncJobHandler(
     }
 
     /// <summary>
-    /// Connectors design §13: candidates from this run's explicit answers (<c>http.404</c>, …) and repeated failures, plus
+    /// Connectors design §13: candidates from this run's explicit answers (<c>http.404</c>, …) and repeated failures (of pages: a file
+    /// is a candidate only as <c>upload.deleted</c>), plus
     /// the identities the complete listing no longer has (<c>removed-from-list</c>, after a URL list's identity change
     /// <c>identity-changed</c> (<see cref="SettingsCandidates.UrlList"/>), <c>upload.deleted</c>, all exempt), or for
     /// a crawl the documents a complete traversal did not reach (<c>not-seen</c>); the guard decides; an older waiting
@@ -251,7 +252,10 @@ internal sealed partial class SyncJobHandler(
                 listed.Add(listedIdentity);
             }
 
-            candidates = [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)];
+            // A file is gone when an administrator deleted it, and for no other reason: what its fetches met says nothing of that.
+            candidates = source.Type == SourceTypes.UrlList
+                ? [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)]
+                : [];
             var unlisted = source.Type == SourceTypes.UrlList
                 ? SettingsCandidates.UrlList(all, listed, UrlListConnector.Settings(source.Settings).Canonicalizer(),
                     (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Identity)
