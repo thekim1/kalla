@@ -31,9 +31,15 @@ public static class RunContinuation
         }
 
         // A paused source is not offered Continue (admin design §5.5.3): the API refuses it with source_paused.
-        var source = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == run.SourceId).Select(s => new { s.Type, s.State, s.DeletedAt }).SingleOrDefaultAsync(ct);
+        var source = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == run.SourceId).Select(s => new { s.Type, s.State, s.DeletedAt, s.Classification }).SingleOrDefaultAsync(ct);
         if (source is not { Type: SourceTypes.Crawl, DeletedAt: null } || source.State == SourceStates.Paused)
         {
+            return false;
+        }
+
+        if (source.Classification != run.Classification)
+        {
+            // The source has another level since the run: every page is fetched again at it (engine design §15), those the run left too.
             return false;
         }
 

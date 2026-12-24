@@ -17,7 +17,7 @@ internal static class SiteProfileLevels
     private const string HostsSql = """
         SELECT DISTINCT c."Classification", f."Host" FROM content."CrawlClaims" c
           JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
-         WHERE c."SourceId" = $1 AND c."Classification" <> $2
+         WHERE c."SourceId" = $1 AND c."Classification" IN ('public', 'internal', 'sensitive') AND c."Classification" <> $2
         """;
 
     private const string FromSql = """

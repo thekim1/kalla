@@ -15,8 +15,8 @@ public sealed record LeftLevelResult(long Claims, long Files, long Outputs);
 /// <summary>
 /// What sources leave at a level they no longer have (engine design §15), besides what each document's own commit takes with it:
 /// <list type="bullet">
-/// <item>their claims on addresses, and the shared frontier rows no other source of that level claims, once no fetch of the address is
-/// left (<see cref="ClaimsAsync"/>, also at the end of each sync of the source);</item>
+/// <item>their claims on addresses, and the shared frontier rows no other source of that level claims, once the page itself has left the
+/// level and no fetch of the address is left (<see cref="ClaimsAsync"/>, also at the end of each sync of the source);</item>
 /// <item>their quarantined files, written again at the source's level, the old blob tombstoned;</item>
 /// <item>the stage outputs of a content that neither a document nor a kept chunk set of the level has any more: the rows go, and their
 /// blobs, with the content's raw blob and links, are tombstoned. A later stage's output goes when no output of the stage before it
@@ -32,9 +32,14 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
     public const string UnusedReason = "content.unused";
 
     // A claim whose URL has a fetch job is served by it, or ended by it (its run is over): it goes when the job is done, so while there
-    // is a claim something may still be on its way to the level (config.rag_source_fetched_below asks for it).
+    // is a claim something may still be on its way to the level (config.rag_source_fetched_below asks for it). A page that is still there
+    // keeps its claim with it: how deep the page lies, and the form of its address, are known from nowhere else. The levels are named, so
+    // that the index on them and the source answers for one source.
     private const string LeftClaims = """
-        c."Classification" <> (SELECT s."Classification" FROM config."Sources" s WHERE s."Id" = c."SourceId")
+        c."Classification" IN ('public', 'internal', 'sensitive')
+          AND c."Classification" <> (SELECT s."Classification" FROM config."Sources" s WHERE s."Id" = c."SourceId")
+          AND NOT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+                             AND d."Classification" = c."Classification" AND d."DeletedAt" IS NULL)
           AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = c."RunId" AND r."State" = 'running')
           AND NOT EXISTS (SELECT 1 FROM content."Jobs" j
                            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex') AND j."State" IN ('queued', 'running'))

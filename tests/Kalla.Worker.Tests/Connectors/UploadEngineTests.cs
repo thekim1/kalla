@@ -20,8 +20,8 @@ namespace Kalla.Worker.Tests.Connectors;
 /// <c>sync</c> with <c>trigger</c> <c>upload</c>) go live; EICAR, encrypted, ends <c>malware</c> with its quarantine row
 /// and blob, event 5102 and a degraded run; the same bytes in a second department are a second document whose embeddings
 /// come from the cache; a replace keeps the document and swaps its set; a delete removes the document and an add on the
-/// deleted slot revives it. An <c>internal</c> upload stored plain or with a damaged segment fails
-/// <c>upload.blob_damaged</c> once; a <c>public</c> upload is stored as received. A <c>path</c> rule of the
+/// deleted slot revives it. An <c>internal</c> upload stored plain is stored again encrypted, and one with a damaged segment
+/// fails <c>upload.blob_damaged</c> once; a <c>public</c> upload is stored as received. A <c>path</c> rule of the
 /// <c>files</c> template matches the upload's display name and tags its chunks (processing design §7). Each slot ends in
 /// the state its bytes' processing reached (#533): <c>indexed</c> with its document (identical bytes again too),
 /// <c>refused</c> with the reason when the parse or the embed ended it. A passed scan gives the slot its <c>ScannedAt</c>,
@@ -65,7 +65,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
                 SELECT count(*) FROM content."QuarantinedFiles"
                 WHERE "SourceId" = $1 AND "RunId" = $2 AND "Origin" = 'upload' AND "Name" = 'virus.pdf' AND "Sha256" = $3 AND "Signature" = $4
                 """, seed.SourceId, run, Convert.FromHexString(sha), EicarOnlyScanner.Signature)).ShouldBe(1);
-            Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(BlobRoot.FullName, "quarantine", seed.SourceId.ToString("D"), sha)), 0, 4).ShouldBe("URB2");
+            Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(BlobRoot.FullName, "quarantine", seed.SourceId.ToString("D"), sha + ".internal")), 0, 4).ShouldBe("URB2");
             var events = _logs.GetSnapshot().Where(e => e.Id.Id == 5102 && e.Message.Contains(seed.SourceId.ToString(), StringComparison.Ordinal)).ToList();
             events.Count.ShouldBe(1);
             events[0].Message.ShouldContain(sha);
@@ -195,7 +195,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
     }
 
     [Fact]
-    public async Task An_internal_upload_stored_plain_or_with_a_damaged_segment_fails_upload_blob_damaged_without_retries()
+    public async Task An_internal_upload_stored_plain_is_stored_again_encrypted_and_one_with_a_damaged_segment_fails_upload_blob_damaged_without_retries()
     {
         var marker = Guid.NewGuid().ToString("N");
         var seed = await SeedUploadAsync();
@@ -208,19 +208,23 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
                 (UploadOperation.Add, good, "skolval.md", goodNote),
                 (UploadOperation.Add, plain, "fardtjanst.md", plainNote),
                 (UploadOperation.Add, damaged, "parkering.md", damagedNote));
-            // Before the worker starts: one upload stored as received (no URB2), one with a changed byte in its segment.
+            // Before the worker starts: one upload stored as received (no URB2), as when its source was public then, and one with a changed
+            // byte in its segment.
             File.WriteAllBytes(UploadPath(seed, plain, plainNote), plainNote);
             var stored = File.ReadAllBytes(UploadPath(seed, damaged, damagedNote));
             stored[^17] ^= 0x01; // the last ciphertext byte of the final segment, before its 16-byte tag
             File.WriteAllBytes(UploadPath(seed, damaged, damagedNote), stored);
             await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
 
-            (await EngineKit.WaitForRunAsync(database, run)).ShouldBe(new RunCounters(RunStates.Degraded, 1, 0, 0, 0, 2, 0));
+            (await EngineKit.WaitForRunAsync(database, run)).ShouldBe(new RunCounters(RunStates.Degraded, 2, 0, 0, 0, 1, 0));
             (await Sql.ScalarAsync<string>(database.Connection(null), """
                 SELECT string_agg("Identity" || ' ' || "Reason", E'\n' ORDER BY "Identity") FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'failed'
-                """, run)).ShouldBe(string.Join('\n', new[] { UploadConnector.IdentityOf(plain), UploadConnector.IdentityOf(damaged) }
-                .Order(StringComparer.Ordinal).Select(i => $"{i} {UploadConnector.BlobDamaged}")));
-            (await SlotStateAsync(plain)).ShouldBe(UploadStates.Refused);
+                """, run)).ShouldBe($"{UploadConnector.IdentityOf(damaged)} {UploadConnector.BlobDamaged}");
+            (await SlotStateAsync(plain)).ShouldBe(UploadStates.Indexed);
+            Encoding.ASCII.GetString(File.ReadAllBytes(UploadPath(seed, plain, plainNote) + ".internal"), 0, 4).ShouldBe("URB2");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."BlobTombstones" WHERE "Key" LIKE 'uploads/%/' || $1 || '/%' AND "Key" NOT LIKE '%.%'
+                """, plain.ToString("D"))).ShouldBe(1, "the plain file goes");
             (await SlotStateAsync(damaged)).ShouldBe(UploadStates.Refused);
             (await SlotStateAsync(good)).ShouldBe(UploadStates.Indexed);
             foreach (var slot in new[] { plain, damaged })
@@ -231,7 +235,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
                     """, run, slot.ToString("D"))).ShouldBe("succeeded:1", "a damaged upload fails once; it is not retried");
             }
 
-            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(1);
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(2);
         }
         finally
         {

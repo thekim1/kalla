@@ -291,7 +291,7 @@ public sealed class UploadTests : IDisposable
     }
 
     /// <summary>
-    /// A public upload is stored as received and read as stored. An internal one stored plain or with a damaged segment
+    /// A public upload is stored as received and read as stored. An internal one with a damaged segment
     /// fails with <see cref="UploadConnector.BlobDamaged"/>: <c>UploadEngineTests</c> runs that through the engine.
     /// </summary>
     [Fact]

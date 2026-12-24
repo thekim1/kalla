@@ -789,6 +789,10 @@ The failure reason `sitemap.unavailable` is shown as “The sitemap could not be
 
 The failure reason `source.paused` is shown as “The source is paused. Resume it first.”
 
+## source.reclassified
+
+The failure reason `source.reclassified` is shown as “The source has got another information class. The document is fetched or processed again with it, so nothing is done with the old copy.”
+
 ## source.unknown
 
 The failure reason `source.unknown` is shown as “The source does not exist.”

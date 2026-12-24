@@ -302,7 +302,7 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         using var same = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "public" }, Ct);
         (await Json(same)).GetProperty("impactToken").ValueKind.ShouldBe(JsonValueKind.Null, "the level it has is no change");
         using var above = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "sensitive" }, Ct);
-        (await Json(above)).GetProperty("code").GetString().ShouldBe("source_above_collection", "refused before it says what it does");
+        (await Json(above)).GetProperty("errorCodes").GetProperty("classification")[0].GetProperty("code").GetString().ShouldBe("source_above_collection", "refused before it says what it does");
         using var asked = await admin.PostAsJsonAsync($"/api/sources/{id}/impact", new { settings, classification = "internal" }, Ct);
         var impact = await Json(asked);
         impact.GetProperty("effects").EnumerateArray().Select(e => e.GetString()).ShouldBe(["level"]);

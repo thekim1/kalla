@@ -46,6 +46,19 @@ internal static class LevelChangeKit
             """, seed.SourceId.ToString());
     }
 
+    /// <summary>Waits until the source has no claim at another level than its own: its sync has just ended, and removes them last.</summary>
+    public static async Task ClaimsLeftAsync(RagDatabaseFixture database, SourceSeed seed)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."CrawlClaims" c JOIN config."Sources" s ON s."Id" = c."SourceId" WHERE s."Id" = $1 AND c."Classification" <> s."Classification"
+            """, seed.SourceId) > 0)
+        {
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+            await Task.Delay(50, Ct);
+        }
+    }
+
     /// <summary>The night's sweeps, as the maintenance runs them, with every tombstone past the purge delay.</summary>
     public static async Task SweepAsync(RagDatabaseFixture database, IServiceProvider services)
     {

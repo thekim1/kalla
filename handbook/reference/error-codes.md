@@ -77,7 +77,11 @@ The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sen
 
 ## closed_fetched_lower
 
-The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “This source has been fetched with a lower information class, such as Public, or is about to be, and its pages keep that class. Delete the source, and add the website again as not open to everyone.” The admin API's own text is “This source has been fetched at a lower level, such as Public, or is about to be, and its pages keep that level. Delete it and add the website again as not open to everyone.”
+The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “Pages of this source are still stored with a lower information class, such as Public. If the source is Public, raise its information class first: its pages are then fetched again, and it can be marked when none is left with the old class. Deleted pages are left for 14 days.” The admin API's own text is “Pages of this source are still stored at a lower level, such as Public. Raise the source's level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days.”
+
+## closed_fetching_again
+
+The error code `closed_fetching_again` comes with HTTP status 409. The admin UI shows “The source’s pages are being fetched again with its new information class. Try again when the source’s page no longer says that documents are stored with the old one.” The admin API's own text is “The source's pages are being fetched again at its new level. Mark it when none is left at the old one.”
 
 The cross-rules that answer with `closed_fetched_lower`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
 

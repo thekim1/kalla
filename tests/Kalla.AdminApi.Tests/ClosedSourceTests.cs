@@ -342,7 +342,7 @@ public sealed class ClosedSourceTests(AdminDatabaseFixture database, AdminHost h
         await db.Database.ExecuteSqlAsync($"""
             WITH s AS (INSERT INTO content."ChunkSets" ("Id", "DocumentId", "Classification", "CollectionId", "PipelineVersionId", "EmbeddingProfileId", "ContentHash", "InputHash",
                                                        "StageKeys", "State", "PiiFlagged", "ChunkCount")
-                SELECT {Guid.CreateVersion7()}, d."Id", {level}, s."CollectionId", {Guid.NewGuid()}, c."EmbeddingProfileId", d."IdentityHash", d."IdentityHash", '{"{}"}'::jsonb, 'live', false, 0
+                SELECT {Guid.CreateVersion7()}, d."Id", {level}, s."CollectionId", {Guid.NewGuid()}, c."EmbeddingProfileId", d."IdentityHash", d."IdentityHash", jsonb_build_object(), 'live', false, 0
                   FROM content."Documents" d JOIN config."Sources" s ON s."Id" = d."SourceId" JOIN config."Collections" c ON c."Id" = s."CollectionId" WHERE d."SourceId" = {seed.Source}
                 RETURNING "Id", "DocumentId")
             UPDATE content."Documents" d SET "LiveChunkSetId" = s."Id" FROM s WHERE d."Id" = s."DocumentId"
