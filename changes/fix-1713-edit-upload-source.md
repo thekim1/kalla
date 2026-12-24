@@ -3,5 +3,6 @@
   Until now only websites and address lists had *Edit*, so an administrator who raised the class of a knowledge base
   could not raise that of its files in the admin UI. Before it is saved, the page says that every file is processed
   again and which assistants use it, and afterwards how many documents are left with the old class.
-- **The count of documents with the old information class goes away by itself** (#1713) also when a source's documents
-  were done so quickly that its page never saw the run going. Until now the line stayed until the page was loaded again.
+- **The count of documents with the old information class goes away by itself** (#1713) also when the class was changed
+  while newly uploaded files were being processed, or when the source's page was in a tab in the background. Until now
+  the line could stay until the page was loaded again.

@@ -190,7 +190,7 @@ const startPoll = usePoll(async (current) => {
   if (!current() || !oldLevelText.value) return true
   const newest = runs.items.value[0]
   if (!newest || newest.id === newestAtSave) return false
-  // A source with a few files is done between two looks: nobody saw the run going, so its end is read here.
+  // Over between two looks, which a browser spreads out in a tab in the background: nobody saw it going, so its end is read here.
   if (newest.state !== 'running') void refreshSource()
   return true
 })

@@ -168,7 +168,8 @@ test('a knowledge base with files gets another information class, and then its f
     return (await getJson(page, `/api/sources/${source.id}`)).documentsAtOldLevel as number
   }, { timeout: 240_000, intervals: [4000] }).toBe(0)
   expect(await found()).toEqual([...uploaded].sort())
-  await expect(left).toHaveCount(0, { timeout: 60_000 }) // the page follows the run by itself
+  // The page follows the run by itself, and a run ends within two passes of the worker's finalizer (30 s each) after its last file.
+  await expect(left).toHaveCount(0, { timeout: 180_000 })
   await expect(page.locator('header').getByText('Internal', { exact: true })).toBeVisible()
 
   // Its documents are on the platform's shared files processing, whose publish plan the accessibility spec opens: not left there.
