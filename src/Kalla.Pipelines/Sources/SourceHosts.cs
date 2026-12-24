@@ -82,7 +82,8 @@ public static class SourceHosts
 
         try
         {
-            return new IdnMapping { UseStd3AsciiRules = true }.GetAscii(text.ToLowerInvariant()).ToLowerInvariant();
+            // As a request writes it (Uri.IdnHost), which takes an underscore in a name too.
+            return new IdnMapping().GetAscii(text.ToLowerInvariant()).ToLowerInvariant();
         }
         catch (ArgumentException)
         {

@@ -86,6 +86,33 @@ public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
         await Sql.ExecuteAsync(AdminRole, Set(source, "\"ApprovedUntil\" = now(), \"ApprovalEndedAt\" = now(), \"ApprovalEndedBy\" = 'platform'"));
     }
 
+    [Fact]
+    public async Task Content_is_taken_out_by_a_named_admin_without_an_approval_in_force_and_comes_back_with_a_new_approval_alone()
+    {
+        const string takeOut = "\"WithheldAt\" = now(), \"WithheldBy\" = 'platform'";
+        await RefusedAsync(await SeedAsync(AdminRole, closed: false), takeOut, "CK_Sources_Withheld");
+        var source = await SeedAsync(AdminRole);
+        await RefusedAsync(source, "\"WithheldAt\" = now()", "CK_Sources_Withheld");
+        await Sql.ExecuteAsync(AdminRole, Set(source, Approved()));
+        await RefusedAsync(source, takeOut, "CK_Sources_Withheld"); // the approval is in force
+        await Sql.ExecuteAsync(AdminRole, Set(source, "\"ApprovedUntil\" = now(), \"ApprovalEndedAt\" = now(), \"ApprovalEndedBy\" = 'platform', " + takeOut));
+
+        foreach (var back in new[] { "\"WithheldAt\" = NULL, \"WithheldBy\" = NULL", "\"WithheldAt\" = now() + interval '1 year'", "\"WithheldAt\" = NULL, \"WithheldBy\" = NULL, \"ApprovedAt\" = now() - interval '10 days'",
+            "\"WithheldAt\" = NULL, \"WithheldBy\" = NULL, " + Approved("now()") })
+        {
+            await RefusedAsync(source, back, "withheld_until_approved");
+        }
+
+        // The rest of the row is written as before; an approval that forgets the content is refused, and one that brings it back is not.
+        await Sql.ExecuteAsync(AdminRole, Set(source, "\"State\" = 'paused'"));
+        var renewed = Approved() + ", \"ApprovalEndedAt\" = NULL, \"ApprovalEndedBy\" = NULL";
+        await RefusedAsync(source, renewed, "CK_Sources_Withheld");
+        await Sql.ExecuteAsync(AdminRole, Set(source, renewed + ", \"WithheldAt\" = NULL, \"WithheldBy\" = NULL"));
+
+        // Never approved: taken out as well.
+        await Sql.ExecuteAsync(AdminRole, Set(await SeedAsync(AdminRole), takeOut));
+    }
+
     [Theory]
     [InlineData("https://staff.example/a", true)]
     [InlineData("https://www.staff.example/a", true)]
@@ -174,7 +201,14 @@ public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
 
         (await AtAsync(source, day.AddTicks(-1))).ShouldBe((true, false));
         (await AtAsync(source, day)).ShouldBe((false, true));
-        (await AtAsync(never, day.AddYears(10))).ShouldBe((true, false));
+        // Never approved: ninety days after the mark.
+        await Sql.ExecuteAsync(AdminRole, Set(never, "\"ClosedAt\" = '2026-12-01T00:00:00Z'"));
+        (await AtAsync(never, day.AddTicks(-1))).ShouldBe((true, false));
+        (await AtAsync(never, day)).ShouldBe((false, true));
+        // Taken out: from that moment.
+        await Sql.ExecuteAsync(AdminRole, Set(never, "\"WithheldAt\" = '2026-12-05T00:00:00Z', \"WithheldBy\" = 'platform'"));
+        (await AtAsync(never, day.AddDays(-86).AddTicks(-1))).ShouldBe((true, false));
+        (await AtAsync(never, day.AddDays(-86))).ShouldBe((false, true));
         await Sql.ExecuteAsync(AdminRole, Set(source, Approved("now() + interval '1 year'", "a.example")));
         (await AtAsync(source, day)).ShouldBe((true, false));
     }
@@ -192,14 +226,14 @@ public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await Sql.ScalarAsync<bool>(own.Connection(Admin), $"""
-            SELECT "Closed" AND "ApprovedAt" IS NULL AND "ApprovedUntil" IS NULL AND "ApprovedHosts" = '{"{}"}' AND "ReservedHosts" = '{"{}"}' AND "State" = 'active' FROM config."Sources" WHERE "Id" = '{source}'
+            SELECT "Closed" AND "ApprovedAt" IS NULL AND "ApprovedUntil" IS NULL AND "WithheldAt" IS NULL AND "ApprovedHosts" = '{"{}"}' AND "ReservedHosts" = '{"{}"}' AND "State" = 'active' FROM config."Sources" WHERE "Id" = '{source}'
             """)).ShouldBeTrue();
         await Sql.ExecuteAsync(own.Connection(Admin), Set(source, Approved()));
 
         await migrator.MigrateAsync(Before, Ct);
         (await Sql.ScalarAsync<long>(superuser, """
-            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'config' AND column_name IN ('ApprovedUntil', 'ReservedHosts'))
-                 + (SELECT count(*) FROM pg_proc WHERE proname = 'rag_release_reserved_hosts')
+            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'config' AND column_name IN ('ApprovedUntil', 'ReservedHosts', 'WithheldAt'))
+                 + (SELECT count(*) FROM pg_proc WHERE proname IN ('rag_release_reserved_hosts', 'rag_withheld_guard'))
             """)).ShouldBe(0);
     }
 }

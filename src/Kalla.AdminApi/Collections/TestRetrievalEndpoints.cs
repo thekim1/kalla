@@ -113,9 +113,9 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
         var platform = RetrievalSettingsResolver.Platform(await db.Settings.AsNoTracking().Select(s => s.Retrieval).SingleOrDefaultAsync(ct));
         var settings = RetrievalSettingsResolver.Collection(platform, collection.RetrievalSettings);
         var sources = await db.Sources.AsNoTracking().Where(s => s.CollectionId == id && s.DeletedAt == null)
-            .Select(s => new { s.Id, s.DemoteRules, s.ApprovedUntil }).ToListAsync(ct);
+            .Select(s => new { s.Id, s.DemoteRules, s.ClosedAt, s.ApprovedUntil, s.WithheldAt }).ToListAsync(ct);
         // As the knowledge role: what is out of the answers is out of the test of them.
-        var withheld = sources.Where(s => SourceApprovalTerms.WithheldAfter(s.ApprovedUntil) <= time.GetUtcNow()).Select(s => s.Id).ToList();
+        var withheld = sources.Where(s => SourceApprovalTerms.WithheldFrom(s.ClosedAt, s.ApprovedUntil, s.WithheldAt) <= time.GetUtcNow()).Select(s => s.Id).ToList();
         var scope = new SearchScope(profile.Id, profile.Dimensions, [new CollectionInScope(id, settings)], Classification.All, platform)
         {
             Withheld = withheld,

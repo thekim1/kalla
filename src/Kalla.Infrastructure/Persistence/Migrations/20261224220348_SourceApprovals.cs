@@ -81,6 +81,21 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValueSql: "'{}'");
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "WithheldAt",
+                schema: "config",
+                table: "Sources",
+                type: "timestamp with time zone",
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "WithheldBy",
+                schema: "config",
+                table: "Sources",
+                type: "character varying(200)",
+                maxLength: 200,
+                nullable: true);
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Sources_Approval",
                 schema: "config",
@@ -92,6 +107,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 schema: "config",
                 table: "Sources",
                 sql: "\"ApprovedHosts\" <@ \"ReservedHosts\" AND (\"Closed\" OR cardinality(\"ReservedHosts\") = 0)");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Sources_Withheld",
+                schema: "config",
+                table: "Sources",
+                sql: "num_nulls(\"WithheldAt\", \"WithheldBy\") <> 1 AND (\"WithheldAt\" IS NULL OR (\"Closed\" AND (\"ApprovedUntil\" IS NULL OR \"ApprovedUntil\" <= \"WithheldAt\")))");
 
             // Closed sources that exist wait for an approval: nothing is approved here, and nobody's host is reserved by this migration.
             //
@@ -125,12 +146,30 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 END $$;
                 REVOKE ALL ON FUNCTION config.rag_release_reserved_hosts(timestamptz) FROM PUBLIC;
                 """);
+
+            // Content that a platform admin took out of the answers comes back with a new approval and in no other way, whoever writes the row.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION config.rag_withheld_guard() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+                BEGIN
+                    IF (NEW."WithheldAt" IS NULL AND NEW."ApprovedAt" >= OLD."WithheldAt" AND NEW."ApprovedUntil" > NEW."ApprovedAt") IS NOT TRUE THEN
+                        RAISE EXCEPTION 'Withheld content comes back with a new approval' USING ERRCODE = 'check_violation', CONSTRAINT = 'withheld_until_approved';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER rag_withheld_guard BEFORE UPDATE ON config."Sources" FOR EACH ROW
+                    WHEN (OLD."WithheldAt" IS NOT NULL AND NEW."WithheldAt" IS DISTINCT FROM OLD."WithheldAt") EXECUTE FUNCTION config.rag_withheld_guard();
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("DROP FUNCTION config.rag_release_reserved_hosts(timestamptz);");
+            migrationBuilder.Sql("""
+                DROP TRIGGER rag_withheld_guard ON config."Sources";
+                DROP FUNCTION config.rag_withheld_guard();
+                DROP FUNCTION config.rag_release_reserved_hosts(timestamptz);
+                """);
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_Sources_Approval",
@@ -139,6 +178,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_Sources_ReservedHosts",
+                schema: "config",
+                table: "Sources");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Sources_Withheld",
                 schema: "config",
                 table: "Sources");
 
@@ -184,6 +228,16 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "ReservedHosts",
+                schema: "config",
+                table: "Sources");
+
+            migrationBuilder.DropColumn(
+                name: "WithheldAt",
+                schema: "config",
+                table: "Sources");
+
+            migrationBuilder.DropColumn(
+                name: "WithheldBy",
                 schema: "config",
                 table: "Sources");
         }

@@ -15,7 +15,8 @@ namespace Kalla.Worker.Connectors.Persistence;
 public sealed class HostReservationSource(JobDatabase database) : IHostReservationSource, IConfigChangeHandler
 {
     private const string ReadSql = """
-        SELECT "Id", "Settings"::text, "Readers", "ApprovedHosts", "ApprovedMethod", "ApprovedReaders", "ApprovedUntil", "ReservedHosts", "DeletedAt" IS NOT NULL
+        SELECT "Id", "Settings"::text, "Readers", "ApprovedHosts", "ApprovedMethod", "ApprovedReaders", "ApprovedUntil", "ReservedHosts", "DeletedAt" IS NOT NULL,
+               "ClosedAt", "WithheldAt"
         FROM config."Sources" WHERE "Closed"
         """;
 
@@ -44,7 +45,8 @@ public sealed class HostReservationSource(JobDatabase database) : IHostReservati
         while (await reader.ReadAsync(cancellationToken))
         {
             rows.Add(new ClosedSourceRow(reader.GetGuid(0), reader.GetString(1), Db.String(reader, 2),
-                new SourceApproval(reader.GetFieldValue<string[]>(3), Db.String(reader, 4), Db.String(reader, 5), Db.Nullable<DateTimeOffset>(reader, 6)),
+                new SourceApproval(reader.GetFieldValue<string[]>(3), Db.String(reader, 4), Db.String(reader, 5), Db.Nullable<DateTimeOffset>(reader, 6),
+                    Db.Nullable<DateTimeOffset>(reader, 9), Db.Nullable<DateTimeOffset>(reader, 10)),
                 reader.GetFieldValue<string[]>(7), reader.GetBoolean(8)));
         }
 

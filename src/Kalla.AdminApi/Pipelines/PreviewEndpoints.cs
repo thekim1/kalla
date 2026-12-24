@@ -75,6 +75,7 @@ public static class PreviewEndpoints
                     var document = await admin.Db.Documents.AsNoTracking()
                         .SingleOrDefaultAsync(d => d.Id == id && d.DeletedAt == null && sources.Contains(d.SourceId), attempt)
                         ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                    await SourceApprovals.RequireAnsweringAsync(admin, document.SourceId, attempt);
                     // The newest set: a held flagged set is the one an admin decides on; else the live one.
                     var set = await admin.Db.ChunkSets.AsNoTracking()
                         .Where(cs => cs.DocumentId == id && (cs.State == ChunkSetStates.Held || cs.Id == document.LiveChunkSetId))

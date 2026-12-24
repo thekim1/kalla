@@ -371,7 +371,7 @@ public static class AttentionList
 
     /// <summary>
     /// The closed sources in scope whose approval an administrator has to see to: none yet, or none for what the source is now; ending within
-    /// <see cref="SourceApprovalTerms.RemindBefore"/>; or ended, with the day the content leaves the answers. For whoever can act on it: the
+    /// <see cref="SourceApprovalTerms.RemindBefore"/>; or ended. Each with the day the content leaves, or left, the answers. For whoever can act on it: the
     /// department's administrators ask for it, the platform admins give it.
     /// </summary>
     private static async Task<List<AttentionItem>> ClosedSourcesAsync(AdminContext admin, CancellationToken ct)
@@ -393,7 +393,7 @@ public static class AttentionList
             var state = SourceApprovals.StateOf(s, admin.Now)!;
             var (kind, since) = state switch
             {
-                SourceApprovalStates.Waiting => (AttentionKinds.ClosedWaiting, s.ClosedAt),
+                _ when s.ApprovedUntil is null => (AttentionKinds.ClosedWaiting, s.ClosedAt),
                 SourceApprovalStates.Changed => (AttentionKinds.ClosedWaiting, s.UpdatedAt),
                 SourceApprovalStates.Ended or SourceApprovalStates.Withheld => (AttentionKinds.ClosedEnded, s.ApprovedUntil),
                 _ when s.ApprovedUntil - admin.Now <= SourceApprovalTerms.RemindBefore => (AttentionKinds.ClosedEnding, (DateTimeOffset?)null),
@@ -404,7 +404,7 @@ public static class AttentionList
                 items.Add(new AttentionItem(kind, AttentionObjects.Source, s.Id, s.Name, row.DepartmentId, since,
                     Details(("collectionId", s.CollectionId), ("collectionName", row.CollectionName), ("state", state),
                         ("until", s.ApprovedUntil?.ToString("O", CultureInfo.InvariantCulture)),
-                        ("withheldFrom", SourceApprovalTerms.WithheldAfter(s.ApprovedUntil)?.ToString("O", CultureInfo.InvariantCulture)))));
+                        ("withheldFrom", s.WithheldFrom?.ToString("O", CultureInfo.InvariantCulture)))));
             }
         }
 

@@ -130,8 +130,11 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         await client.PostAsJsonAsync($"{seed.Path}/approval",
             new { version = version ?? await RowVersionAsync(seed.Source), @checked, ownerAgreedBy = agreedBy, ownerAgreedOn = agreedOn ?? Today, conflictToken = token }, Ct);
 
-    private async Task<HttpResponseMessage> EndAsync(HttpClient client, Seed seed) =>
-        await client.PostAsJsonAsync($"{seed.Path}/approval/end", new { version = await RowVersionAsync(seed.Source) }, Ct);
+    private async Task<HttpResponseMessage> EndAsync(HttpClient client, Seed seed, bool? withhold = null) =>
+        await client.PostAsJsonAsync($"{seed.Path}/approval/end", new { version = await RowVersionAsync(seed.Source), withhold = withhold ?? false }, Ct);
+
+    private async Task<HttpResponseMessage> WithholdAsync(HttpClient client, Seed seed) =>
+        await client.PostAsJsonAsync($"{seed.Path}/approval/withhold", new { version = await RowVersionAsync(seed.Source) }, Ct);
 
     private async Task<string> RowVersionAsync(Guid id) => (await RowAsync(id)).Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -239,12 +242,15 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
                 (await user.GetAsync($"{seed.Path}/approval", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, role);
                 (await ApproveAsync(user, seed)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, role);
                 (await EndAsync(user, seed)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, role);
+                (await WithholdAsync(user, seed)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, role);
             }
         }
 
-        (await RowAsync(seed.Source)).ApprovedAt.ShouldBeNull();
+        var row = await RowAsync(seed.Source);
+        (row.ApprovedAt, row.WithheldAt).ShouldBe((null, null));
         using var platform = await PlatformAsync();
         await RefusedAsync(await platform.GetAsync($"{seed.OtherPath}/approval", Ct), AdminErrorCodes.SourceNotClosed);
+        await RefusedAsync(await platform.PostAsJsonAsync($"{seed.OtherPath}/approval/withhold", new { version = await RowVersionAsync(seed.Other) }, Ct), AdminErrorCodes.SourceNotClosed);
         (await platform.GetAsync($"/api/sources/{Guid.NewGuid()}/approval", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         // Everyone who can read the source sees where the approval stands, and by whom.
@@ -375,13 +381,7 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         (await KindAsync(until.AddMinutes(-1), RagRoles.PlatformAdmin)).ShouldBe("closed_ending approved");
         (await KindAsync(until.AddMinutes(-1), RagRoles.Editor)).ShouldBeNull(); // whoever can neither ask nor give is not told to
         (await KindAsync(until.AddMinutes(1))).ShouldBe("closed_ended ended");
-        await PageAsync(seed.Source, Classification.Internal, $"https://{seed.Host}/a");
-        Guid document;
-        await using (var db = TestPostgres.Context(database.Connection(null)))
-        {
-            document = (await db.Documents.SingleAsync(d => d.SourceId == seed.Source, Ct)).Id;
-        }
-
+        var document = await PageAsync(seed.Source, Classification.Internal, $"https://{seed.Host}/a");
         Task<HttpResponseMessage> ShownAsync(HttpClient who) => who.PostAsJsonAsync($"/api/pipelines/{seed.Pipeline}/preview",
             new { collectionId = seed.Collection, sourceId = seed.Source, documentIds = new[] { document } }, Ct);
         using var admin = await AdminAsync(seed);
@@ -391,8 +391,97 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
         // Out of the answers, its text is not shown here either.
         (await KindAsync(until.AddDays(90).AddMinutes(1), RagRoles.PlatformAdmin)).ShouldBe("closed_ended withheld");
         State(await GetAsync(admin, seed.Path)).ShouldBe(SourceApprovalStates.Withheld);
-        await RefusedAsync(await admin.GetAsync($"/api/documents/{document}/chunks", Ct), AdminErrorCodes.ClosedNotApproved);
-        await RefusedAsync(await ShownAsync(admin), AdminErrorCodes.ClosedNotApproved);
+        await RefusedAsync(await admin.GetAsync($"/api/documents/{document}/chunks", Ct), AdminErrorCodes.ClosedWithheld);
+        await RefusedAsync(await ShownAsync(admin), AdminErrorCodes.ClosedWithheld);
+    }
+
+    [Fact]
+    public async Task A_source_that_nobody_approves_answers_for_ninety_days_after_the_mark_and_says_the_day_from_the_start()
+    {
+        var seed = await SeedAsync();
+        using (var admin = await AdminAsync(seed))
+        {
+            var waiting = ApprovalOf(await GetAsync(admin, seed.Path));
+            var day = (await RowAsync(seed.Source)).ClosedAt!.Value.AddDays(90);
+            waiting.GetProperty("withheldFrom").GetDateTimeOffset().ShouldBe(day);
+            var home = (await HomeAsync(admin, AttentionKinds.ClosedWaiting, seed.Source)).ShouldHaveSingleItem().GetProperty("details");
+            DateTimeOffset.Parse(home.GetProperty("withheldFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture).ShouldBe(day);
+
+            host.Clock.SetUtcNow(day.AddTicks(-1));
+        }
+
+        using var later = await AdminAsync(seed);
+        State(await GetAsync(later, seed.Path)).ShouldBe(SourceApprovalStates.Waiting);
+        host.Clock.Advance(TimeSpan.FromTicks(1));
+        State(await GetAsync(later, seed.Path)).ShouldBe(SourceApprovalStates.Withheld);
+        // Still a source that waits for its first approval, which brings the content back.
+        (await HomeAsync(later, AttentionKinds.ClosedWaiting, seed.Source)).ShouldHaveSingleItem().GetProperty("details").GetProperty("state").GetString()
+            .ShouldBe(SourceApprovalStates.Withheld);
+        using var platform = await PlatformAsync();
+        State(await OkAsync(await ApproveAsync(platform, seed))).ShouldBe(SourceApprovalStates.Approved);
+    }
+
+    [Theory]
+    [InlineData("ending")] // chosen where the approval is ended
+    [InlineData("ended")] // afterwards, within the 90 days
+    [InlineData("run out")]
+    [InlineData("waiting")] // never approved
+    public async Task A_platform_admin_takes_the_pages_out_of_the_answers_at_once_and_only_a_new_approval_brings_them_back(string when)
+    {
+        var seed = await SeedAsync();
+        var document = await PageAsync(seed.Source, Classification.Internal, $"https://{seed.Host}/a");
+        if (when == "run out")
+        {
+            using var early = await PlatformAsync();
+            await OkAsync(await ApproveAsync(early, seed));
+            host.Clock.Advance(TimeSpan.FromDays(370));
+        }
+
+        using var admin = await AdminAsync(seed);
+        using var platform = await PlatformAsync();
+        if (when is "ending" or "ended")
+        {
+            await OkAsync(await ApproveAsync(platform, seed));
+            await RefusedAsync(await WithholdAsync(platform, seed), AdminErrorCodes.ClosedApprovalInForce);
+        }
+
+        if (when == "ended")
+        {
+            // Not chosen: the 90 days hold.
+            var ended = ApprovalOf(await OkAsync(await EndAsync(platform, seed)));
+            (ended.GetProperty("state").GetString(), ended.GetProperty("withheldAt").ValueKind).ShouldBe((SourceApprovalStates.Ended, JsonValueKind.Null));
+            host.Clock.Advance(TimeSpan.FromDays(2));
+        }
+
+        await RefusedAsync(await platform.PostAsJsonAsync($"{seed.Path}/approval/{(when == "ending" ? "end" : "withhold")}", new { version = "1" }, Ct), AdminErrorCodes.ConcurrentChange);
+        (await admin.GetAsync($"/api/documents/{document}/chunks", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var now = host.Clock.GetUtcNow();
+        var taken = ApprovalOf(await OkAsync(when == "ending" ? await EndAsync(platform, seed, withhold: true) : await WithholdAsync(platform, seed)));
+        taken.GetProperty("state").GetString().ShouldBe(SourceApprovalStates.Withheld);
+        foreach (var date in new[] { "withheldFrom", "withheldAt" })
+        {
+            taken.GetProperty(date).GetDateTimeOffset().ShouldBe(now, TimeSpan.FromMilliseconds(1));
+        }
+
+        taken.GetProperty("withheldBy").GetString().ShouldBe("platform-user");
+        await RefusedAsync(await admin.GetAsync($"/api/documents/{document}/chunks", Ct), AdminErrorCodes.ClosedWithheld);
+        var home = (await HomeAsync(admin, when == "waiting" ? AttentionKinds.ClosedWaiting : AttentionKinds.ClosedEnded, seed.Source)).ShouldHaveSingleItem().GetProperty("details");
+        home.GetProperty("state").GetString().ShouldBe(SourceApprovalStates.Withheld);
+        DateTimeOffset.Parse(home.GetProperty("withheldFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture).ShouldBe(now, TimeSpan.FromMilliseconds(1));
+        var audit = (await AuditAsync(seed.Source, when == "ending" ? SourceApprovals.EndAction : SourceApprovals.WithholdAction)).ShouldHaveSingleItem();
+        (audit.DepartmentId, audit.Details!.Contains("\"withheldBy\": \"platform-user\"", StringComparison.Ordinal)).ShouldBe(((Guid?)seed.Department, true));
+
+        // Not a second time, and nothing that isn't an approval takes it back: not an edit, a pause, or the end once more.
+        await RefusedAsync(await WithholdAsync(platform, seed), AdminErrorCodes.ClosedWithheld);
+        await RefusedAsync(await EndAsync(platform, seed), AdminErrorCodes.ClosedNotApproved);
+        await OkAsync(await SaveAsync(admin, seed.Path, new { startUrls = new[] { $"https://{seed.Host}/x" } }));
+        await OkAsync(await admin.PostAsJsonAsync($"{seed.Path}/pause", new { version = await RowVersionAsync(seed.Source) }, Ct));
+        State(await GetAsync(admin, seed.Path)).ShouldBe(SourceApprovalStates.Withheld);
+
+        var back = ApprovalOf(await OkAsync(await ApproveAsync(platform, seed)));
+        (back.GetProperty("state").GetString(), back.GetProperty("withheldAt").ValueKind).ShouldBe((SourceApprovalStates.Approved, JsonValueKind.Null));
+        back.GetProperty("withheldFrom").GetDateTimeOffset().ShouldBe(back.GetProperty("until").GetDateTimeOffset().AddDays(90));
+        (await admin.GetAsync($"/api/documents/{document}/chunks", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -628,18 +717,19 @@ public sealed class SourceApprovalTests(AdminDatabaseFixture database, ApprovalA
     };
 
     /// <summary>A page the source holds: its document, and its claim on the shared frontier row.</summary>
-    private async Task PageAsync(Guid source, string level, string url, string port = "")
+    private async Task<Guid> PageAsync(Guid source, string level, string url, string port = "")
     {
         await using var db = TestPostgres.Context(database.Connection(null));
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url));
+        var (id, hash) = (Guid.CreateVersion7(), SHA256.HashData(Encoding.UTF8.GetBytes(url)));
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "Url", "IdentityHash", "ContentHashVersion", "ConsecutiveFailures",
                                              "FirstSeenAt", "LastSeenAt")
-            VALUES ({Guid.CreateVersion7()}, {source}, {level}, 'url', {url}, {url}, {hash}, 1, 0, now(), now());
+            VALUES ({id}, {source}, {level}, 'url', {url}, {url}, {hash}, 1, 0, now(), now());
             INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "State") VALUES ({level}, {hash}, {url}, {new Uri(url).Host + port}, 'idle') ON CONFLICT DO NOTHING;
             INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "Listed", "RemovalCheck", "State", "ClaimedAt")
             VALUES ({level}, {hash}, {source}, {Guid.NewGuid()}, 0, false, false, false, 'idle', now())
             """, Ct);
+        return id;
     }
 
     private async Task<Job> JobAsync(Guid id)

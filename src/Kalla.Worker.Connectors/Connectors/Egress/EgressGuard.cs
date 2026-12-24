@@ -222,7 +222,7 @@ internal sealed class EgressGuard : IEgressGuard
                     continue;
                 }
 
-                if (addresses.Any(a => Plain(a).Equals(Plain(literal))))
+                if (addresses.SelectMany(Same).Intersect(Same(literal)).Any())
                 {
                     return HostRefusals.Reserved;
                 }
@@ -232,7 +232,9 @@ internal sealed class EgressGuard : IEgressGuard
         return null;
     }
 
-    private static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+    /// <summary>The addresses that <paramref name="address"/> leads to: itself, an IPv4-mapped one as IPv4, and the IPv4 ones a translation prefix carries.</summary>
+    private static IEnumerable<IPAddress> Same(IPAddress address) =>
+        address.IsIPv4MappedToIPv6 ? [address.MapToIPv4()] : address.AddressFamily == AddressFamily.InterNetworkV6 ? EmbeddedV4(address).Prepend(address) : [address];
 
     public async ValueTask<IReadOnlyList<IPAddress>> ResolveAsync(string asciiHost, EgressPurpose purpose, CancellationToken cancellationToken)
     {

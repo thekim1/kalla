@@ -66,8 +66,8 @@ public sealed record CollectionEntry(
 }
 
 /// <summary>
-/// A source of a collection. <see cref="WithheldFrom"/>: when its content leaves the answers, 90 days after a closed source's approval ended
-/// (<see cref="SourceApprovalTerms.WithheldAfter"/>); null for an open source, or a closed one that was never approved.
+/// A source of a collection. <see cref="WithheldFrom"/>: when a closed source's content leaves the answers
+/// (<see cref="SourceApprovalTerms.WithheldFrom"/>); null for an open source.
 /// </summary>
 public sealed record SourceEntry(Guid Id, DateTimeOffset? WithheldFrom = null)
 {

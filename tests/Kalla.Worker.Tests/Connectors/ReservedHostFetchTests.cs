@@ -384,10 +384,17 @@ public sealed class ReservedHostFetchTests : IAsyncLifetime
         reservations.Current = new HostReservations([FixedReservations.Approved(Approved, ["gone.test", Host])]);
         (await AskAsync("http://198.51.100.7/")).ShouldBe(HostRefusals.Reserved);
         (await AskAsync("http://198.51.100.8/")).ShouldBeNull();
+        // The same address inside an IPv6 one, as a translator takes it: mapped, NAT64, 6to4 and Teredo (its client, inverted).
+        foreach (var address in new[] { "[::ffff:198.51.100.7]", "[64:ff9b::198.51.100.7]", "[64:ff9b::c633:6407]", "[2002:c633:6407::1]", "[2001:0:c633:6408::39cc:9bf8]" })
+        {
+            (await AskAsync($"http://{address}/")).ShouldBe(HostRefusals.Reserved, address);
+        }
+
+        (await AskAsync("http://[64:ff9b::198.51.100.8]/")).ShouldBeNull();
         // A name is not looked up for it: another name of the same server is a host of its own.
-        dns.Calls(Host).ShouldBe(2);
+        var calls = dns.Calls(Host);
         (await AskAsync("http://alias.test/")).ShouldBeNull();
-        dns.Calls(Host).ShouldBe(2);
+        dns.Calls(Host).ShouldBe(calls);
     }
 
     private static CrawlRunContext Context(Guid source, object settings, RunTrigger trigger = RunTrigger.Manual, Asker? asker = null)

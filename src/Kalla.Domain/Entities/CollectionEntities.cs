@@ -490,6 +490,17 @@ public sealed class Source
     public string? ApprovalEndedBy { get; set; }
 
     /// <summary>
+    /// When and by which platform admin the content was taken out of the answers at once; null: it leaves them by its date
+    /// (<see cref="WithheldFrom"/>). Only a new approval takes it back (<c>config.rag_withheld_guard</c>).
+    /// </summary>
+    public DateTimeOffset? WithheldAt { get; set; }
+
+    public string? WithheldBy { get; set; }
+
+    /// <summary>When the content leaves the answers (<see cref="SourceApprovalTerms.WithheldFrom"/>); null: an open source, which has no such day.</summary>
+    public DateTimeOffset? WithheldFrom => SourceApprovalTerms.WithheldFrom(ClosedAt, ApprovedUntil, WithheldAt);
+
+    /// <summary>
     /// The hosts no other source may fetch: every host it was approved for, until neither an approval covers it nor a page of it is left
     /// (<c>config.rag_release_reserved_hosts</c>). They go with the row, which stays until the last document is purged.
     /// </summary>
@@ -506,7 +517,7 @@ public sealed class Source
     public uint Version { get; set; }
 }
 
-/// <summary>How long a platform admin's approval of a closed source lasts, and what follows its end.</summary>
+/// <summary>How long a platform admin's approval of a closed source lasts, and when its content leaves the answers.</summary>
 public static class SourceApprovalTerms
 {
     public const int Months = 12;
@@ -514,14 +525,19 @@ public static class SourceApprovalTerms
     /// <summary>How long before the end the admins are reminded.</summary>
     public static readonly TimeSpan RemindBefore = TimeSpan.FromDays(30);
 
-    /// <summary>How long the content goes on answering after the end.</summary>
+    /// <summary>How long the content goes on answering after the end, or after the mark while nobody has approved the source.</summary>
     public static readonly TimeSpan AnswersAfter = TimeSpan.FromDays(90);
 
     /// <summary>The end of an approval given at <paramref name="at"/>.</summary>
     public static DateTimeOffset EndOf(DateTimeOffset at) => at.AddMonths(Months);
 
-    /// <summary>When the content of a source whose approval ends at <paramref name="until"/> leaves the answers; null for no approval.</summary>
-    public static DateTimeOffset? WithheldAfter(DateTimeOffset? until) => until + AnswersAfter;
+    /// <summary>
+    /// The one rule of when a source's content leaves the answers, until a new approval: the moment a platform admin took it out
+    /// (<paramref name="withheldAt"/>), else <see cref="AnswersAfter"/> after the approval's end (<paramref name="until"/>), else, never approved,
+    /// after it was marked closed (<paramref name="closedAt"/>). Null for an open source.
+    /// </summary>
+    public static DateTimeOffset? WithheldFrom(DateTimeOffset? closedAt, DateTimeOffset? until, DateTimeOffset? withheldAt) =>
+        withheldAt ?? (until ?? closedAt) + AnswersAfter;
 }
 
 /// <summary>

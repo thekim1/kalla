@@ -17,12 +17,14 @@ namespace Kalla.AdminApi.Sources;
 /// <summary>
 /// A platform admin's approval of a closed source's connection (Decisions "Sources that need a sign-in"): the hosts, the method, who can read
 /// the pages and the site owner's consent, for 12 months. It reserves the hosts: no source that isn't approved for them fetches them again, so
-/// the approver sees first which sources would stop, and confirms exactly those. Ending it stops the crawl as its end does.
+/// the approver sees first which sources would stop, and confirms exactly those. Ending it stops the crawl as its end does; the content goes on
+/// answering until its day (<see cref="Source.WithheldFrom"/>), unless the platform admin takes it out at once, then or later.
 /// </summary>
 public static class SourceApprovals
 {
     public const string ApproveAction = "approve";
     public const string EndAction = "end-approval";
+    public const string WithholdAction = "withhold";
 
     public static RouteGroupBuilder MapSourceApprovals(this RouteGroupBuilder api)
     {
@@ -60,6 +62,8 @@ public static class SourceApprovals
                     source.ApprovedReaders = source.Readers;
                     source.ApprovalEndedAt = null;
                     source.ApprovalEndedBy = null;
+                    source.WithheldAt = null; // what was out of the answers is back at once
+                    source.WithheldBy = null;
                     source.ReservedHosts = [.. source.ReservedHosts.Union(review.Hosts, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
                     source.OwnerAgreedBy = request.OwnerAgreedBy!.Trim();
                     source.OwnerAgreedOn = request.OwnerAgreedOn;
@@ -73,7 +77,7 @@ public static class SourceApprovals
                 }, ct), ct))
             .WithName("ApproveSource").WithSummary("Approve a closed source's hosts, method, readers and consent for 12 months; its hosts are then its own (platform admins)");
 
-        approval.MapPost("/end", async (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) =>
+        approval.MapPost("/end", async (Guid id, SourceApprovalEndRequest request, AdminContext admin, CancellationToken ct) =>
                 await SourceDto.LoadAsync(admin, await admin.WriteAsync(async attempt =>
                 {
                     var source = await ClosedAsync(admin, id, attempt);
@@ -87,6 +91,12 @@ public static class SourceApprovals
                     source.ApprovedUntil = admin.Now;
                     source.ApprovalEndedAt = admin.Now;
                     source.ApprovalEndedBy = admin.Actor;
+                    if (request.Withhold)
+                    {
+                        source.WithheldAt = admin.Now;
+                        source.WithheldBy = admin.Actor;
+                    }
+
                     source.UpdatedAt = admin.Now;
                     source.UpdatedBy = admin.Actor;
                     return new AdminChange<Source>(source, EndAction, AuditEntityTypes.Source, source.Id, before, SourceAudit.Of(source))
@@ -94,13 +104,37 @@ public static class SourceApprovals
                         DepartmentId = await SourceEndpoints.DepartmentOfAsync(admin, source, attempt), Classification = source.Classification,
                     };
                 }, ct), ct))
-            .WithName("EndSourceApproval").WithSummary("End a closed source's approval now: the crawl stops, and the content leaves the answers after 90 days (platform admins)");
+            .WithName("EndSourceApproval").WithSummary("End a closed source's approval now: the crawl stops, and the content leaves the answers after 90 days or, with withhold, at once (platform admins)");
+
+        // Afterwards: the approval has ended or run out, or there never was one, and the content still answers.
+        approval.MapPost("/withhold", async (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) =>
+                await SourceDto.LoadAsync(admin, await admin.WriteAsync(async attempt =>
+                {
+                    var source = await ClosedAsync(admin, id, attempt);
+                    admin.ExpectVersion(source, request.Version);
+                    RequireAnswering(source, admin.Now);
+                    if (source.ApprovedUntil > admin.Now)
+                    {
+                        throw AdminFaults.Of(AdminErrorCodes.ClosedApprovalInForce);
+                    }
+
+                    var before = SourceAudit.Of(source);
+                    source.WithheldAt = admin.Now;
+                    source.WithheldBy = admin.Actor;
+                    source.UpdatedAt = admin.Now;
+                    source.UpdatedBy = admin.Actor;
+                    return new AdminChange<Source>(source, WithholdAction, AuditEntityTypes.Source, source.Id, before, SourceAudit.Of(source))
+                    {
+                        DepartmentId = await SourceEndpoints.DepartmentOfAsync(admin, source, attempt), Classification = source.Classification,
+                    };
+                }, ct), ct))
+            .WithName("WithholdSource").WithSummary("Take the content of a closed source without an approval in force out of the answers now, until it is approved again (platform admins)");
 
         return api;
     }
 
     /// <summary>The approval as its row holds it.</summary>
-    internal static SourceApproval Of(Source source) => new(source.ApprovedHosts, source.ApprovedMethod, source.ApprovedReaders, source.ApprovedUntil);
+    internal static SourceApproval Of(Source source) => new(source.ApprovedHosts, source.ApprovedMethod, source.ApprovedReaders, source.ApprovedUntil, source.ClosedAt, source.WithheldAt);
 
     /// <summary>Where the source's approval stands now (<see cref="SourceApprovalStates"/>); null for an open source.</summary>
     internal static string? StateOf(Source source, DateTimeOffset now) => source.Closed ? Of(source).State(source.Settings, source.Readers, now) : null;
@@ -122,9 +156,17 @@ public static class SourceApprovals
     {
         if (source is not null && StateOf(source, now) == SourceApprovalStates.Withheld)
         {
-            throw AdminFaults.Of(AdminErrorCodes.ClosedNotApproved);
+            throw AdminFaults.Of(AdminErrorCodes.ClosedWithheld);
         }
     }
+
+    /// <summary>
+    /// The sources in <paramref name="collections"/> whose content is out of the answers, deleted ones too until their documents are purged: a
+    /// handful of rows, asked by the pages that show something made from documents. Each with the moment it left the answers.
+    /// </summary>
+    internal static async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> WithheldAsync(RagDbContext db, IReadOnlyCollection<Guid> collections, DateTimeOffset now, CancellationToken ct) =>
+        (await db.Sources.AsNoTracking().Where(s => s.Closed && collections.Contains(s.CollectionId)).ToListAsync(ct))
+        .Where(s => s.WithheldFrom <= now).ToDictionary(s => s.Id, s => s.WithheldFrom!.Value);
 
     /// <summary>
     /// A change of a closed source's settings: a host that is taken out needs no approval, and one that comes back does, so the approval keeps
@@ -136,9 +178,9 @@ public static class SourceApprovals
     /// <summary>The closed sources' hosts, read in the caller's transaction: a handful of rows, on the pages and writes of a source and on Home.</summary>
     internal static async Task<HostReservations> ReservationsAsync(RagDbContext db, CancellationToken ct) =>
         new((await db.Sources.AsNoTracking().Where(s => s.Closed)
-                .Select(s => new { s.Id, s.Settings, s.Readers, s.ApprovedHosts, s.ApprovedMethod, s.ApprovedReaders, s.ApprovedUntil, s.ReservedHosts, Deleted = s.DeletedAt != null })
+                .Select(s => new { s.Id, s.Settings, s.Readers, s.ApprovedHosts, s.ApprovedMethod, s.ApprovedReaders, s.ApprovedUntil, s.ClosedAt, s.WithheldAt, s.ReservedHosts, Deleted = s.DeletedAt != null })
                 .ToListAsync(ct))
-            .Select(s => new ClosedSourceRow(s.Id, s.Settings, s.Readers, new SourceApproval(s.ApprovedHosts, s.ApprovedMethod, s.ApprovedReaders, s.ApprovedUntil),
+            .Select(s => new ClosedSourceRow(s.Id, s.Settings, s.Readers, new SourceApproval(s.ApprovedHosts, s.ApprovedMethod, s.ApprovedReaders, s.ApprovedUntil, s.ClosedAt, s.WithheldAt),
                 s.ReservedHosts, s.Deleted)));
 
     /// <summary>
@@ -269,9 +311,19 @@ public sealed record SourceApproveRequest : AdminRequest
     public string? ConflictToken { get; init; }
 }
 
+/// <summary>The approval ends now; <see cref="Withhold"/>: the content leaves the answers now too, instead of after its 90 days.</summary>
+public sealed record SourceApprovalEndRequest : AdminRequest
+{
+    [Required]
+    public string? Version { get; init; }
+
+    public bool Withhold { get; init; }
+}
+
 /// <summary>
 /// A closed source's approval on its page. <see cref="State"/>: see <see cref="SourceApprovalStates"/>; everything about an approval is null
-/// until there was one. <see cref="NewHosts"/>: hosts of the source that wait for one. <see cref="Own"/>: given by whoever marked the source.
+/// until there was one. <see cref="WithheldFrom"/>: the day the content leaves the answers, or left them; <see cref="WithheldAt"/> when a platform
+/// admin took it out. <see cref="NewHosts"/>: hosts of the source that wait for one. <see cref="Own"/>: given by whoever marked the source.
 /// </summary>
 public sealed record SourceApprovalDto(string State, IReadOnlyList<string> Hosts, IReadOnlyList<string> NewHosts, string Method, DateTimeOffset? ApprovedAt, string? ApprovedBy,
     DateTimeOffset? Until, DateTimeOffset? WithheldFrom, DateTimeOffset? EndedAt, string? EndedBy, bool Own)
@@ -279,6 +331,12 @@ public sealed record SourceApprovalDto(string State, IReadOnlyList<string> Hosts
     public string? ApprovedByName { get; init; }
 
     public string? EndedByName { get; init; }
+
+    public DateTimeOffset? WithheldAt { get; init; }
+
+    public string? WithheldBy { get; init; }
+
+    public string? WithheldByName { get; init; }
 
     internal static SourceApprovalDto Of(Source source, IReadOnlyDictionary<string, string> names, DateTimeOffset now)
     {
@@ -288,6 +346,7 @@ public sealed record SourceApprovalDto(string State, IReadOnlyList<string> Hosts
             SourceApprovals.IsOwn(source))
         {
             ApprovedByName = names.Name(source.ApprovedBy), EndedByName = names.Name(source.ApprovalEndedBy),
+            WithheldAt = source.WithheldAt, WithheldBy = source.WithheldBy, WithheldByName = names.Name(source.WithheldBy),
         };
     }
 }

@@ -177,6 +177,9 @@ internal static class IngestionConfigModel
                     $"(num_nonnulls({approval}, \"ApprovalEndedAt\", \"ApprovalEndedBy\") = 0 AND cardinality(\"ApprovedHosts\") = 0) OR (\"Closed\" AND num_nulls({approval}) = 0 " +
                     "AND \"ApprovedUntil\" - \"ApprovedAt\" <= interval '367 days' AND num_nulls(\"ApprovalEndedAt\", \"ApprovalEndedBy\") <> 1 " +
                     "AND (\"ApprovalEndedAt\" IS NULL OR \"ApprovedUntil\" <= \"ApprovalEndedAt\"))");
+                // Taken out of the answers by a named admin, and never while an approval holds.
+                t.HasCheckConstraint("CK_Sources_Withheld",
+                    "num_nulls(\"WithheldAt\", \"WithheldBy\") <> 1 AND (\"WithheldAt\" IS NULL OR (\"Closed\" AND (\"ApprovedUntil\" IS NULL OR \"ApprovedUntil\" <= \"WithheldAt\")))");
                 t.HasCheckConstraint("CK_Sources_ReservedHosts", "\"ApprovedHosts\" <@ \"ReservedHosts\" AND (\"Closed\" OR cardinality(\"ReservedHosts\") = 0)");
             });
             e.Property(x => x.Id).ValueGeneratedNever();
@@ -197,6 +200,7 @@ internal static class IngestionConfigModel
             e.Property(x => x.ApprovedMethod).HasMaxLength(20);
             e.Property(x => x.ApprovedReaders).HasMaxLength(20);
             e.Property(x => x.ApprovalEndedBy).HasMaxLength(200);
+            e.Property(x => x.WithheldBy).HasMaxLength(200);
             e.Property(x => x.ApprovedHosts).HasDefaultValueSql("'{}'");
             e.Property(x => x.ReservedHosts).HasDefaultValueSql("'{}'");
             // Immutable: chunks copy the collection id (data-model §2.2).

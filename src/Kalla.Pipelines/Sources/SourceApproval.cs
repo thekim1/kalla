@@ -21,10 +21,10 @@ public static class SourceApprovalStates
     /// <summary>Approved, but not for what the source is now: a host, the method or who can read the pages is another.</summary>
     public const string Changed = "changed";
 
-    /// <summary>A platform admin ended it, or it ran out. The answers go on until <see cref="SourceApproval.WithheldFrom"/>.</summary>
+    /// <summary>A platform admin ended it, or it ran out. The answers go on until <see cref="SourceApproval.WithheldFrom"/>, as while it waits.</summary>
     public const string Ended = "ended";
 
-    /// <summary>Ended for so long that the content is out of the answers, until a platform admin approves the source again.</summary>
+    /// <summary>The content is out of the answers until a platform admin approves the source: for so long nobody has, or one took it out.</summary>
     public const string Withheld = "withheld";
 }
 
@@ -37,10 +37,15 @@ public static class SourceApprovalStates
 /// <param name="Method">How the site lets the crawler in, one of <see cref="SourceMethods"/>.</param>
 /// <param name="Readers">Who could read the site's pages when it was approved, one of the source's readers.</param>
 /// <param name="Until">The end; an approval that was ended early ends then. Null: never approved.</param>
-public sealed record SourceApproval(IReadOnlyList<string> Hosts, string? Method, string? Readers, DateTimeOffset? Until)
+/// <param name="ClosedAt">When the source was marked closed.</param>
+/// <param name="WithheldAt">When a platform admin took the content out of the answers; null: it leaves them by its date.</param>
+public sealed record SourceApproval(IReadOnlyList<string> Hosts, string? Method, string? Readers, DateTimeOffset? Until, DateTimeOffset? ClosedAt, DateTimeOffset? WithheldAt)
 {
-    /// <summary>When the content leaves the answers; null while it was never approved: the content it had before then goes on answering.</summary>
-    public DateTimeOffset? WithheldFrom => SourceApprovalTerms.WithheldAfter(Until);
+    /// <summary>When the content leaves the answers (<see cref="SourceApprovalTerms.WithheldFrom"/>).</summary>
+    public DateTimeOffset? WithheldFrom => SourceApprovalTerms.WithheldFrom(ClosedAt, Until, WithheldAt);
+
+    /// <summary>Whether the content is out of the answers.</summary>
+    public bool IsWithheld(DateTimeOffset now) => WithheldFrom <= now;
 
     /// <summary>The hosts of <paramref name="settings"/> that the approval doesn't cover.</summary>
     public IReadOnlyList<string> Uncovered(string settings) => [.. SourceHosts.Of(settings).Except(Hosts, StringComparer.Ordinal)];
@@ -50,8 +55,8 @@ public sealed record SourceApproval(IReadOnlyList<string> Hosts, string? Method,
     /// Any other answer to who can read the pages takes a new approval, a narrower one too: the approver saw this one.
     /// </summary>
     public string State(string settings, string? readers, DateTimeOffset now) =>
-        Until is not { } until ? SourceApprovalStates.Waiting
-        : WithheldFrom <= now ? SourceApprovalStates.Withheld
+        IsWithheld(now) ? SourceApprovalStates.Withheld
+        : Until is not { } until ? SourceApprovalStates.Waiting
         : until <= now ? SourceApprovalStates.Ended
         : Covers(settings, readers) ? SourceApprovalStates.Approved
         : SourceApprovalStates.Changed;

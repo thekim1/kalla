@@ -90,7 +90,7 @@ internal sealed class ClosedKit : IAsyncDisposable
         var from = (at ?? DateTimeOffset.UtcNow).ToUniversalTime();
         await Sql.ExecuteAsync(database.Connection(RagDatabase.Admin), """
             UPDATE config."Sources" SET "ApprovedAt" = $2, "ApprovedBy" = 'platform', "ApprovedUntil" = $3, "ApprovedHosts" = $4, "ApprovedMethod" = 'server-address',
-                "ApprovedReaders" = 'everyone', "ApprovalEndedAt" = NULL, "ApprovalEndedBy" = NULL,
+                "ApprovedReaders" = 'everyone', "ApprovalEndedAt" = NULL, "ApprovalEndedBy" = NULL, "WithheldAt" = NULL, "WithheldBy" = NULL,
                 "ReservedHosts" = ARRAY(SELECT DISTINCT unnest("ReservedHosts" || $4) ORDER BY 1) WHERE "Id" = $1
             """, seed.SourceId, from, (until ?? from.AddMonths(12)).ToUniversalTime(), hosts);
     }

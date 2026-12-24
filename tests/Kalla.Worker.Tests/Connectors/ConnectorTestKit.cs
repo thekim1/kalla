@@ -72,7 +72,7 @@ internal sealed class FixedReservations : IHostReservationSource
     /// <summary>A closed source whose <paramref name="hosts"/> are approved for a year (or until <paramref name="until"/>) and reserved.</summary>
     public static ClosedSourceRow Approved(Guid sourceId, IReadOnlyList<string> hosts, DateTimeOffset? until = null) =>
         new(sourceId, JsonSerializer.Serialize(new { startUrls = hosts.Select(h => $"https://{h}/") }), "everyone",
-            new SourceApproval(hosts, SourceMethods.ServerAddress, "everyone", until ?? DateTimeOffset.UtcNow.AddYears(1)), hosts, Deleted: false);
+            new SourceApproval(hosts, SourceMethods.ServerAddress, "everyone", until ?? DateTimeOffset.UtcNow.AddYears(1), DateTimeOffset.UtcNow.AddDays(-1), null), hosts, Deleted: false);
 }
 
 /// <summary>A scanner with a scripted verdict, counting scans.</summary>

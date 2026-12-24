@@ -65,6 +65,8 @@ internal sealed partial class StagePreview(
     public const string LimitDocuments = "preview.limit_documents";
     public const string CollectionUnknown = "preview.collection_unknown";
     public const string SourceUnknown = "preview.source_unknown";
+    /// <summary>The source's content left the answers while the preview waited: its text is made into nothing more.</summary>
+    public const string SourceWithheld = "source.withheld";
     public const string DocumentUnknown = "preview.document_unknown";
     public const string UploadUnknown = "preview.upload_unknown";
     public const string DeadlineReached = "preview.deadline";
@@ -95,6 +97,11 @@ internal sealed partial class StagePreview(
         if (payload.SourceId is { } sourceId && (source = await sources.GetAsync(sourceId, cancellationToken)) is null)
         {
             return new JobResult.FatalError(SourceUnknown);
+        }
+
+        if (source?.Approval?.IsWithheld(time.GetUtcNow()) == true)
+        {
+            return new JobResult.FatalError(SourceWithheld);
         }
 
         PipelineRun pipeline;

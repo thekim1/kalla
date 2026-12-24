@@ -10,6 +10,8 @@ using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Handbook;
 using Kalla.AdminApi.Home;
+using Kalla.AdminApi.Sources;
+using Kalla.Infrastructure.Persistence;
 
 namespace Kalla.AdminApi.Collections;
 
@@ -105,10 +107,16 @@ public static class EvaluationEndpoints
                     query = query.Where(x => x.State == state);
                 }
 
+                var withheld = await SourceApprovals.WithheldAsync(admin.Db, [id], admin.Now, ct);
                 if (!string.IsNullOrWhiteSpace(q))
                 {
                     var pattern = Like.Contains(q.Trim());
-                    query = query.Where(x => EF.Functions.ILike(x.Question, pattern, Like.EscapeCharacter));
+                    Guid[] sources = [.. withheld.Keys];
+                    var documents = admin.Db.Documents.AsNoTracking();
+                    // Nothing is said of a text that isn't shown: a search doesn't find it either (QuestionTexts).
+                    query = query.Where(x => EF.Functions.ILike(x.Question, pattern, Like.EscapeCharacter)
+                        && (x.Layer != EvaluationLayers.Generated || x.ExpectedDocumentIds.Length == 0
+                            || (documents.Any(d => x.ExpectedDocumentIds.Contains(d.Id)) && !documents.Any(d => x.ExpectedDocumentIds.Contains(d.Id) && sources.Contains(d.SourceId)))));
                 }
 
                 if (after is { } last)
@@ -120,7 +128,8 @@ public static class EvaluationEndpoints
                 var rows = await query.OrderBy(x => x.Id).Take(take + 1)
                     .Select(x => new EvaluationQuestionDto(x.Id, x.Layer, x.State, x.Question, x.ExpectedAnswer, x.ExpectedDocumentIds, x.Origin, x.CreatedBy, x.RetiredAt))
                     .ToListAsync(ct);
-                return KeysetPage.From(rows, take, x => x.Id);
+                var texts = await QuestionTexts.ReadAsync(admin.Db, withheld, rows.SelectMany(r => r.ExpectedDocumentIds), ct);
+                return KeysetPage.From([.. rows.Select(texts.Shown)], take, x => x.Id);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListEvaluationQuestions").WithSummary("The set's questions (keyset; layer, state, q)");
 
@@ -231,10 +240,16 @@ public static class EvaluationEndpoints
                                      join q in admin.Db.EvaluationQuestions.AsNoTracking() on r.QuestionId equals q.Id
                                      where r.RunId == runId
                                      orderby q.Question
-                                     select new { r.QuestionId, q.Question, q.Layer, r.ExpectedRank, r.Hit, r.Coverage, r.BestDistance, r.BestKeywordScore })
+                                     select new { r.QuestionId, q.Question, q.Layer, q.ExpectedDocumentIds, r.ExpectedRank, r.Hit, r.Coverage, r.BestDistance, r.BestKeywordScore })
                     .ToListAsync(ct);
-                return results.Select(r => new EvaluationResultDto(r.QuestionId, r.Question, r.Layer, r.ExpectedRank, previous.GetValueOrDefault(r.QuestionId), r.Hit, r.Coverage,
-                    r.BestDistance, r.BestKeywordScore)).ToList();
+                var collections = await admin.Db.EvaluationSets.AsNoTracking().Where(s => s.Id == run.SetId).Select(s => s.CollectionId).ToListAsync(ct);
+                var texts = await QuestionTexts.ReadAsync(admin.Db, await SourceApprovals.WithheldAsync(admin.Db, collections, admin.Now, ct),
+                    results.SelectMany(r => r.ExpectedDocumentIds), ct);
+                // Those without their text last, in no order that tells of it.
+                return results.Select(r => (Result: r, Shown: texts.ShowsQuestion(r.Layer, r.ExpectedDocumentIds)))
+                    .OrderBy(r => !r.Shown).ThenBy(r => r.Shown ? Guid.Empty : r.Result.QuestionId).Select(x => (r: x.Result, x.Shown))
+                    .Select(x => new EvaluationResultDto(x.r.QuestionId, x.Shown ? x.r.Question : null, x.r.Layer, x.r.ExpectedRank, previous.GetValueOrDefault(x.r.QuestionId), x.r.Hit, x.r.Coverage,
+                    x.r.BestDistance, x.r.BestKeywordScore)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListEvaluationResults").WithSummary("A run's per-question ranks with the compared run's rank");
 
@@ -384,6 +399,17 @@ public static class EvaluationEndpoints
                 {
                     throw AdminFaults.Of(AdminErrorCodes.QuestionNotHuman);
                 }
+
+                if (action == QuestionAction.Update)
+                {
+                    // Its expected answer isn't shown, so a change would write over what nobody saw.
+                    var expected = await admin.Db.EvaluationQuestions.AsNoTracking().Where(q => q.Id == questionId).Select(q => q.ExpectedDocumentIds).SingleAsync(attempt);
+                    var texts = await QuestionTexts.ReadAsync(admin.Db, await SourceApprovals.WithheldAsync(admin.Db, [id], admin.Now, attempt), expected, attempt);
+                    if (texts.IsWithheld(expected))
+                    {
+                        throw AdminFaults.Of(AdminErrorCodes.ClosedWithheld);
+                    }
+                }
             }
 
             // Commands carry no order: a second edit while one for the same question waits could apply first (#189 review).
@@ -435,8 +461,42 @@ public sealed record EvaluationTrendLayerDto(string Layer, int Questions, decima
 
 public sealed record EvaluationOverview(bool HasSet, IReadOnlyList<QuestionCount> Questions, IReadOnlyList<EvaluationRunDto> LatestRuns);
 
-public sealed record EvaluationQuestionDto(Guid Id, string Layer, string State, string Question, string? ExpectedAnswer, IReadOnlyList<Guid> ExpectedDocumentIds,
-    string? Origin, string? CreatedBy, DateTimeOffset? RetiredAt);
+/// <summary>
+/// A question of the set. <see cref="Withheld"/>: its document is out of the answers, so the expected answer is left out, and the question too
+/// (null) when it was generated from the document (<see cref="QuestionTexts"/>).
+/// </summary>
+public sealed record EvaluationQuestionDto(Guid Id, string Layer, string State, string? Question, string? ExpectedAnswer, IReadOnlyList<Guid> ExpectedDocumentIds,
+    string? Origin, string? CreatedBy, DateTimeOffset? RetiredAt)
+{
+    public bool Withheld { get; init; }
+}
+
+/// <summary>
+/// What is shown of test questions whose document is out of the answers (Decisions "Sources that need a sign-in"): the expected answer says
+/// what the document says, and a generated question was made from it. A question that somebody wrote is that person's own. A generated question
+/// whose document has been purged isn't shown either: whose document it was can't be told any more.
+/// </summary>
+internal sealed class QuestionTexts(IReadOnlySet<Guid> known, IReadOnlySet<Guid> withheld)
+{
+    public static async Task<QuestionTexts> ReadAsync(RagDbContext db, IReadOnlyDictionary<Guid, DateTimeOffset> sources, IEnumerable<Guid> documents, CancellationToken ct)
+    {
+        Guid[] ids = [.. documents.Distinct()];
+        var rows = ids.Length == 0 ? [] : await db.Documents.AsNoTracking().Where(d => ids.Contains(d.Id)).Select(d => new { d.Id, d.SourceId }).ToListAsync(ct);
+        return new(rows.Select(r => r.Id).ToHashSet(), rows.Where(r => sources.ContainsKey(r.SourceId)).Select(r => r.Id).ToHashSet());
+    }
+
+    public bool IsWithheld(IReadOnlyList<Guid> expected) => expected.Any(withheld.Contains);
+
+    public bool ShowsQuestion(string layer, IReadOnlyList<Guid> expected) =>
+        layer != EvaluationLayers.Generated || expected.Count == 0 || (expected.Any(known.Contains) && !IsWithheld(expected));
+
+    public EvaluationQuestionDto Shown(EvaluationQuestionDto question)
+    {
+        var shown = ShowsQuestion(question.Layer, question.ExpectedDocumentIds);
+        return shown && !IsWithheld(question.ExpectedDocumentIds) ? question
+            : question with { Question = shown ? question.Question : null, ExpectedAnswer = null, Withheld = true };
+    }
+}
 
 /// <summary>
 /// A run. <see cref="Candidate"/> marks an on-demand run under unsaved settings; <see cref="ThresholdProposal"/> is the
@@ -469,7 +529,8 @@ public sealed record GenerationForecast(
 /// <summary>The generation job: enqueued now, or the one already queued or running; with the forecast it was started on.</summary>
 public sealed record EvaluationGenerationStarted(Guid JobId, bool AlreadyQueued, GenerationForecast Forecast);
 
-public sealed record EvaluationResultDto(Guid QuestionId, string Question, string Layer, int? Rank, int? PreviousRank, bool? Hit, string? Coverage, float? BestDistance,
+/// <summary>One question's figures; <see cref="Question"/> null: generated from a document that is out of the answers (<see cref="QuestionTexts"/>).</summary>
+public sealed record EvaluationResultDto(Guid QuestionId, string? Question, string Layer, int? Rank, int? PreviousRank, bool? Hit, string? Coverage, float? BestDistance,
     float? BestKeywordScore);
 
 /// <summary>The command enqueued; the worker writes the question (poll <c>GET /api/jobs/{jobId}</c> or the questions).</summary>

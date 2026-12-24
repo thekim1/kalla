@@ -15,7 +15,10 @@ public sealed class HostReservationsTests
 
     private const string Staff = """{"startUrls":["https://staff.example/"]}""";
 
-    private static SourceApproval Approval(params string[] hosts) => new(hosts, SourceMethods.ServerAddress, SourceReaders.Everyone, SourceApprovalTerms.EndOf(At));
+    private static SourceApproval Approval(params string[] hosts) => new(hosts, SourceMethods.ServerAddress, SourceReaders.Everyone, SourceApprovalTerms.EndOf(At), At.AddDays(-10), null);
+
+    /// <summary>Marked closed at <see cref="At"/>, and approved by nobody.</summary>
+    private static SourceApproval Never { get; } = new([], null, null, null, At, null);
 
     private static ClosedSourceRow Row(string settings = Staff, SourceApproval? approval = null, string[]? reserved = null, Guid? id = null, bool deleted = false,
         string readers = SourceReaders.Everyone)
@@ -44,12 +47,37 @@ public sealed class HostReservationsTests
     }
 
     [Fact]
+    public void The_content_leaves_the_answers_by_one_rule_ninety_days_after_the_mark_or_the_end_or_when_it_is_taken_out()
+    {
+        string State(SourceApproval approval, DateTimeOffset now) => approval.State(Staff, SourceReaders.Everyone, now);
+        SourceApprovalTerms.WithheldFrom(null, null, null).ShouldBeNull(); // an open source has no such day
+
+        // Never approved: from the mark.
+        Never.WithheldFrom.ShouldBe(At.AddDays(90));
+        State(Never, At.AddDays(90).AddTicks(-1)).ShouldBe(SourceApprovalStates.Waiting);
+        State(Never, At.AddDays(90)).ShouldBe(SourceApprovalStates.Withheld);
+
+        // Approved once: from the approval's end, whenever the source was marked.
+        var until = SourceApprovalTerms.EndOf(At);
+        Approval("staff.example").WithheldFrom.ShouldBe(until.AddDays(90));
+        (Approval("staff.example") with { ClosedAt = At.AddYears(-3) }).WithheldFrom.ShouldBe(until.AddDays(90));
+
+        // Taken out: from that moment, in each state it can be chosen in.
+        foreach (var approval in new[] { Never with { WithheldAt = At.AddDays(3) }, Approval("staff.example") with { Until = At.AddDays(3), WithheldAt = At.AddDays(3) }, Approval("staff.example") with { Until = At, WithheldAt = At.AddDays(3) } })
+        {
+            approval.WithheldFrom.ShouldBe(At.AddDays(3));
+            approval.IsWithheld(At.AddDays(3).AddTicks(-1)).ShouldBeFalse();
+            State(approval, At.AddDays(3)).ShouldBe(SourceApprovalStates.Withheld);
+        }
+    }
+
+    [Fact]
     public void An_approval_holds_for_what_it_was_given_for_and_never_given_there_is_none()
     {
         var two = """{"startUrls":["https://staff.example/"],"extraHosts":["files.example"]}""";
         string State(SourceApproval approval, string settings, string? readers = SourceReaders.Everyone) => approval.State(settings, readers, At);
 
-        State(new SourceApproval([], null, null, null), Staff).ShouldBe(SourceApprovalStates.Waiting);
+        State(Never, Staff).ShouldBe(SourceApprovalStates.Waiting);
         State(Approval("staff.example"), two).ShouldBe(SourceApprovalStates.Changed); // another host
         Approval("staff.example").Uncovered(two).ShouldBe(["files.example"]);
         State(Approval("files.example", "staff.example"), Staff).ShouldBe(SourceApprovalStates.Approved); // one taken out
@@ -72,13 +100,19 @@ public sealed class HostReservationsTests
     [InlineData("räksmörgås.example", true)]
     [InlineData("xn--rksmrgs-5wao1o.example", true)]
     [InlineData("RÄKSMÖRGÅS.example", true)]
+    [InlineData("min_sidå.example", true)]
+    [InlineData("MIN_SIDÅ.example", true)]
+    [InlineData("xn--min_sid-kxa.example", true)]
+    [InlineData("www.min_sidå.example", true)]
+    [InlineData("a_b.example", true)]
+    [InlineData("min_sida.example", false)]
     [InlineData("10.1.2.3", true)]
     [InlineData("[::ffff:10.1.2.3]", true)]
     [InlineData("[2001:db8:0:0::1]", true)]
     [InlineData("[2001:db8::2]", false)]
     public void A_reserved_host_is_the_same_in_every_form_and_no_other_name(string host, bool reserved)
     {
-        var settings = """{"startUrls":["https://staff.example:8443/","https://räksmörgås.example/","http://10.1.2.3/","http://[2001:DB8::1]/"]}""";
+        var settings = """{"startUrls":["https://staff.example:8443/","https://räksmörgås.example/","https://min_sidå.example/","https://A_b.example/","http://10.1.2.3/","http://[2001:DB8::1]/"]}""";
         var reservations = new HostReservations([Row(settings)]);
 
         reservations.IsReserved(host).ShouldBe(reserved);
@@ -118,7 +152,7 @@ public sealed class HostReservationsTests
         var pay = """{"startUrls":["https://pay.example/"]}""";
         var reservations = new HostReservations(
         [
-            Row(), Row(pay, id: other), Row(id: waiting, approval: new SourceApproval([], null, null, null)),
+            Row(), Row(pay, id: other), Row(id: waiting, approval: Never),
         ]);
         string? Refusal(string host, Asker asker, bool page = true, DateTimeOffset? now = null) => reservations.Refusal(host, asker, page, now ?? At);
 

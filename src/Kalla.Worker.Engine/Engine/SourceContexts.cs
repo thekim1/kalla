@@ -99,7 +99,8 @@ public sealed class SourceContexts(JobDatabase database, ILoggerFactory loggers)
     private const string SourceSql = """
         SELECT s."Id", s."Type", s."Classification", s."Settings"::text, s."State" = 'active' AND s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL,
                c."Id", c."Classification", c."DepartmentId", c."EmbeddingProfileId", p."Id", p."PublishedVersionId", c."GatewayKeyId",
-               s."Closed", s."Readers", s."ApprovedAt", s."ApprovedHosts", s."ApprovedMethod", s."ApprovedReaders", s."ApprovedUntil"
+               s."Closed", s."Readers", s."ApprovedAt", s."ApprovedHosts", s."ApprovedMethod", s."ApprovedReaders", s."ApprovedUntil",
+               s."ClosedAt", s."WithheldAt"
         FROM config."Sources" s
         JOIN config."Collections" c ON c."Id" = s."CollectionId"
         JOIN config."Pipelines" p ON p."Id" = s."PipelineId"
@@ -132,7 +133,8 @@ public sealed class SourceContexts(JobDatabase database, ILoggerFactory loggers)
             Readers = Db.String(reader, 13),
             ApprovedAt = Db.Nullable<DateTimeOffset>(reader, 14),
             Approval = reader.GetBoolean(12)
-                ? new SourceApproval(reader.GetFieldValue<string[]>(15), Db.String(reader, 16), Db.String(reader, 17), Db.Nullable<DateTimeOffset>(reader, 18))
+                ? new SourceApproval(reader.GetFieldValue<string[]>(15), Db.String(reader, 16), Db.String(reader, 17), Db.Nullable<DateTimeOffset>(reader, 18),
+                    Db.Nullable<DateTimeOffset>(reader, 19), Db.Nullable<DateTimeOffset>(reader, 20))
                 : null,
         };
     }

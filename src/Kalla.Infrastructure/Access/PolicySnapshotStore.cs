@@ -169,12 +169,12 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         var sources = new Dictionary<Guid, List<SourceEntry>>();
         var demote = new Dictionary<Guid, string>();
         await ReadAsync(connection, transaction, """
-            SELECT "CollectionId", "Id", "DemoteRules"::text, "ApprovedUntil" FROM config."Sources" WHERE "DeletedAt" IS NULL
+            SELECT "CollectionId", "Id", "DemoteRules"::text, "ClosedAt", "ApprovedUntil", "WithheldAt" FROM config."Sources" WHERE "DeletedAt" IS NULL
             """, r =>
         {
             var collection = r.GetGuid(0);
             (sources.TryGetValue(collection, out var list) ? list : sources[collection] = []).Add(
-                new SourceEntry(r.GetGuid(1), SourceApprovalTerms.WithheldAfter(r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3))));
+                new SourceEntry(r.GetGuid(1), SourceApprovalTerms.WithheldFrom(At(r, 3), At(r, 4), At(r, 5))));
             if (!r.IsDBNull(2) && r.GetString(2) is { Length: > 0 } rules && rules != "null")
             {
                 demote[r.GetGuid(1)] = rules;
@@ -304,6 +304,8 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         return ToolCatalog.Empty with { Skills = skills, SkillVersions = versions };
     }
+
+    private static DateTimeOffset? At(NpgsqlDataReader reader, int column) => reader.IsDBNull(column) ? null : reader.GetFieldValue<DateTimeOffset>(column);
 
     internal static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
         CancellationToken cancellationToken)

@@ -717,11 +717,12 @@ public sealed record SourceAudit(
     Guid Id, Guid CollectionId, string Type, string Name, string Classification, string Settings, string? Schedule, Guid PipelineId, bool ContainsThirdPartyText,
     string State, bool Closed, string? Readers, DateTimeOffset? ClosedAt, string? ClosedBy, string? OwnerAgreedBy, DateOnly? OwnerAgreedOn,
     DateTimeOffset? ApprovedAt, string? ApprovedBy, DateTimeOffset? ApprovedUntil, IReadOnlyList<string> ApprovedHosts, string? ApprovedMethod, string? ApprovedReaders,
-    DateTimeOffset? ApprovalEndedAt, string? ApprovalEndedBy)
+    DateTimeOffset? ApprovalEndedAt, string? ApprovalEndedBy, DateTimeOffset? WithheldAt, string? WithheldBy)
 {
     public static SourceAudit Of(Source s) => new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.Settings, s.Schedule, s.PipelineId,
         s.ContainsThirdPartyText, s.State, s.Closed, s.Readers, s.ClosedAt, s.ClosedBy, s.OwnerAgreedBy, s.OwnerAgreedOn,
-        s.ApprovedAt, s.ApprovedBy, s.ApprovedUntil, [.. s.ApprovedHosts], s.ApprovedMethod, s.ApprovedReaders, s.ApprovalEndedAt, s.ApprovalEndedBy);
+        s.ApprovedAt, s.ApprovedBy, s.ApprovedUntil, [.. s.ApprovedHosts], s.ApprovedMethod, s.ApprovedReaders, s.ApprovalEndedAt, s.ApprovalEndedBy,
+        s.WithheldAt, s.WithheldBy);
 }
 
 /// <summary>

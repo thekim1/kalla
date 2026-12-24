@@ -112,7 +112,7 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
     private static readonly string[] WorkerAssistantColumns =
         ["config.PublishedAssistantVersions.AssistantId", "config.PublishedAssistantVersions.CollectionLinks", "config.Assistants.Id", "config.Assistants.State"];
 
-    private static readonly string[] ApiSourceColumns = ["Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed", "ApprovedUntil"];
+    private static readonly string[] ApiSourceColumns = ["Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules", "Closed", "ClosedAt", "ApprovedUntil", "WithheldAt"];
 
     /// <summary>data-model §1.2: the citation and download columns of a document (knowledge design §3.5), an attachment's parent (§10.3).</summary>
     private static readonly string[] ApiDocumentColumns =

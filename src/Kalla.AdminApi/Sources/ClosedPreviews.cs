@@ -60,7 +60,7 @@ internal static class ClosedPreviews
 
     /// <summary>
     /// Whether <paramref name="job"/> shows something of a closed source: it was for one, or its addresses are on a host that is one's now.
-    /// Refuses a caller who isn't an administrator of the department of each. Returns that source, for the audit log; null for a job of open ones.
+    /// Refuses a caller who isn't an administrator of the department of each, and everyone while the content is out of the answers. Returns that source, for the audit log; null for a job of open ones.
     /// </summary>
     public static async Task<Guid?> CheckReadAsync(AdminContext admin, Job job, CancellationToken ct)
     {
@@ -83,11 +83,18 @@ internal static class ClosedPreviews
         // A deleted source still holds its hosts, and its department still owns what was shown of them.
         var collections = CollectionEndpoints.Scoped(admin).Select(c => c.Id);
         var own = admin.Holds(AdminPolicies.Manage)
-            ? (await admin.Db.Sources.AsNoTracking().Where(s => s.Closed && collections.Contains(s.CollectionId)).Select(s => s.Id).ToListAsync(ct)).ToHashSet()
+            ? (await admin.Db.Sources.AsNoTracking().Where(s => s.Closed && collections.Contains(s.CollectionId)).ToListAsync(ct)).ToDictionary(s => s.Id)
             : [];
-        return (!closed || own.Contains(sourceId!.Value)) && reserved.TrueForAll(h => reservations.HoldersOf(h).Any(own.Contains))
-            ? closed ? sourceId : reservations.HoldersOf(reserved[0]).First(own.Contains)
-            : throw AdminFaults.Of(AdminErrorCodes.ClosedPreviewManageOnly);
+        if ((closed && !own.ContainsKey(sourceId!.Value)) || !reserved.TrueForAll(h => reservations.HoldersOf(h).Any(own.ContainsKey)))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.ClosedPreviewManageOnly);
+        }
+
+        // Text of the site, stored before the day: as the site's own pages, it is shown while a source of it answers.
+        bool Answers(Guid holder) => own.TryGetValue(holder, out var source) && !(source.WithheldFrom <= admin.Now);
+        return (!closed || Answers(sourceId!.Value)) && reserved.TrueForAll(h => reservations.HoldersOf(h).Any(Answers))
+            ? closed ? sourceId : reservations.HoldersOf(reserved[0]).First(Answers)
+            : throw AdminFaults.Of(AdminErrorCodes.ClosedWithheld);
     }
 
     /// <summary>The source and the hosts a preview's payload names: its addresses, a checked form's settings with their sitemaps, or a sampled host.</summary>

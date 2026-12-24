@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261224160226_SourceApprovals")]
+    [Migration("20261224220348_SourceApprovals")]
     partial class SourceApprovals
     {
         /// <inheritdoc />
@@ -4754,6 +4754,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<DateTimeOffset?>("WithheldAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WithheldBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CollectionId");
@@ -4775,6 +4782,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Sources_State", "\"State\" IN ('active', 'paused')");
 
                             t.HasCheckConstraint("CK_Sources_Type", "\"Type\" IN ('url-list', 'crawl', 'upload')");
+
+                            t.HasCheckConstraint("CK_Sources_Withheld", "num_nulls(\"WithheldAt\", \"WithheldBy\") <> 1 AND (\"WithheldAt\" IS NULL OR (\"Closed\" AND (\"ApprovedUntil\" IS NULL OR \"ApprovedUntil\" <= \"WithheldAt\")))");
                         });
                 });
 
