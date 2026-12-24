@@ -369,7 +369,7 @@ public sealed class IndexWriter(JobDatabase database)
     private static async Task SupersedeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid? previous, Guid chunkSetId, DateTimeOffset at,
         CancellationToken cancellationToken)
     {
-        // A set of a level the document has left is deleted instead (LeftSetsSql, after the pointer has moved).
+        // A set of a level the document has left is deleted besides, once the pointer has moved (LeftSetsSql).
         if (previous is { } old && old != chunkSetId)
         {
             await ExecuteAsync(connection, transaction, SupersedeSetSql, cancellationToken, Db.P(old), Db.P(at));

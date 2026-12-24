@@ -34,10 +34,12 @@ internal sealed class UploadSource(
     JobDatabase database,
     TimeProvider time)
 {
-    // The slots with a document at another level than the source's: the file's own, or an attachment of the e-mail in it.
+    // The slots with a document at another level than the source's, or whose answering copy is: the file's own, or an attachment of the
+    // e-mail in it.
     private const string BehindSql = """
-        SELECT "CanonicalIdentity" FROM content."Documents"
-         WHERE "SourceId" = $1 AND "Classification" <> $2 AND "DeletedAt" IS NULL AND "CanonicalIdentity" LIKE 'upload:%'
+        SELECT d."CanonicalIdentity" FROM content."Documents" d
+         WHERE d."SourceId" = $1 AND d."DeletedAt" IS NULL AND d."CanonicalIdentity" LIKE 'upload:%'
+           AND (d."Classification" <> $2 OR EXISTS (SELECT 1 FROM content."ChunkSets" s WHERE s."Id" = d."LiveChunkSetId" AND s."Classification" <> $2))
         """;
 
     private const string LevelSql = """UPDATE content."Uploads" SET "Classification" = $2 WHERE "Id" = $1 AND "Classification" <> $2""";
