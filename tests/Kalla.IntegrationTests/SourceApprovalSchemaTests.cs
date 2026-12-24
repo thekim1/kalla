@@ -23,7 +23,7 @@ namespace Kalla.IntegrationTests;
 [Collection(RagDatabaseGroup.Name)]
 public sealed class SourceApprovalSchemaTests(RagDatabaseFixture database)
 {
-    private const string Before = "20261223232616_SourceLevelChange";
+    private const string Before = "20261224143422_ChunkSetsByContent";
     private const string Closed =
         "\"Closed\" = true, \"Readers\" = 'everyone', \"ClosedAt\" = now(), \"ClosedBy\" = 'admin', \"OwnerAgreedBy\" = 'Site owner', \"OwnerAgreedOn\" = current_date";
 

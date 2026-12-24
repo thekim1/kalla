@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261224151220_SourceApprovals")]
+    [Migration("20261224160226_SourceApprovals")]
     partial class SourceApprovals
     {
         /// <inheritdoc />
@@ -1105,6 +1105,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmbeddingProfileId");
 
                     b.HasIndex("SupersededAt");
+
+                    b.HasIndex("ContentHash", "Classification");
 
                     b.HasIndex(new[] { "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "ParseRuleKey", "Classification" }, "IX_ChunkSets_Key")
                         .IsUnique();
