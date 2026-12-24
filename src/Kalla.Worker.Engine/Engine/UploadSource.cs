@@ -39,8 +39,6 @@ internal sealed class UploadSource(
 {
     private const string LevelSql = """UPDATE content."Uploads" SET "Classification" = $2 WHERE "Id" = $1 AND "Sha256" = $3 AND "Classification" <> $2""";
 
-    private const string ReclaimSql = """DELETE FROM content."BlobTombstones" WHERE "Key" = $1""";
-
     private const string DeletedLevelSql = """
         UPDATE content."Uploads" SET "Classification" = $2 WHERE "SourceId" = $1 AND "DeletedAt" IS NOT NULL AND "Classification" <> $2
         """;
@@ -198,12 +196,7 @@ internal sealed class UploadSource(
     /// </summary>
     private async Task<bool> ReclaimAsync(BlobKey key, CancellationToken cancellationToken)
     {
-        await using (var connection = await database.OpenAsync(cancellationToken))
-        await using (var command = new NpgsqlCommand(ReclaimSql, connection) { Parameters = { Db.P(key.Value) } })
-        {
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
+        await SourceLevels.ReclaimAsync(database, key, cancellationToken);
         return await blobs.ExistsAsync(key, cancellationToken);
     }
 

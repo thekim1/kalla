@@ -284,8 +284,9 @@ internal sealed class ProcessingSegment(
             DetectKey = detectKey,
             StopBeforeParserRoute = !isParseJob,
             Progress = parseKey => isParseJob
-                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey, UnfinishedAsync), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level))
+                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey, UnfinishedAsync), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level, ReclaimAsync))
                 : null,
+            PartsStored = (parsed, ct) => isParseJob ? PartsStoredAsync(document, parsed, ct) : Task.FromResult(true),
             RequestId = document.CurrentExecutionId?.ToString("N") ?? Guid.CreateVersion7().ToString("N"),
         };
 
@@ -313,6 +314,36 @@ internal sealed class ProcessingSegment(
     private Task UnfinishedAsync(string prefix, CancellationToken cancellationToken) =>
         database is null ? Task.CompletedTask
             : SourceLevels.TombstoneAsync(database, [prefix], UnfinishedParse, (time ?? TimeProvider.System).GetUtcNow(), cancellationToken);
+
+    private Task ReclaimAsync(BlobKey key, CancellationToken cancellationToken) =>
+        database is null ? Task.CompletedTask : SourceLevels.ReclaimAsync(database, key, cancellationToken);
+
+    /// <summary>
+    /// Whether the store has the attachments of an e-mail whose parse comes from the cache: those that never became documents are removed after a
+    /// while (<see cref="UnusedRaw"/>), and the commit asks for each of them again. One whose attachments become no documents needs none.
+    /// </summary>
+    private async Task<bool> PartsStoredAsync(DocumentRow document, ParsedDocument parsed, CancellationToken cancellationToken)
+    {
+        if (AttachmentChildren.DepthOf(document.CanonicalIdentity) >= AttachmentChildren.MaxDepth)
+        {
+            return true;
+        }
+
+        foreach (var part in parsed.Attachments ?? [])
+        {
+            if (part.Sha256 is { } sha256)
+            {
+                var key = RawAttachmentBlobs.Key(document.Classification, sha256);
+                await ReclaimAsync(key, cancellationToken);
+                if (!await blobs.ExistsAsync(key, cancellationToken))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
 
     private async Task<string> ParserBuildAsync(CancellationToken cancellationToken) =>
         parserBuild is null || converter is null

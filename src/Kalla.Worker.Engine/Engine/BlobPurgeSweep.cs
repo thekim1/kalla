@@ -228,7 +228,7 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
     }
 
     /// <summary>The 32-byte hash a key segment starts with (<c>{hex}</c>, <c>{hex}.json.gz</c>, <c>{hex}.links.json.gz</c>), or null.</summary>
-    private static byte[]? Hash(string segment)
+    internal static byte[]? Hash(string segment)
     {
         var dot = segment.IndexOf('.', StringComparison.Ordinal);
         var hex = dot < 0 ? segment : segment[..dot];

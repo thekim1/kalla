@@ -233,6 +233,9 @@ internal static class AttachmentChildren
         return await documents.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>How deep in e-mails the document of <paramref name="identity"/> lies: 0 for an uploaded or crawled one.</summary>
+    public static int DepthOf(string identity) => identity.Split("#att/").Length - 1;
+
     public static string Identity(string parentIdentity, int ordinal) =>
         string.Create(CultureInfo.InvariantCulture, $"{parentIdentity}#att/{ordinal}");
 }

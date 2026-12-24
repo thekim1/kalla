@@ -136,7 +136,14 @@ public sealed partial class UnusedUploads(JobDatabase database, IBlobStore blobs
             unused.AddRange(manifests);
         }
 
-        foreach (var batch in inUse.Chunk(BatchSize))
+        return await MarkAsync(connection, inUse, unused, UnusedReason, time.GetUtcNow(), cancellationToken);
+    }
+
+    /// <summary>Tombstones the files that are not used, and takes the tombstones of those that are; returns how many were tombstoned.</summary>
+    internal static async Task<long> MarkAsync(NpgsqlConnection connection, IEnumerable<string> used, IEnumerable<string> unused, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        foreach (var batch in used.Chunk(BatchSize))
         {
             await using var command = new NpgsqlCommand(UsedAgainSql, connection) { Parameters = { Db.P(batch) } };
             await command.ExecuteNonQueryAsync(cancellationToken);
@@ -145,7 +152,7 @@ public sealed partial class UnusedUploads(JobDatabase database, IBlobStore blobs
         long total = 0;
         foreach (var batch in unused.Chunk(BatchSize))
         {
-            await using var command = new NpgsqlCommand(TombstoneSql, connection) { Parameters = { Db.P(batch), Db.P(Db.Utc(time.GetUtcNow())), Db.P(UnusedReason) } };
+            await using var command = new NpgsqlCommand(TombstoneSql, connection) { Parameters = { Db.P(batch), Db.P(Db.Utc(now)), Db.P(reason) } };
             total += await command.ExecuteNonQueryAsync(cancellationToken);
         }
 

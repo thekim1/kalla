@@ -98,6 +98,8 @@ public static class WorkerExtensions
         builder.Services.TryAddSingleton<LeftLevelSweep>();
         builder.Services.TryAddSingleton<LevelCatchUp>();
         builder.Services.TryAddSingleton<UnusedUploads>();
+        builder.Services.TryAddSingleton<UnusedRaw>();
+        builder.Services.TryAddSingleton<UnfinishedUploads>();
         builder.Services.TryAddSingleton<HnswIndexMetrics>();
         builder.Services.TryAddSingleton(sp => new HnswIndexHealth(sp.GetRequiredService<NpgsqlDataSource>(),
             HnswIndexHealth.ConnectionString(builder.Configuration), sp.GetRequiredService<HnswIndexMetrics>(), sp.GetRequiredService<ILogger<HnswIndexHealth>>()));

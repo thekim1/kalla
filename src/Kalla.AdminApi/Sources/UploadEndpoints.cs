@@ -25,7 +25,8 @@ namespace Kalla.AdminApi.Sources;
 /// <summary>
 /// Upload batches (admin design §4.5; connectors design §9.1; #92): create a batch for an upload source, send one request
 /// per file (raw body, <c>X-File-Name</c>, optional <c>X-Upload-Id</c> to replace a slot), commit, or drop the batch. Files are
-/// staged under <c>tmp/upload-batches/{batchId}/</c> (swept after 24 h, data-model §9) with SHA-256 computed while
+/// staged under <c>tmp/upload-batches/{batchId}/</c> (the worker's nightly maintenance removes
+/// one that nothing was written to for 24 h, first its <c>batch.json</c>, which closes it; data-model §9) with SHA-256 computed while
 /// streaming; the commit promotes each to <c>uploads/{sourceId}/{uploadId}/{sha256}</c>, writes the manifest
 /// <c>uploads/{sourceId}/batches/{batchId}.json</c> and enqueues the <c>sync</c> (<c>trigger</c> <c>upload</c>, dedup
 /// <c>sync-upload:{batchId}</c>) with its audit entry. The file request alone may carry up to 60 MB (to-verify #32);
@@ -417,7 +418,7 @@ public static class UploadEndpoints
                     };
                 }, ct);
 
-                // Keep batch.json and the commit record (the 24 h sweep removes them); the staged data is promoted, the file records done.
+                // Keep batch.json and the commit record (the nightly maintenance removes them); the staged data is promoted, the file records done.
                 await blobs.PutAsync(CommittedKey(batchId), new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(
                     requested with { JobId = await JobIdAsync(admin, batchId, result.JobId, ct), Entries = result.Entries }, ContractJson.Options)), null, ct);
                 await blobs.DeletePrefixAsync(new BlobKey($"tmp/upload-batches/{batchId:D}/data"), ct);

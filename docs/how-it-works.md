@@ -215,11 +215,13 @@ For every page or file a source brings in, Källa keeps:
 
 A personal-data check records only which types it found and how many, never the values.
 
-The nightly maintenance removes what has passed its time. For uploaded files it lists a source's files in the store,
-in the nights after a file of the source was deleted or replaced 14 days ago and otherwise one night a week, and marks
-the files that nothing uses. So an uploaded file is gone about seven weeks after it was deleted, or some days later when
-nights were missed, an upload of the same source was waiting or the store failed. Copies outside the store have times
-of their own ([Upload copy](backup-and-restore.md#upload-copy)).
+The nightly maintenance removes what has passed its time. Once a week, on a night of its own for each information class,
+it also lists the pages and attachments in the store and marks those that no document, no earlier version kept for a
+rollback and no page address uses. For uploaded files it lists a source's files in the store, in the nights after a file
+of the source was deleted or replaced 14 days ago and otherwise one night a week, and marks the files that nothing uses.
+So an uploaded file is gone about seven weeks after it was deleted, or some days later when nights were missed, an
+upload of the same source was waiting or the store failed. Copies outside the store have times of their own ([Upload
+copy](backup-and-restore.md#upload-copy)).
 
 | Data | Kept |
 |---|---|
@@ -227,6 +229,8 @@ of their own ([Upload copy](backup-and-restore.md#upload-copy)).
 | The previous version of a document's chunks | 14 days, so a publication can be rolled back |
 | A deleted uploaded file | Out of the search with the fetch that the delete starts, and can be restored for 14 days; then its document is removed for good, and the stored file after the blob purge delay (35 days). A file that was refused or infected goes the same way. Its name stays in the list of removed files. |
 | The earlier version of a replaced file | While it answers (until the new version is processed, or for as long as the new one is refused), then 14 days for a rollback; the stored file after the blob purge delay (35 days) |
+| An e-mail's attachment that never became a document (infected, refused, nested too deeply) | Found within a week, whether or not the e-mail is still there; the stored file after the blob purge delay (35 days). A new processing of the e-mail reads it from the e-mail again. |
+| An upload that was started and never finished | One to three days: 24 hours after its last file it is closed in the night, and removed the night after |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
 | Parser and pipeline outputs | 30 days after their last use, then made again when needed |
 | Quarantined files | 30 days; their stored copies after the blob purge delay (35 days) |

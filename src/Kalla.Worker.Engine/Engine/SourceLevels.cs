@@ -1,5 +1,6 @@
 using Npgsql;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Jobs;
 
@@ -64,6 +65,8 @@ internal static class SourceLevels
         ON CONFLICT ("Key") DO UPDATE SET "DeletedAt" = EXCLUDED."DeletedAt", "Reason" = EXCLUDED."Reason"
         """;
 
+    private const string ReclaimSql = """DELETE FROM content."BlobTombstones" WHERE "Key" = $1""";
+
     /// <summary>Holds the source at <paramref name="level"/> to the end of the transaction.</summary>
     /// <exception cref="SourceReclassifiedException">The source has another level; the caller's transaction rolls back.</exception>
     public static async Task HoldAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid sourceId, string level, CancellationToken cancellationToken)
@@ -105,6 +108,17 @@ internal static class SourceLevels
 
         await using var connection = await database.OpenAsync(cancellationToken);
         await TombstoneAsync(connection, null, keys, reason, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes the tombstone from a file that is about to be used, or written again, though the blob purge may be removing it: the row is what the
+    /// two wait for each other on, so afterwards the file is gone or stays.
+    /// </summary>
+    public static async Task ReclaimAsync(JobDatabase database, BlobKey key, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(ReclaimSql, connection) { Parameters = { Db.P(key.Value) } };
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>A content's raw blob at <paramref name="level"/> and, for a crawled page, its links beside it.</summary>

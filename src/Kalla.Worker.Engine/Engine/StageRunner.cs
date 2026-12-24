@@ -75,6 +75,12 @@ public sealed record StagePlan(ResolvedPipeline Pipeline, string Level, string C
     /// <summary>The parse's progress store for a ranged parse (a <c>parse</c> job), by parse key.</summary>
     public Func<byte[], ParseProgress?> Progress { get; init; } = _ => null;
 
+    /// <summary>
+    /// Whether the store has what a cached parse left outside its output, an e-mail's attachments (a <c>parse</c> job). When not, the parse runs
+    /// again for them, and the cached output stands.
+    /// </summary>
+    public Func<ParsedDocument, CancellationToken, Task<bool>> PartsStored { get; init; } = (_, _) => Task.FromResult(true);
+
     public string RequestId { get; init; } = Guid.CreateVersion7().ToString("N");
 }
 
@@ -204,13 +210,16 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         if (await store.GetAsync<ParsedDocument>(StageNames.Parse, parseKey, cancellationToken) is { } cachedParse)
         {
             (state.Parsed, state.ParsedHash, hit) = (cachedParse.Value, cachedParse.OutputHash, true);
+            if (!await plan.PartsStored(cachedParse.Value, cancellationToken))
+            {
+                await ParseAsync(detected);
+            }
         }
         else
         {
             var limited = plan.LimitParse(detected);
             state.ParseLimited = !ReferenceEquals(limited, detected);
-            state.Parsed = await parser.ParseAsync(await state.RawAsync(cancellationToken), limited, context.SiteProfile?.Profile, StageInputs.Parse(pipeline),
-                plan.RequestId, cancellationToken, plan.Progress(parseKey), context.Rules);
+            state.Parsed = await ParseAsync(limited);
             state.ParsedHash = await store.PutAsync(StageNames.Parse, parseKey, parseSettings, plan.ContentHash, state.Parsed, cancellationToken);
             hit = false;
         }
@@ -277,6 +286,10 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
 
         await observer.DoneAsync(StageNames.PersonalData, hit, state, cancellationToken);
         return state;
+
+        async Task<ParsedDocument> ParseAsync(DetectResult pages) =>
+            await parser.ParseAsync(await state.RawAsync(cancellationToken), pages, context.SiteProfile?.Profile, StageInputs.Parse(pipeline),
+                plan.RequestId, cancellationToken, plan.Progress(parseKey), context.Rules);
 
         bool Wants(string stage)
         {
