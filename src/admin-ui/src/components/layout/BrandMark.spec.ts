@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { useAuthStore } from '@/stores/auth'
 import { bffUser } from '@/test/fixtures'
 import BrandMark from './BrandMark.vue'
+import { KALLA_MARK } from './kallaMark'
 
 function mark(logoUrl: string | null | undefined, size?: 'sm' | 'md' | 'lg') {
   const auth = useAuthStore()
@@ -10,7 +11,7 @@ function mark(logoUrl: string | null | undefined, size?: 'sm' | 'md' | 'lg') {
   return { wrapper: mount(BrandMark, { props: size ? { size } : {} }), auth }
 }
 
-describe('the brand mark: the gateway organisation logo, else the built-in icon', () => {
+describe('the brand mark: the gateway organisation logo, else Källa\'s own', () => {
   it('shows the logo kalla-admin serves when the gateway has one', () => {
     const { wrapper } = mark('/bff/branding/logo?v=abc')
     const img = wrapper.get('[data-test=brand-logo]')
@@ -21,7 +22,7 @@ describe('the brand mark: the gateway organisation logo, else the built-in icon'
     expect(wrapper.find('[data-test=brand-icon]').exists()).toBe(false)
   })
 
-  it('falls back to the built-in icon without a logo, or from a gateway that does not offer one', () => {
+  it('shows Källa\'s mark without a logo, or from a gateway that does not offer one', () => {
     for (const logoUrl of [null, undefined]) {
       const { wrapper } = mark(logoUrl)
       expect(wrapper.find('[data-test=brand-logo]').exists()).toBe(false)
@@ -29,7 +30,17 @@ describe('the brand mark: the gateway organisation logo, else the built-in icon'
     }
   })
 
-  it('falls back to the built-in icon when the logo does not load, and tries a new one again', async () => {
+  it('draws the mark in the colour of the text around it, in every size', () => {
+    for (const [size, height] of [['sm', 'h-6'], ['md', 'h-9'], ['lg', 'h-11']] as const) {
+      const icon = mark(null, size).wrapper.get('svg[data-test=brand-icon]')
+      expect(icon.classes()).toContain(height)
+      expect(icon.classes().filter(c => c.startsWith('text-'))).toEqual([]) // a colour of its own would stay in high contrast
+      expect(icon.attributes('fill')).toBe('currentColor')
+      expect(icon.get('path').attributes('d')).toBe(KALLA_MARK)
+    }
+  })
+
+  it('falls back to Källa\'s mark when the logo does not load, and tries a new one again', async () => {
     const { wrapper, auth } = mark('/bff/branding/logo?v=abc', 'lg')
     await wrapper.get('[data-test=brand-logo]').trigger('error')
     expect(wrapper.find('[data-test=brand-logo]').exists()).toBe(false)

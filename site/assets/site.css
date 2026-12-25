@@ -1,4 +1,4 @@
-/* Källa website (the gateway's site styles, unchanged but for this line). Colours, radii and shadows come from tokens.css (the admin UI's design tokens). */
+/* Källa website (the gateway's site styles, unchanged but for this line and .logo). Colours, radii and shadows come from tokens.css (the admin UI's design tokens). */
 
 html { scroll-padding-top: 80px; }
 [hidden] { display: none !important; }
@@ -60,7 +60,7 @@ p code, li code, td code, dd code { font-size: 0.875em; padding: 2px 6px; border
 .wide .top-in, .wide .foot-in { max-width: 1600px; } /* the docs are wider, for their tables: the bar lines up with them */
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); flex-shrink: 0; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; white-space: nowrap; }
 .brand:hover { color: var(--fg); }
-.logo { width: 30px; height: 30px; border-radius: 9px; background: var(--fg); color: var(--on-fg); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.logo { width: 30px; height: 30px; flex: none; }
 .nav-main { display: flex; gap: 4px; }
 .nav-main a { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 9px; text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--fg-2); }
 .nav-main a:hover, .nav-main a[aria-current="page"] { background: var(--hover); color: var(--fg); }
