@@ -132,7 +132,7 @@ that fetch and gone for good 14 days later, and until then they still count.
 
 The pages that a source has when it is marked stay, and go on answering. When a platform administrator has approved the
 website, every page is fetched once more, because such a website shares nothing that it has fetched with other sources.
-That fetch starts within a minute, or when the source's *Fetch between* hours begin.
+That fetch starts within a minute. A website that is only fetched at night waits for the night.
 
 ### Another website in a source that isn't open to everyone
 

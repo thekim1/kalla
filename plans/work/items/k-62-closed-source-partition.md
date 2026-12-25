@@ -1,13 +1,13 @@
 ---
 id: K-62
-status: waiting
+status: done
 order: 815
 waits-on: [K-60, K-69]
 area: worker
 wave: "Sources that need a sign-in (user, 2026-12-22)"
 ---
 
-# K-62 A closed source has its own frontier and raw content (#1658)
+# K-62 A closed source has its own frontier and raw content (#1658) (#1723)
 
 - **Do:** the proposal's *The crawl itself*, "A partition per closed source": frontier, claims, fetch jobs, links and raw
   content keyed by source, so that a page fetched for a closed source never serves another one, or the reverse. Site
