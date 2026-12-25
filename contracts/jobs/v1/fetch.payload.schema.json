@@ -17,7 +17,7 @@
         "string",
         "null"
       ],
-      "description": "SHA-256 (hex) of the canonical URL: the key of the shared CrawlFrontier row and of the source's claim the fetch serves (connectors design §6.2).",
+      "description": "The key (hex) of the CrawlFrontier row and of the source's claim the fetch serves (connectors design §6.2): SHA-256 of the canonical URL, or for a closed source SHA-256 of the source's id and that hash.",
       "pattern": "^[0-9a-f]{64}$"
     },
     "uploadId": {
@@ -49,7 +49,7 @@
         },
         "sha256": {
           "type": "string",
-          "description": "SHA-256 (hex) of the attachment's bytes: its raw blob raw/{level}/{sha256}.",
+          "description": "SHA-256 (hex) of the attachment's bytes, which its raw blob is named by.",
           "pattern": "^[0-9a-f]{64}$"
         },
         "name": {
