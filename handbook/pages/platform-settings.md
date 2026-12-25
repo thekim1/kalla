@@ -291,7 +291,9 @@ name* is 0 to 1, default 0.8. *When a document is flagged* has one row per kind 
 never. *Flag lists of people* flags many names with phone numbers or e-mail addresses, by default 5 and 5.
 
 A flagged document waits for a person before it is searchable in a public knowledge base, so a stricter rule means more
-documents to review. It applies to documents processed after the save. A count must be a whole number of at least 1.
+documents to review. It applies to documents processed after the save: one that waits because a domain was missing still
+needs [a decision](collection-documents.md#decide-on-a-document-flagged-for-personal-data). A count must be a whole
+number of at least 1.
 
 Below the form, *False positives, last 90 days* shows how the rules have worked out: for each kind of personal data,
 how many documents a person marked as a false positive in the last 90 days with that kind among the wrong ones, and the
