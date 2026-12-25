@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import AppIcon from '@/components/ui/AppIcon.vue'
+import { KALLA_MARK } from './kallaMark'
 
 /**
  * The admin UI's mark: the organisation's logo when the gateway's admin console has one (the user document's `logoUrl`,
- * served by kalla-admin from this origin), otherwise the built-in icon. Decorative: the product and organisation names
- * beside it say the same.
+ * served by kalla-admin from this origin), otherwise Källa's own. Decorative: the product and organisation names beside it
+ * say the same.
  */
 const props = withDefaults(defineProps<{ size?: 'sm' | 'md' | 'lg' }>(), { size: 'md' })
 const auth = useAuthStore()
@@ -28,8 +28,8 @@ const logoBox = computed(() => ({ sm: 'h-6 max-w-24', md: 'h-9 max-w-36', lg: 'h
     data-test="brand-logo"
     @error="failed = true"
   />
-  <AppIcon v-else-if="size === 'sm'" name="hub" aria-hidden="true" data-test="brand-icon" />
-  <span v-else :class="box" class="flex shrink-0 items-center justify-center rounded-control bg-fg text-on-fg" aria-hidden="true" data-test="brand-icon">
-    <AppIcon name="hub" />
-  </span>
+  <!-- No colour of its own: it follows the text around it, also in the system's high-contrast colours. -->
+  <svg v-else viewBox="0 0 64 64" :class="box" class="shrink-0" fill="currentColor" aria-hidden="true" data-test="brand-icon">
+    <path :d="KALLA_MARK" />
+  </svg>
 </template>

@@ -20,6 +20,7 @@ const dist = join(here, 'dist')
 const base = (process.env.SITE_BASE ?? '/').replace(/\/?$/, '/')
 const origin = process.env.SITE_ORIGIN ?? ''
 const errors = []
+const mark = /'(M[^']+)'/.exec(readFileSync(join(repo, 'src/admin-ui/src/components/layout/kallaMark.ts'), 'utf8'))[1] // the admin UI's logo
 const icons = new Set(['arrow_forward', 'check', 'check_circle', 'close', 'content_copy', 'dark_mode', 'description', 'edit', 'info', 'light_mode', 'menu', 'search', 'warning', 'auto_awesome', 'open_in_new'])
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -157,6 +158,7 @@ function layout({ page, title, description, path, body }) {
 <meta property="og:title" content="${esc(fullTitle)}">
 <meta property="og:description" content="${esc(description)}">
 ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<link rel="icon" href="${url('assets/favicon.svg')}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${url('assets/apple-touch-icon.png')}">
 <script>try{var t=localStorage.getItem('ume-site-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -170,7 +172,7 @@ ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<li
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="top-in">
-    <a class="brand" href="${url('')}"><span class="logo" aria-hidden="true">K</span><span>${BRAND}</span></a>
+    <a class="brand" href="${url('')}"><svg class="logo" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="${mark}"/></svg><span>${BRAND}</span></a>
     <nav class="nav-main" aria-label="Main">${nav}</nav>
     <div class="spacer"></div>
     <div class="seg theme-top" role="group" aria-label="Theme">${THEMES.map(([id, label, ic]) => `<button type="button" data-theme-set="${id}" aria-pressed="false" aria-label="${label} theme" title="${label}">${icon(ic)}</button>`).join('')}</div>
@@ -367,6 +369,7 @@ for (const [path, html] of out) {
 cpSync(join(here, 'assets'), join(dist, 'assets'), { recursive: true })
 cpSync(join(here, 'public'), dist, { recursive: true })
 cpSync(join(repo, 'src/admin-ui/src/styles/tokens.css'), join(dist, 'assets/tokens.css')) // the admin UI's tokens, so both look the same
+for (const f of ['favicon.svg', 'apple-touch-icon.png']) cpSync(join(repo, 'src/admin-ui/public', f), join(dist, 'assets', f)) // and its icons
 for (const a of C.DOC_ASSETS) cpSync(join(repo, a), join(dist, a.replace(/^docs\//, '')), { recursive: true })
 writeFileSync(join(dist, '.nojekyll'), '')
 
