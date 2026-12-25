@@ -554,7 +554,8 @@ parallel arrays (`uuid[]` collection ids, `text[]` tags; one pair per tag of a l
 keeps every chunk of a collection linked without topics and, for a collection linked with topics, only chunks carrying
 one of them: `AND (c."CollectionId" <> ALL ($t::uuid[]) OR EXISTS (SELECT 1 FROM unnest($t::uuid[], $g::text[]) AS l(cid, tag)
 WHERE l.cid = c."CollectionId" AND l.tag = ANY (c."Tags")))` (the casts let `PREPARE` type `unnest`), appended only when some link has topics; `$2` stays every linked
-collection, so the collection predicate and the indexes are unchanged. Filter predicates are
+collection, so the collection predicate and the indexes are unchanged. A scope with sources whose content is out of the answers (a closed source, Decisions "Sources that need a
+sign-in") carries them, and a fifth optional predicate leaves out their documents, a primary-key lookup per chunk. Filter predicates are
 **appended only when the filter is present**, so the planner never sees `($x IS NULL OR …)`; the profile id is an
 inlined literal from config (data-model §3.3), so a generic plan still matches the partial indexes. Each distinct text is one auto-prepared statement (variants: K/V × approximate/exact × 2⁴ filter
 combinations, topic links included). The dimensions and the candidate depth (`LIMIT`) are inlined too (checked ints, never user input), so
@@ -990,6 +991,7 @@ change makes it unreachable without invalidation code (identity §4.6 pattern):
 | collection → | slug, name, level, department, owner team, `EmbeddingProfileId` + its SQL literal and dimensions, published flag, **resolved** `RetrievalSettings` (collection values over `Settings.Retrieval` defaults) |
 | assistant → | the published version's collection links (ids and topics), level, owner team, `QuerySteps` retrieval part (top-k, filters, expand, mode, rerank) |
 | collection → | visible source ids (for D's `$3`) |
+| source → | `WithheldFrom`: when a closed source's content leaves the answers, from the mark, the approval's end or the moment it was taken out; read against the clock at each request |
 | source → | compiled `demote` patterns and factors (`Sources.DemoteRules`, §6.5) |
 | slug → | collection id |
 

@@ -1,6 +1,6 @@
 ---
 id: K-63
-status: waiting
+status: ready
 order: 816
 waits-on: [K-61, K-62]
 area: connectors
@@ -19,5 +19,6 @@ wave: "Sources that need a sign-in (user, 2026-12-22)"
 - **Done when:** tests that search logs, spans, job rows, audit rows, exports, previews, tool results and error texts for
   the secret; a redirect to a sub-domain, another host and http gets no credential, HTTP and rendered; rotation, deletion
   and a restore without the key; a security review of its own before the merge. The browser tests locally. 10 repeats.
+- **Before it:** point 1 of #1724 (a deleted closed source's parse outputs), since a signed-in page can name the account.
 - **Waits on:** K-61 and K-62.
 - **Read:** the proposal; data-model §7 (keys); Decisions "Key service"; `docs/security-events.md`.

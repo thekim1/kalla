@@ -40,73 +40,64 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **Read a pull request's newest comments right before merging it.** `thekim1` asks there for a hold while a release is
   tested on `main`: the tag must sit on the tested commit.
 
-## State (2026-12-23, 09:45)
+## State (2026-12-25)
 
-- **`v0.15.1`, a security release** (K-57 #1691, #1692), is tagged; `release.yml` was still running at 09:42. Two reviewers
-  broke the output filter, so it was rewritten with one default-deny rule for every answer (chat design §9.4), and Open
-  WebUI is locked down as a second barrier. **When its image is bumped**, check both again: the filter relies on what
-  that version does to the text afterwards.
-- **`v0.15.0`** (2026-12-22) holds everything between `v0.14.1` and #1687. Left out on purpose (user, 2026-12-22): the
-  events tool's deployment, closed sources (K-60 to K-65), K-49, K-50 and #1675's two questions.
-- **On `main` since `v0.15.1`:** K-66 (#1677), for the next release.
-- **K-55** (#1690): the events server reads the real page. While it was tested, runs on one machine fetched that page by
-  mistake (at most about 39 requests); the tests now refuse such a start.
+- **`v0.15.1`** is published and its pins are on `main`. **Nothing is released since:** the user says when (2026-12-23: more
+  features first). `main` is green at `b837c112`.
+- **On `main` for the next release:** K-66 (#1677); the events tool's deployment, off by default (K-56, #1698); websites
+  that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723); a source's new level reaches its documents (K-69,
+  #1710); deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721); *Edit* for
+  uploaded files (#1718); more time for the UI tests (#1705).
+- **For its release notes and upgrade guide:** closed websites wait for a platform admin's approval after the upgrade; no
+  way back to an earlier release once one is approved; sources whose level was changed earlier are fetched again once; files
+  left behind by earlier deletes are found in the first week. All of it is in `changes/`.
+- **`thekim1`'s session stopped here on the user's word** (2026-12-24: "finish the next 2 tickets then stop"). It has no open
+  pull request and no worktree but the old `../rag-k25`.
 - **Every deployment is past `0.11.0`** (user, 2026-12-22). One first installed before `0.9.0` can still hold `ume-sk-`
   gateway keys, which Fors 0.16.0 refuses: replaced before the update (upgrade guide, *0.15.0*).
-
-**The main session of 2026-12-22 to 23** looked for five low-hanging fruits and worked through them:
-
-| # | What | Result |
-|---|---|---|
-| 1 | Quarantined files were never deleted (#1636) | #1669, in `v0.15.0`: a nightly purge; the blob waits out the blob purge delay |
-| 2 | A forced URL-list sync sent validators (#1610); a second personal-data decision was audited but dropped (#1617, #1667) | #1670, in `v0.15.0`; K-66 (#1677): 409 `decision_pending` for a clear and a reject (user, 2026-12-23) |
-| 3 | A sign-in page could replace good content (#1660) | K-59 by `thekim1` (#1673), in `v0.15.0` |
-| 4 | Stale values in the design documents (#1609) | #1666. **Left:** a check that documented defaults match the code |
-| 5 | Answer quality on real uploads is unmeasured | The user's team: about 20 anonymised DoIT tickets in the test panel (T4) |
-
-Found on the way and filed: #1668, #1676, #1695.
+- **When Open WebUI's image is bumped**, check the output filter (chat design §9.4) and its lock-down again: the filter
+  relies on what that version does to the text afterwards.
 
 ## Next session: start here
 
-1. **#1695 before any browser test on the user's machine:** a test stack can reach the real gateway. The safe start is
-   under *This machine*. The fix is small: `Start-E2E.ps1` passes its settings as arguments, and the AppHost refuses
-   `E2E:Enabled` without the fake gateway.
-2. **Two more small faults, found with their fix described:** #1668 (a sync job restored from the backup swallows the
-   forced one) and #1676 (a scroll box the keyboard can't reach, which makes the accessibility test fail now and then).
-3. **#1645 is approved and not merged** (#1621, a comment's text; worktree `../rag-fix1621`): merge it, or bring it up to
-   date first.
-4. **After `v0.15.1` is published:** the pull request with its image pins; then the five CVE-2026-136270 exceptions in
-   `scripts/audit/image-scan-exceptions.txt` can go, once the audit scans a release on the new base (the main handbook's
-   watch list).
-5. **The deployments:** the VM's update to `v0.15.1` first, a crawl of umea.se there, then the other stacks (user,
-   2026-12-22).
+1. **Three approved pull requests wait for their author:** #1699 (the browser tests' stack never reaches a real gateway,
+   #1695), #1700 (#1676) and #1703 (#1668). They were read against `main` of 2026-12-23: bring them up to date first. Until
+   #1699 is merged, start a browser-test stack as under *This machine*.
+2. **Before the first sign-in with a credential (K-63):** point 1 of #1724.
+3. **The user's answer to #1717:** whether a deleted file's name and uploader go with the file (proposed: yes).
+4. **The events tool's live check (K-58)** needs a release before the calendar ends, 2027-01-10, else it waits for the next
+   school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The new package
+   `kalla/mcp-evenemang` on ghcr.io must be public after that release: try a pull without a login. The half of K-58 on the
+   invented calendar needs no release.
+5. **After the next release:** the five CVE-2026-136270 exceptions in `scripts/audit/image-scan-exceptions.txt` can go, if
+   the audit is green without them.
 
 ## Next
 
-1. **The queue** is `thekim1`'s unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
-   K-56, K-60, K-65, K-49, K-50 and K-51 (live; waits for the user's word). K-61 to K-64 follow in order; K-58 waits on
-   K-56 and the user. A-55 stays held.
+1. **The queue** (`python3 -I scripts/plan-entries.py queue`). The order agreed with the user: K-63, K-64, K-49, K-50. K-65 (the
+   single sign-on spike) can run beside them; K-21 is left out (user, 2026-12-14); K-51 waits for the user's word; K-68 for an
+   assistant that can be offered to departments. A-55 stays held.
 2. **Open issues without an item,** for a design session with the user: #1608 (Kubernetes backup and restore), #1643 (the
    vector extension's update skipped when a stopped update runs again), #1652 (Fors's UI kit), #1661 (a linked tool says
    *not usable* while loading), #1675, #1678 (a listed address that redirects to an unlisted page), #1680 (a link to Fors
    in the key picker), #1682 (pages below a page that keeps answering 5xx), #1688 (pinned Debian packages can leave the
-   mirror and break a release build), #1559 (the backend suite's memory).
-3. **Review `thekim1`'s pull requests and issues as they come:** a fresh-context review of each against the code, and a
-   second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
-   PR number.
-4. **Flaky, open:** #1200, #1409, #1455 (K-21), #1506, #1547, #1555, #1563, #1571, #1633, #1662, #1681. The rule: a hand
-   re-run, the run added to its issue, an item only when one keeps failing. On 2026-12-22, at load 20 to 32, a full local
-   run also failed `EngineCrawlTests.Two_sources_open_claims_…` (a timeout) and
-   `PreviewLearnsProfileTests.A_preview_cancelled_while_it_samples_…`; both passed alone.
+   mirror and break a release build), #1559 (the backend suite's memory), #1701, #1702, #1704 (the architecture page), #1714
+   and #1720 (small leftovers of K-69 and #1713).
+3. **Not built, and named to the user:** the backup's copy of uploaded files is never pruned, so a file that must be gone is
+   removed there by hand (`docs/backup-and-restore.md`).
+4. **Flaky, open:** #1200, #1409, #1455 (K-21), #1506, #1555, #1563, #1571, #1633, #1662, #1681. The rule: a hand re-run, the run
+   added to its issue, an item only when one keeps failing. `RetrievalTests.Generic_plans…` (#297, not in the gate) depends on
+   its class's order.
 5. **Fors:** its `Directory.Build.targets` pinned the aspnet build `ec3eec86…` on 2026-12-21; `sha256:d423e62c…` carries
    libc6 8.13 (#1629). Check whether Fors 0.16.0 took it, else tell its side.
-6. **Lessons of this session:**
-   - **Check an issue's state again before starting on it:** within a day `thekim1` had queued and built #1660.
-   - **A reviewer's hand-off can be the bigger fault:** the review of K-66 found that a lost *reject* leaves personal data
-     visible, which the issue had not said.
-   - **A count over a shared test database counts other tests' rows:** assert on the test's own source.
-   - **CI's .NET SDK (10.0.403) is newer than the local one (10.0.116):** its IDE0005 found an unused `using` that the
-     local build let through.
+6. **Lessons of these days:**
+   - **Code that deletes or hides gets a reviewer who is asked to break it, and a second look at the fixes.** Each of the six
+     changes had a real fault that every test had passed: a nightly retry that would have deleted a document that answers,
+     closed text stored without encryption, stored test answers that came back.
+   - **Check an item's premise against the code before it is taken.** K-60 as written would have crawled sources that no
+     assistant could use.
+   - **"Designed" isn't "built":** `source.reclassified`, the tombstone of a replaced upload and the 24 hours of an unfinished
+     one stood in the design documents and nowhere in the code.
 
 ## Waiting on the user
 

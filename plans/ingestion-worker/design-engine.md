@@ -462,6 +462,8 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
 
 ## 8. Output cache
 
+- A web page of a closed source has the source in its parse key: its content hash leaves out noise, so equal hashes don't mean
+  equal text there. Files, later stages and embeddings go by the whole content and are shared.
 - **Key**: §3.3. `NodeOutputs` keeps `OutputHash` (SHA-256 of the serialised output) so the next key is computed
   **without loading the blob**. The `OutputHash` of a `ParsedDocument` covers content only (blocks, tables, pages with
   signals, title, language, breadcrumb) and **excludes** volatile facts (fetch time, timings, parser build), so a
@@ -1028,6 +1030,7 @@ round trips use `NpgsqlBatch` (to-verify #19, #20); `Multiplexing` is not used.
 | Rollback | same as publish |
 | New site-profile version for a host | `reprocess` of the host's HTML documents in each source crawling it (6b) |
 | Source paused or deleted | queued jobs of its runs end `cancelled` at start (`source.paused`); running jobs finish their current stage and do not swap; run → `cancelled` |
+| Source marked closed, or its approval ends | a closed source's sync, fetch and scheduler pass ask for an approval in force (`ApprovalGate`); without one the run ends `cancelled` with `source.not_approved`, before its reconcile. The mark also moves its pages to its own part, below |
 | Source level changed (identity change) | full re-sync into the new level (6b); jobs at the old level fail the swap check (`source.reclassified`) and end `cancelled`; below |
 | Collection made `public` | its live sets are re-run from `personal-data` (the name check may now be required, 6c §9.6); a flagged set not covered by its document's clearance becomes `held` at once (per document: state and `DeletedAt` on its chunks, batched per collection) |
 | Collection made non-`public` | its `held` sets become `live` (per document: state, `DeletedAt` cleared on its chunks), except a rejected document's, which stay `held` |
@@ -1057,6 +1060,10 @@ level is a new copy, never a new label on the old one:
    `cancelled`, and the blobs it had stored are tombstoned.
 6. A page the site no longer has keeps its old level until it is deleted as any page not seen, and the source's page says how many
    documents are still stored at the old level until none is.
+
+**A mark works the same way within one level.** The sync starts when the closed source is approved; each page goes to the source's
+own part of the frontier and the raw content (`Documents.Partitioned`), and until then it stays, answers and is reprocessed where
+it is.
 
 **Sources with files** have no schedule to meet later what one sync leaves, so:
 

@@ -1,0 +1,1 @@
+- 2026-12-24, user (one question with a recommendation): when a platform admin ends the approval of a closed source, or afterwards, they can choose to take its content out of the answers at once, for an owner who withdraws the consent; without the choice it leaves them after 90 days. Only a new approval brings it back (#1722).

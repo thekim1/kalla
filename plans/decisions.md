@@ -821,9 +821,12 @@ and assistant audiences follow that; mixed or unknown access is refused. **Pages
 read are refused too, until an assistant can be offered to departments or groups** (today only to apps); so the first
 closed sources are sites that everyone who works here can read. MCP is off for it until a platform admin allows it. A
 source that was open before is raised first, and marked when its documents have followed to the new level. **The source's admin decides the content; a platform admin approves the connection** (hosts, method, account, the
-site owner's consent) for 12 months. When it is not renewed the crawl stops at once, and the content leaves the index
-after 90 days. An approved closed host is reserved for its sources, previews included, and each closed source has its own
-partition of the frontier and raw content.
+site owner's consent) for 12 months. The approval is compared with the source each time. When it has ended, by its date or by a
+platform admin, nothing is fetched and nothing is deleted; 90 days later the content is left out of every answer by date, without
+being changed, and a new approval brings it back at once. A closed source that nobody has approved fetches nothing, and its
+content leaves the answers 90 days after the mark. **A platform admin can take the content out of the answers at once**, when
+ending an approval or afterwards; only a new approval brings it back. An approved closed host is reserved for its sources,
+previews included, and each closed source has its own partition of the frontier and raw content.
 
 The preferred way in is a **door the site's owner opens for the robot**: server address, header, HTTP Basic, later client
 credentials or a client certificate; also for a site behind single sign-on. A service account signing in at single sign-on
@@ -834,7 +837,7 @@ hosts over https. A crawl that finds itself signed out stops, stores nothing and
 at a sign-in wall first (for every source), then the access rules, then the first credentials, with the spike beside them.
 Detail: `proposals/signed-in-sources.md`.
 
-*From:* decided by user, 2026-12-22 (#1658, #1660); some departments refused at first, user, 2026-12-23.
+*From:* decided by user, 2026-12-22 (#1658, #1660); some departments refused at first, user, 2026-12-23; out of the answers at once, user, 2026-12-24.
 
 ### Crawlee review: ideas adopted
 
