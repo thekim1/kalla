@@ -3,11 +3,12 @@ using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Definitions;
+using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 
 /// <summary>What one sweep removed.</summary>
-/// <param name="Claims">Claims on addresses at a level their source no longer has.</param>
+/// <param name="Claims">Claims on addresses at a level their source no longer has, or in a part of the frontier it has left.</param>
 /// <param name="Files">Quarantined files stored again at their source's level.</param>
 /// <param name="Outputs">Stage outputs of contents no document of their level has.</param>
 public sealed record LeftLevelResult(long Claims, long Files, long Outputs);
@@ -16,7 +17,8 @@ public sealed record LeftLevelResult(long Claims, long Files, long Outputs);
 /// What sources leave at a level they no longer have (engine design §15), besides what each document's own commit takes with it:
 /// <list type="bullet">
 /// <item>their claims on addresses, and the shared frontier rows no other source of that level claims, once the page itself has left the
-/// level and no fetch of the address is left (<see cref="ClaimsAsync"/>, also at the end of each sync of the source);</item>
+/// level and no fetch of the address is left (<see cref="ClaimsAsync"/>, also at the end of each sync of the source); likewise the claims in
+/// the shared frontier of a source that was marked closed since, and every claim of a closed source that is deleted;</item>
 /// <item>their quarantined files, written again at the source's level, the old blob tombstoned;</item>
 /// <item>the stage outputs of a content that neither a document nor a kept chunk set of the level has any more: the rows go, and their
 /// blobs, with the content's raw blob and links, are tombstoned. A later stage's output goes when no output of the stage before it
@@ -34,12 +36,19 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
     // A claim whose URL has a fetch job is served by it, or ended by it (its run is over): it goes when the job is done, so while there
     // is a claim something may still be on its way to the level (config.rag_source_fetched_below asks for it). A page that is still there
     // keeps its claim with it: how deep the page lies, and the form of its address, are known from nowhere else. The levels are named, so
-    // that the index on them and the source answers for one source.
-    private const string LeftClaims = """
+    // that the index on them and the source answers for one source. A closed source leaves the shared part of the frontier as it leaves a level,
+    // once its pages are fetched into its own, and all of it when it is deleted: nothing of it is shared with a source that would keep it.
+    private const string Partitioned = $"""
+        (SELECT {CrawlSql.IsPartitioned} FROM content."CrawlFrontier" f WHERE f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash")
+        """;
+
+    private const string LeftClaims = $"""
         c."Classification" IN ('public', 'internal', 'sensitive')
-          AND c."Classification" <> (SELECT s."Classification" FROM config."Sources" s WHERE s."Id" = c."SourceId")
-          AND NOT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
-                             AND d."Classification" = c."Classification" AND d."DeletedAt" IS NULL)
+          AND coalesce((SELECT s."Classification" <> c."Classification" OR (s."Closed" AND (s."DeletedAt" IS NOT NULL OR NOT {Partitioned}))
+                          FROM config."Sources" s WHERE s."Id" = c."SourceId"), {Partitioned})
+          AND NOT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."Classification" = c."Classification"
+                             AND d."DeletedAt" IS NULL AND d."Partitioned" = {Partitioned}
+                             AND d."IdentityHash" = (SELECT {CrawlSql.Identity} FROM content."CrawlFrontier" f WHERE f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"))
           AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = c."RunId" AND r."State" = 'running')
           AND NOT EXISTS (SELECT 1 FROM content."Jobs" j
                            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex') AND j."State" IN ('queued', 'running'))
@@ -108,7 +117,7 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
         return new LeftLevelResult(claims, await FilesAsync(cancellationToken), outputs);
     }
 
-    /// <summary>The claims left at another level than the source's, of <paramref name="sourceId"/> or of every source.</summary>
+    /// <summary>The claims left at another level than the source's, or in the shared part by a closed one, of <paramref name="sourceId"/> or of every source.</summary>
     public async Task<long> ClaimsAsync(Guid? sourceId, CancellationToken cancellationToken)
     {
         long total = 0;
@@ -205,8 +214,9 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
                 await using var connection = await database.OpenAsync(cancellationToken);
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
                 var gone = await DeleteAsync(connection, transaction, DeleteContentSql, cancellationToken, Db.P(level.Key), Db.P(batch));
+                // The raw content in the shared part; a closed source's own is found by its files (UnusedRaw).
                 var keys = gone.Select(o => o.BlobPath).ToHashSet(StringComparer.Ordinal);
-                keys.UnionWith(gone.Where(o => o.Stage == StageNames.Detect).SelectMany(o => SourceLevels.RawKeys(level.Key, o.InputHash)));
+                keys.UnionWith(gone.Where(o => o.Stage == StageNames.Detect).SelectMany(o => new RawPlace(level.Key, null).Keys(o.InputHash)));
                 total += gone.Count;
                 for (var i = 1; i < Chain.Length; i++)
                 {

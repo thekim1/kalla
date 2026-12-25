@@ -17,8 +17,8 @@ public sealed record PurgeResult(long Purged, long Kept, long Left);
 /// oldest first, 100 per transaction under an advisory lock (a commit that replaces one of their files waits for it), so every restore point within the backup retention still
 /// finds its blobs. A tombstoned key that a row references again (the same content fetched or uploaded since, a cache row
 /// re-created) is <b>never purged</b>: its tombstone is dropped. Otherwise the blob is deleted (idempotent) and then its row.
-/// The reference checks by area: <c>raw/</c> a document of that level and content hash (soft-deleted ones count: they may be
-/// revived) or a chunk set made from it, <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
+/// The reference checks by area: <c>raw/</c> a document of that level and content hash whose raw content is there, in the part that open
+/// sources share or in its closed source's own (<see cref="RawPlace"/>; soft-deleted ones count: they may be revived), or a chunk set made from it, <c>stages/</c> and <c>parse/</c> the <c>NodeOutputs</c> row of the cache key at that level (a parse output's key is a
 /// prefix: its ranges go with it), <c>uploads/</c> the rule of <see cref="UploadUse"/>, <c>quarantine/</c> its <c>QuarantinedFiles</c> row. For the last two <see cref="UploadUse.Reads"/> says which copy is the one read (<see cref="LevelBlobKeys"/>).
 /// <para>
 /// A tombstone is left as it is, for the next night to ask again, when nothing uses the file but an upload of its source has not had its
@@ -38,10 +38,15 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
          ORDER BY "DeletedAt", "Key" LIMIT $2 FOR UPDATE SKIP LOCKED
         """;
 
-    // A set answers with a content its document has left when the new one was refused; a change of the level reads it again.
-    internal const string RawSql = """
-        SELECT EXISTS (SELECT 1 FROM content."Documents" WHERE "Classification" = $1 AND "ContentHash" = $2)
-            OR EXISTS (SELECT 1 FROM content."ChunkSets" WHERE "Classification" = $1 AND "ContentHash" = $2)
+    /// <summary>The closed source in whose own part the raw content of the document <c>d</c> is; null: in the part that open sources share.</summary>
+    internal const string PartitionOfDocument = """CASE WHEN d."Partitioned" THEN d."SourceId" END""";
+
+    // A set answers with a content its document has left when the new one was refused; a change of the level reads it again. It counts where its
+    // document is: what a source that was marked closed had in the shared part goes when its pages have been fetched into its own.
+    internal const string RawSql = $"""
+        SELECT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."Classification" = $1 AND d."ContentHash" = $2 AND {PartitionOfDocument} IS NOT DISTINCT FROM $3::uuid)
+            OR EXISTS (SELECT 1 FROM content."ChunkSets" s JOIN content."Documents" d ON d."Id" = s."DocumentId"
+                        WHERE s."Classification" = $1 AND s."ContentHash" = $2 AND {PartitionOfDocument} IS NOT DISTINCT FROM $3::uuid)
         """;
 
     private const string OutputSql = """SELECT EXISTS (SELECT 1 FROM content."NodeOutputs" WHERE "CacheKey" = $1 AND "Classification" = $2)""";
@@ -177,6 +182,15 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
             return await UploadUse.IsLiveAsync(connection, transaction, manifestOf, cancellationToken);
         }
 
+        if (RawPlace.Parse(key) is { } raw)
+        {
+            await using var used = new NpgsqlCommand(RawSql, connection, transaction)
+            {
+                Parameters = { Db.P(raw.Place.Level), Db.P(raw.ContentHash), Db.P(raw.Place.Partition) },
+            };
+            return await used.ExecuteScalarAsync(cancellationToken) is true;
+        }
+
         var parts = key.Split('/');
         if (parts is ["quarantine", var source, var name] && Guid.TryParse(source, out var sourceId) && Hash(name) is { } sha)
         {
@@ -195,7 +209,6 @@ public sealed partial class BlobPurgeSweep(JobDatabase database, IBlobStore blob
 
         (string Sql, NpgsqlParameter[] Parameters)? check = parts switch
         {
-            ["raw", var level, var content] when Hash(content) is { } hash => (RawSql, [Db.P(level), Db.P(hash)]),
             ["stages", var level, _, var output] when Hash(output) is { } cacheKey => (OutputSql, [Db.P(cacheKey), Db.P(level)]),
             ["parse", var level, var prefix, ..] when Hash(prefix) is { } cacheKey => (OutputSql, [Db.P(cacheKey), Db.P(level)]),
             _ => null,

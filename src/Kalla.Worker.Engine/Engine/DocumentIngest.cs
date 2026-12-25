@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Infrastructure.Security;
 using Kalla.Worker.Connectors;
@@ -45,6 +46,9 @@ internal sealed record FetchCase(SourceContext Source, RunRow Run, PipelineRun P
     /// the known document's earlier content (<see cref="RunItemRow.ContentHash"/>).
     /// </summary>
     public byte[]? ContentHash { get; init; }
+
+    /// <summary>Whether the fetch stores in its source's own part (<see cref="DocumentRow.Partitioned"/>): when the source is closed; an attachment, where its e-mail is.</summary>
+    public bool Partitioned { get; init; } = Source.Closed;
 }
 
 /// <summary>What <see cref="DocumentIngest.EnsureCurrentAsync"/> did with a document.</summary>
@@ -102,6 +106,7 @@ internal sealed partial class DocumentIngest(
                     HttpLastModified = content.Validators.LastModifiedDate,
                     SitemapLastMod = fetch.SitemapLastMod,
                     FetchMode = content.Facts.FetchMode,
+                    Partitioned = fetch.Partitioned,
                 };
                 DocumentUpsert? upsert;
                 try
@@ -125,9 +130,9 @@ internal sealed partial class DocumentIngest(
 
                 // New or changed content may have been in the store already, waiting for the purge. The document has it from here on, so a purge
                 // that comes later leaves it; one that was taking it has done so when its tombstone is free, and the file is fetched again.
-                if (upsert.ContentChanged && content.Raw.Key.Area == "raw")
+                if (upsert.ContentChanged && content.Raw.Key.Area == RawPlace.Area)
                 {
-                    await SourceLevels.ReclaimAsync(database, SourceLevels.RawKeys(fetch.Source.Classification, fetched.ContentHash), cancellationToken);
+                    await SourceLevels.ReclaimAsync(database, upsert.Document.Raw.Keys(fetched.ContentHash), cancellationToken);
                     if (!await blobs.ExistsAsync(content.Raw.Key, cancellationToken))
                     {
                         return new JobResult.TransientError("raw.purged", TimeSpan.FromSeconds(1), CountsAttempt: false);
@@ -205,9 +210,9 @@ internal sealed partial class DocumentIngest(
         ArgumentNullException.ThrowIfNull(fetch);
         ArgumentNullException.ThrowIfNull(document);
         var reconciliation = await reconciler.ReconcileAsync(fetch.Source, document, fetch.Pipeline.VersionId, cancellationToken);
-        // Seen without its content (a removal check of an incremental run) and not at the source's level yet: nothing is written at the one
-        // it has (engine design §15); the next fetch of the page brings it over.
-        var behind = !string.Equals(document.Classification, fetch.Source.Classification, StringComparison.Ordinal);
+        // Seen without its content (a removal check of an incremental run) and not at the source's level yet, or not in a closed source's own
+        // part: nothing is written where it is (engine design §15); the next fetch of the page brings it over.
+        var behind = !string.Equals(document.Classification, fetch.Source.Classification, StringComparison.Ordinal) || document.Partitioned != fetch.Partitioned;
         if (!changed && (behind || (reconciliation.Action == ReconcileAction.Current && !await documents.AttachmentsBehindAsync(document, cancellationToken))))
         {
             return await TerminalAsync(fetch, document, Outcome.Unchanged, fetch.UnchangedReason, frontier, cancellationToken);
@@ -374,7 +379,7 @@ internal sealed partial class DocumentIngest(
     /// <summary>Tombstones what a segment stored before its commit was refused: its new outputs, and an e-mail's parts.</summary>
     internal static Task TombstoneOutputsAsync(JobDatabase database, DocumentRow document, SegmentResult result, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var parts = result.Attachments?.Where(a => a.Sha256 is not null).Select(a => $"raw/{document.Classification}/{a.Sha256}") ?? [];
+        var parts = result.Attachments?.Where(a => a.Sha256 is not null).Select(a => document.Raw.Content(a.Sha256!).Value) ?? [];
         return SourceLevels.TombstoneAsync(database, [.. result.Outputs.Select(o => o.BlobPath), .. parts], SourceLevels.Reclassified, now, cancellationToken);
     }
 

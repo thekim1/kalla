@@ -4,6 +4,7 @@ using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Tests.CommandJobs;
+using Kalla.Worker.Tests.Connectors;
 using Npgsql;
 
 namespace Kalla.Worker.Tests.Engine;
@@ -82,7 +83,7 @@ public sealed class FrontierLockOrderTests(RagDatabaseFixture database) : Databa
         var facts = withFacts ? new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, null, null) : null;
 
         await AgainstAdmissionAsync(() =>
-            store.CompleteAsync(new CrawlRunKey(_seed.SourceId, _seed.Classification, _run), Convert.ToHexStringLower(UrlHash), facts, Ct));
+            store.CompleteAsync(new CrawlRunKey(_seed.SourceId, _seed.Classification, _run, null), Convert.ToHexStringLower(UrlHash), facts, Ct));
 
         (await ClaimStateAsync()).ShouldBe("idle");
     }
@@ -105,7 +106,7 @@ public sealed class FrontierLockOrderTests(RagDatabaseFixture database) : Databa
             VALUES ($1, $2, $3, 'url', $4, $5, '\x01', 1, 0, now(), now())
             """, Guid.CreateVersion7(), _seed.SourceId, _seed.Classification, _url, UrlHash);
         var store = new PostgresCrawlStore(database.Database(RagDatabase.Worker), TimeProvider.System);
-        var next = new CrawlRunKey(_seed.SourceId, _seed.Classification, Guid.CreateVersion7());
+        var next = new CrawlRunKey(_seed.SourceId, _seed.Classification, Guid.CreateVersion7(), null);
         IReadOnlySet<string>? listed = null;
 
         // A commit of the URL holds its frontier row first and then writes the claim, as the engine's commit does.

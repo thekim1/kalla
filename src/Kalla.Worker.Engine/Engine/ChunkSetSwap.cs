@@ -93,7 +93,7 @@ internal sealed partial class ChunkSetSwap(
     {
         await using var command = new NpgsqlCommand(SharedSql, commit.Connection, commit.Transaction)
         {
-            Parameters = { Db.P(document.Classification), Db.P(document.SourceId), Db.P(EngineText.IdentityHash(document.CanonicalIdentity)), Db.P(runId) },
+            Parameters = { Db.P(document.Classification), Db.P(document.SourceId), Db.P(Db.Bytes(Connectors.Crawl.FrontierKey.Of(document.Raw.Partition, document.CanonicalIdentity))), Db.P(runId) },
         };
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }

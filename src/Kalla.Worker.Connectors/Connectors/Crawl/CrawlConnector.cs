@@ -33,7 +33,15 @@ public sealed record CrawlCheckpoint : ConnectorCheckpoint
 }
 
 /// <summary>A crawl source's bound settings with their scope and canonicaliser options.</summary>
-public sealed record CrawlSource(CrawlSettings Settings, CrawlScope Scope, CanonicalizerOptions Canonicalizer);
+public sealed record CrawlSource(CrawlSettings Settings, CrawlScope Scope, CanonicalizerOptions Canonicalizer)
+{
+    /// <summary>Whether the address, in the form it was found under, is one the source fetches (§3.2, §5.2).</summary>
+    public bool Admits(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return UrlCanonicalizer.PathForm(url.AbsoluteUri, Canonicalizer).Value is { } path && Scope.Check(path).Admitted;
+    }
+}
 
 /// <summary>
 /// A fetched page: the outcome and, for content and 304s, its links and robots directives (§5.4); for a failed render the
@@ -255,7 +263,7 @@ public sealed class CrawlConnector(
         var source = await SourceAsync(context.SourceId, context.Classification, context.Settings, cancellationToken);
         var validators = source.Settings.ConditionalGet && !context.Revalidate ? item.Hints.Stored : null;
         var request = new HttpFetchRequest(url, context.For, EgressPurpose.Fetch, validators, source.Scope.AcceptedMediaTypes(url), source.Canonicalizer, robots.For(context.For),
-            InScope: target => InScope(source, target));
+            InScope: source.Admits);
         var page = await pages.FetchAsync(new PageRequest(context, request, blobs, PageSettingsOf(source.Settings))
         {
             ExtractLinks = true,
@@ -265,9 +273,9 @@ public sealed class CrawlConnector(
         switch (page.Outcome)
         {
             case FetchOutcome.NotModified when item.Hints.ContentHash is { } hash:
-                return new CrawlPage(page.Outcome, await PageLinks.LoadAsync(blobs, context.Classification, hash, cancellationToken) ?? PageLinks.None);
+                return new CrawlPage(page.Outcome, await PageLinks.LoadAsync(blobs, context.Raw, hash, cancellationToken) ?? PageLinks.None);
             case var failed when RenderReasons.Of(failed) is not null && item.Hints.ContentHash is { } hash:
-                return new CrawlPage(page.Outcome, await PageLinks.LoadAsync(blobs, context.Classification, hash, cancellationToken));
+                return new CrawlPage(page.Outcome, await PageLinks.LoadAsync(blobs, context.Raw, hash, cancellationToken));
             default:
                 return new CrawlPage(page.Outcome, page.Links) { Elsewhere = page.Elsewhere };
         }
@@ -300,7 +308,7 @@ public sealed class CrawlConnector(
         var url = item.Url ?? throw new ArgumentException("A crawl item has a URL.", nameof(item));
         var source = await SourceAsync(context.SourceId, context.Classification, context.Settings, cancellationToken);
         var request = new HttpFetchRequest(url, context.For, EgressPurpose.Fetch, null, null, source.Canonicalizer, robots.For(context.For),
-            InScope: target => InScope(source, target),
+            InScope: source.Admits,
             Head: true);
         var result = await fetcher.FetchAsync(request, cancellationToken);
         return result switch
@@ -339,10 +347,6 @@ public sealed class CrawlConnector(
             return (await pages.FingerprintAsync(ok.Body, source.Settings.NoiseSelectors, cancellationToken), null);
         }
     }
-
-    /// <summary>A redirect target, in its path form (<see cref="HttpFetchRequest.InScope"/>), against the source scope (§3.2).</summary>
-    private static bool InScope(CrawlSource source, Uri target) =>
-        UrlCanonicalizer.PathForm(target.AbsoluteUri, source.Canonicalizer).Value is { } path && source.Scope.Check(path).Admitted;
 
     private static CrawlCheckpoint Checkpoint(int phase, int root, int skip) =>
         new() { SchemaVersion = CrawlCheckpoint.CurrentSchemaVersion, Phase = phase, Root = root, Skip = skip };

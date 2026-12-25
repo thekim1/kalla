@@ -1,6 +1,7 @@
 using System.Globalization;
 using Npgsql;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Worker.Connectors.Deletion;
 using Kalla.Worker.Processing;
@@ -13,7 +14,7 @@ namespace Kalla.Worker.Engine;
 /// step 2), so a superseded execution never creates children:
 /// <list type="bullet">
 /// <item>each attachment with bytes is upserted as a <c>Documents</c> row of kind <c>attachment</c>
-/// (<c>&lt;parent identity&gt;#att/&lt;ordinal&gt;</c>, the parent's source and level, <c>ParentDocumentId</c>,
+/// (<c>&lt;parent identity&gt;#att/&lt;ordinal&gt;</c>, the parent's source, level and part of the raw content, <c>ParentDocumentId</c>,
 /// <c>AttachmentOrdinal</c>, <c>Depth</c> = the parent's + 1, the sanitised name as <c>DisplayName</c>) and gets one
 /// <c>fetch</c> job when it is new, its bytes changed, it was deleted or it, its answering copy or an attachment of its own is not at the e-mail's level yet (§15); an unchanged child gets an <c>unchanged</c> run item;</item>
 /// <item>children whose ordinal is gone (or now has no bytes) are soft-deleted with theirs, chunks included;</item>
@@ -36,19 +37,23 @@ internal static class AttachmentChildren
     // A revived child (soft-deleted before) is fetched again; its row comes back with the fetch's upsert.
     private const string UpsertSql = """
         INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHashVersion",
-                                        "DisplayName", "ParentDocumentId", "AttachmentOrdinal", "Depth", "LastRunId", "FirstSeenAt", "LastSeenAt")
-        VALUES ($1, $2, $3, 'attachment', $4, $5, 1, $6, $7, $8, $9, $10, $11, $11)
+                                        "DisplayName", "ParentDocumentId", "AttachmentOrdinal", "Depth", "LastRunId", "FirstSeenAt", "LastSeenAt", "Partitioned")
+        VALUES ($1, $2, $3, 'attachment', $4, $5, 1, $6, $7, $8, $9, $10, $11, $11, $12)
         ON CONFLICT ("SourceId", "IdentityKind", "IdentityHash") DO UPDATE
            SET "DisplayName" = EXCLUDED."DisplayName", "LastRunId" = EXCLUDED."LastRunId", "LastSeenAt" = EXCLUDED."LastSeenAt",
-               "Classification" = CASE WHEN content."Documents"."ContentHash" IS NULL THEN EXCLUDED."Classification" ELSE content."Documents"."Classification" END
+               "Classification" = CASE WHEN content."Documents"."ContentHash" IS NULL THEN EXCLUDED."Classification" ELSE content."Documents"."Classification" END,
+               "Partitioned" = CASE WHEN content."Documents"."ContentHash" IS NULL THEN EXCLUDED."Partitioned" ELSE content."Documents"."Partitioned" END
         RETURNING "Id", "ContentHash", "DeletedAt" IS NOT NULL
         """;
 
     private const string BehindSql = $"SELECT EXISTS ({SourceLevels.BehindTree})";
 
-    // The other levels the source has had runs at: an earlier parse of the e-mail may have stored its parts there.
-    private const string EarlierLevelsSql = """
-        SELECT DISTINCT "Classification" FROM content."Runs" WHERE "SourceId" = $1 AND "Classification" <> $2
+    // The other levels the source has had runs at, and whether as a closed one: an earlier parse of the e-mail may have stored its parts there.
+    // A closed source's runs say so where they keep its level (SourceContext.Place); a run that kept none is left out for it.
+    private const string EarlierPlacesSql = $"""
+        SELECT DISTINCT r."Classification", s."Closed" AND r."SettingsHashes" ->> 'level' = r."Classification" || '{SourceContext.ClosedPlace}'
+          FROM content."Runs" r JOIN config."Sources" s ON s."Id" = r."SourceId"
+         WHERE r."SourceId" = $1 AND (NOT s."Closed" OR r."SettingsHashes" ->> 'level' <> '')
         """;
 
     private const string GoneSql = """
@@ -121,6 +126,7 @@ internal static class AttachmentChildren
                 {
                     Db.P(Guid.CreateVersion7()), Db.P(parent.SourceId), Db.P(parent.Classification), Db.P(identity), Db.P(EngineText.IdentityHash(identity)),
                     Db.P(EngineText.Cut(attachment.Name, 500)), Db.P(parent.Id), Db.P(ordinal), Db.P(childDepth), Db.P(runId), Db.P(now.ToUniversalTime()),
+                    Db.P(parent.Partitioned),
                 },
             })
             await using (var reader = await upsert.ExecuteReaderAsync(cancellationToken))
@@ -132,7 +138,7 @@ internal static class AttachmentChildren
             }
 
             bool behind;
-            await using (var ask = new NpgsqlCommand(BehindSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(id), Db.P(parent.Classification) } })
+            await using (var ask = new NpgsqlCommand(BehindSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(id), Db.P(parent.Classification), Db.P(parent.Partitioned) } })
             {
                 behind = await ask.ExecuteScalarAsync(cancellationToken) is true;
             }
@@ -190,8 +196,8 @@ internal static class AttachmentChildren
     }
 
     /// <summary>
-    /// The parts of the e-mail at the levels its source had before (engine design §15): stored again at this one by the parse that has just
-    /// ended, and tombstoned there, also those that never became documents.
+    /// The parts of the e-mail at the levels its source had before, and in the shared part when the source was marked closed since (engine design
+    /// §15): stored again where the e-mail is by the parse that has just ended, and tombstoned there, also those that never became documents.
     /// </summary>
     private static async Task LeavePartsAsync(EngineCommit commit, DocumentRow parent, IReadOnlyList<DocAttachment> attachments, DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -202,17 +208,19 @@ internal static class AttachmentChildren
             return;
         }
 
-        var levels = new List<string>();
-        await using (var read = new NpgsqlCommand(EarlierLevelsSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(parent.SourceId), Db.P(parent.Classification) } })
+        var places = new List<RawPlace>();
+        await using (var read = new NpgsqlCommand(EarlierPlacesSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(parent.SourceId) } })
         await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                levels.Add(reader.GetString(0));
+                places.Add(new RawPlace(reader.GetString(0), reader.GetBoolean(1) ? parent.SourceId : null));
             }
         }
 
-        await SourceLevels.TombstoneAsync(commit.Connection, commit.Transaction, [.. levels.SelectMany(l => parts.Select(p => $"raw/{l}/{p}"))],
+        places.Remove(parent.Raw);
+
+        await SourceLevels.TombstoneAsync(commit.Connection, commit.Transaction, [.. places.SelectMany(l => parts.Select(p => l.Content(p).Value))],
             SourceLevels.Reclassified, now, cancellationToken);
     }
 

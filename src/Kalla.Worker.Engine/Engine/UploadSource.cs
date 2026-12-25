@@ -140,7 +140,7 @@ internal sealed class UploadSource(
         }
 
         var document = await levels.OfAsync(await documents.FindAsync(source.SourceId, IdentityKinds.Upload, slot.Identity, cancellationToken), source.Classification,
-            cancellationToken);
+            partitioned: false, cancellationToken);
         var sha = Convert.FromHexString(slot.Sha256);
         var moves = document.Behind || slot.Classification != source.Classification;
         var bytes = new FileBytes(StoreAsync, version => ReadAsync(version, false, null));

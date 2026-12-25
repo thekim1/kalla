@@ -18,7 +18,7 @@ internal sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
 /// malware-scanned before they are stored (fail closed; a finding goes to <c>quarantine/{sourceId}/{sha256}.{level}</c>; with
 /// <c>ClamAv:Mode = off</c> they are stored unscanned), the
 /// content hash is taken over noise-normalised HTML or the raw bytes, and the raw blob is written once under
-/// <c>raw/{level}/{contentHash}</c>. A crawl also gets the page's links, extracted before normalisation (with the links a
+/// its hash in the source's <see cref="RawPlace"/>. A crawl also gets the page's links, extracted before normalisation (with the links a
 /// rendered page discovered besides its <c>&lt;a href&gt;</c>, §8.3) and stored next to the raw blob (§5.4), and an HTML
 /// page whose main text matches the host's soft-404 fingerprint (§5.3) is <c>failed</c> <c>http.soft_404</c>, and any page
 /// that is a sign-in page (<see cref="SignInPage"/>) <c>failed</c> <c>http.sign_in_page</c>, before anything is stored.
@@ -116,7 +116,7 @@ internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider tim
             contentHash = body.Sha256;
         }
 
-        var key = new BlobKey($"raw/{context.Classification}/{contentHash}");
+        var key = context.Raw.Content(contentHash);
         await using (var stream = body.OpenRead())
         {
             // Write-once: an existing key (the same content fetched before) is left as it is.
@@ -125,7 +125,7 @@ internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider tim
 
         if (links is not null)
         {
-            await links.StoreAsync(blobs, context.Classification, contentHash, cancellationToken);
+            await links.StoreAsync(blobs, context.Raw, contentHash, cancellationToken);
         }
 
         var outcome = new FetchOutcome.Content(

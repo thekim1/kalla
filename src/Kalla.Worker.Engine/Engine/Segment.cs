@@ -275,6 +275,7 @@ internal sealed class ProcessingSegment(
                     : [];
                 return new ParseContext(input.SiteProfile, input.ReliableLastmod, parser ? await ParserBuildAsync(ct) : null, rules);
             },
+            Partition = document.Raw.Partition,
             DeclaredMediaType = input.DeclaredMediaType,
             Url = document.Url is { } url ? new Uri(url) : null,
             DisplayName = document.DisplayName,
@@ -284,7 +285,7 @@ internal sealed class ProcessingSegment(
             DetectKey = detectKey,
             StopBeforeParserRoute = !isParseJob,
             Progress = parseKey => isParseJob
-                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey, UnfinishedAsync), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level, ReclaimAsync))
+                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey, UnfinishedAsync), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), document.Raw, ReclaimAsync))
                 : null,
             PartsStored = (parsed, ct) => isParseJob ? PartsStoredAsync(document, parsed, ct) : Task.FromResult(true),
             RequestId = document.CurrentExecutionId?.ToString("N") ?? Guid.CreateVersion7().ToString("N"),
@@ -333,7 +334,7 @@ internal sealed class ProcessingSegment(
         {
             if (part.Sha256 is { } sha256)
             {
-                var key = RawAttachmentBlobs.Key(document.Classification, sha256);
+                var key = document.Raw.Content(sha256);
                 await ReclaimAsync(key, cancellationToken);
                 if (!await blobs.ExistsAsync(key, cancellationToken))
                 {
@@ -361,9 +362,13 @@ internal sealed class ProcessingSegment(
     /// parse stage's version (processing design §3.1), so that version is a parser setting. <paramref name="parseRule"/> is the
     /// document's admin-made candidates (<see cref="AdminParseRuleSet.Key"/>), the <c>parseRule</c> input (engine design §3.3):
     /// a rule change re-keys only the documents in its scope, and without candidates the key is the built-in one.
+    /// <paramref name="partition"/> is the closed source the content was fetched for (<see cref="DocumentRow.Partitioned"/>). A web page's
+    /// content hash leaves out what its source calls noise, so a page of another source can have the same hash and other text: a closed
+    /// source's is therefore parsed for it alone. A file's hash is of all its bytes, and the later stages are keyed by the text itself: only
+    /// who has it already finds what is stored of it.
     /// </summary>
     public static (byte[] Key, byte[] Settings) ParseKey(ResolvedPipeline pipeline, byte[] contentHash, ParseRoute route, Guid? siteProfileVersionId, string? parserBuildHash,
-        string? parseRule = null, string? bypass = null)
+        string? parseRule = null, string? bypass = null, Guid? partition = null)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         var parseVersion = StageVersion(pipeline, StageNames.Parse);
@@ -376,6 +381,11 @@ internal sealed class ProcessingSegment(
         if (parseInputs is not null && route == ParseRoute.Parser && parseRule is not null)
         {
             parseInputs["parseRule"] = parseRule;
+        }
+
+        if (parseInputs is not null && route == ParseRoute.Html && partition is { } source)
+        {
+            parseInputs["partition"] = source.ToString("D");
         }
 
         var settings = StageKeys.SettingsHash(pipeline, StageNames.Parse, RouteName(route), StageRunner.Salted(parseInputs, bypass));
@@ -427,8 +437,8 @@ internal sealed class ProcessingSegment(
 }
 
 /// <summary>
-/// Where a document's raw content lives (data-model §9): the fetched blob by its level and content hash, or the upload itself, at the
-/// document's level (<see cref="LevelBlobKeys"/>).
+/// Where a document's raw content lives (data-model §9): the fetched blob by its content hash (<see cref="DocumentRow.Raw"/>), or the upload
+/// itself, at the document's level (<see cref="LevelBlobKeys"/>).
 /// </summary>
 public static class RawContentKeys
 {
@@ -438,7 +448,7 @@ public static class RawContentKeys
         var hash = Convert.ToHexStringLower(document.ContentHash ?? throw new InvalidOperationException("The document has no content yet."));
         return document.IdentityKind == Domain.Entities.IdentityKinds.Upload && Guid.TryParse(document.CanonicalIdentity.AsSpan("upload:".Length), out var slot)
             ? await LevelBlobKeys.UploadAtAsync(blobs, document.SourceId, slot, hash, document.Classification, cancellationToken)
-            : new BlobKey($"raw/{document.Classification}/{hash}");
+            : document.Raw.Content(hash);
     }
 }
 

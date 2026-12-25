@@ -56,7 +56,7 @@ public sealed record UrlListCheckpoint : ConnectorCheckpoint
 /// conditional GET with the stored validators (none for a <c>browser</c> source, whose pages are rendered, §8), redirects
 /// re-checked hop by hop, robots.txt honoured as everywhere (§5.1), files malware-scanned before they are stored (§11),
 /// and the content hash over noise-normalised HTML or the raw bytes (§12). The raw blob is written once under
-/// <c>raw/{level}/{contentHash}</c>; the runner (engine) writes frontier rows, documents and run items.
+/// its hash; the runner (engine) writes frontier rows, documents and run items.
 /// </summary>
 public sealed class UrlListConnector(PageFetcher pages, RobotsCache robots, IBlobStore blobs)
     : IFetchConnector<UrlListCheckpoint>, IIdListingConnector, IRetryFailedConnector

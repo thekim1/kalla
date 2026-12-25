@@ -248,13 +248,13 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
             INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt")
             SELECT gen_random_uuid(), gen_random_uuid(), 'internal', 'url', 'x' || g, sha256(g::text::bytea), sha256(g::text::bytea), 1, now(), now() FROM generate_series(1, 20000) g;
             ANALYZE content."Documents", content."ChunkSets";
-            PREPARE used(text, bytea) AS {BlobPurgeSweep.RawSql};
+            PREPARE used(text, bytea, uuid) AS {BlobPurgeSweep.RawSql};
             """, connection, transaction))
         {
             await fill.ExecuteNonQueryAsync(Ct);
         }
 
-        await using var explain = new NpgsqlCommand(@"EXPLAIN EXECUTE used('internal', '\x00')", connection, transaction);
+        await using var explain = new NpgsqlCommand(@"EXPLAIN EXECUTE used('internal', '\x00', NULL)", connection, transaction);
         await using var reader = await explain.ExecuteReaderAsync(Ct);
         while (await reader.ReadAsync(Ct))
         {
@@ -445,7 +445,7 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         }).RunAsync(Ct);
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        var parts = new RawAttachmentBlobs(Blobs(), Classification.Internal, (k, ct) => SourceLevels.ReclaimAsync(database.Database(RagDatabase.Worker), [k.Value], ct));
+        var parts = new RawAttachmentBlobs(Blobs(), new RawPlace(Classification.Internal, null), (k, ct) => SourceLevels.ReclaimAsync(database.Database(RagDatabase.Worker), [k.Value], ct));
         var put = parts.PutAsync(new MemoryStream(bytes), Ct);
         await Task.Delay(300, Ct);
         put.IsCompleted.ShouldBeFalse("it waits for the purge");

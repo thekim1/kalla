@@ -1,6 +1,7 @@
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Worker.Connectors;
@@ -19,7 +20,7 @@ namespace Kalla.Worker.Engine;
 internal sealed class AttachmentSource(AttachmentIntake intake, DocumentStore documents, FileLevels levels, JobDatabase database)
 {
     private const string ChildSql = """
-        SELECT c."CanonicalIdentity" FROM content."Documents" c JOIN content."Documents" p ON p."Id" = c."ParentDocumentId"
+        SELECT c."CanonicalIdentity", p."Partitioned" FROM content."Documents" c JOIN content."Documents" p ON p."Id" = c."ParentDocumentId"
          WHERE c."Id" = $1 AND c."SourceId" = $2 AND c."IdentityKind" = 'attachment' AND p."DeletedAt" IS NULL
         """;
 
@@ -31,37 +32,44 @@ internal sealed class AttachmentSource(AttachmentIntake intake, DocumentStore do
         CancellationToken cancellationToken)
     {
         var attachment = payload.Attachment ?? throw new ArgumentException("An attachment fetch carries its attachment.", nameof(payload));
-        string? identity;
+        string identity;
+        bool partitioned;
         await using (var connection = await database.OpenAsync(cancellationToken))
         await using (var command = new NpgsqlCommand(ChildSql, connection) { Parameters = { Db.P(attachment.DocumentId), Db.P(source.SourceId) } })
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            identity = await command.ExecuteScalarAsync(cancellationToken) as string;
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return new JobResult.Success();
+            }
+
+            (identity, partitioned) = (reader.GetString(0), reader.GetBoolean(1));
         }
 
-        if (identity is null)
-        {
-            return new JobResult.Success();
-        }
+        // Where the e-mail is, which stored the part there: one whose source was closed after it was fetched is still in the shared part.
+        var place = new RawPlace(source.Classification, partitioned ? source.SourceId : null);
 
         // At a new level of the source (engine design §15): a part the document answers with is stored there and not scanned again, and a
         // finding of the same bytes stands. A new upload of the e-mail, a reprocess and a retry ask the scanner again.
-        var document = await levels.OfAsync(await documents.GetAsync(attachment.DocumentId, cancellationToken), source.Classification, cancellationToken);
+        var document = await levels.OfAsync(await documents.GetAsync(attachment.DocumentId, cancellationToken), source.Classification, partitioned, cancellationToken);
         var sha = Convert.FromHexString(attachment.Sha256);
         var stands = document.Behind && document.Has(sha) && document.AnswersWith(sha);
         var finding = !stands && run is { Kind: RunKinds.Sync, Trigger: not RunTriggers.Upload } ? await FindingAsync(source.SourceId, sha, cancellationToken) : null;
         var bytes = new FileBytes(
-            (version, mediaType) => intake.StoreAsync(source.Classification, identity, Convert.ToHexStringLower(version), attachment.Name, mediaType, cancellationToken),
+            (version, mediaType) => intake.StoreAsync(place, identity, Convert.ToHexStringLower(version), attachment.Name, mediaType, cancellationToken),
             async version =>
             {
-                var stored = await intake.StoreAsync(source.Classification, identity, Convert.ToHexStringLower(version), attachment.Name, null, cancellationToken);
+                var stored = await intake.StoreAsync(place, identity, Convert.ToHexStringLower(version), attachment.Name, null, cancellationToken);
                 return stored is FetchOutcome.Content
-                    ? await intake.FetchAsync(source.SourceId, source.Classification, identity, Convert.ToHexStringLower(version), attachment.Name, null, cancellationToken)
+                    ? await intake.FetchAsync(source.SourceId, place, identity, Convert.ToHexStringLower(version), attachment.Name, null, cancellationToken)
                     : stored;
             });
         var outcome = stands || finding is not null
             ? await bytes.StoreAsync(sha, document.Row?.MediaType)
-            : await intake.FetchAsync(source.SourceId, source.Classification, identity, attachment.Sha256, attachment.Name, attachment.MediaTypeDeclared, cancellationToken);
-        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Attachment, identity, null) { DisplayName = attachment.Name, ContentHash = sha };
+            : await intake.FetchAsync(source.SourceId, place, identity, attachment.Sha256, attachment.Name, attachment.MediaTypeDeclared, cancellationToken);
+        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Attachment, identity, null) {
+            DisplayName = attachment.Name, ContentHash = sha, Partitioned = partitioned,
+        };
         return await levels.HandleAsync(fetch, outcome, finding, document, bytes, cancellationToken);
     }
 

@@ -87,7 +87,7 @@ public sealed record FetchPayload : JobPayload
 
     public required Guid RunId { get; init; }
 
-    [Description("SHA-256 (hex) of the canonical URL: the key of the shared CrawlFrontier row and of the source's claim the fetch serves (connectors design §6.2).")]
+    [Description("The key (hex) of the CrawlFrontier row and of the source's claim the fetch serves (connectors design §6.2): SHA-256 of the canonical URL, or for a closed source SHA-256 of the source's id and that hash.")]
     [RegularExpression(ContractPatterns.Sha256Hex)]
     public string? UrlHash { get; init; }
 
@@ -107,7 +107,7 @@ public sealed record FetchPayload : JobPayload
 
 /// <summary>
 /// The attachment intake's input (connectors design §10): the child document the e-mail's commit wrote, and the part's raw
-/// blob (<c>raw/{level}/{sha256}</c>) with the name and the declared type the parser listed.
+/// blob, where the e-mail's is, with the name and the declared type the parser listed.
 /// </summary>
 [Description("An e-mail attachment to fetch from its stored part.")]
 public sealed record AttachmentFetch
@@ -115,7 +115,7 @@ public sealed record AttachmentFetch
     [Description("The child document (content.Documents.Id, IdentityKind attachment).")]
     public required Guid DocumentId { get; init; }
 
-    [Description("SHA-256 (hex) of the attachment's bytes: its raw blob raw/{level}/{sha256}.")]
+    [Description("SHA-256 (hex) of the attachment's bytes, which its raw blob is named by.")]
     [RegularExpression(ContractPatterns.Sha256Hex)]
     public required string Sha256 { get; init; }
 

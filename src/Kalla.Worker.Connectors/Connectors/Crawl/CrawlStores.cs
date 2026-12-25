@@ -1,3 +1,5 @@
+using Kalla.Infrastructure.Blobs;
+
 namespace Kalla.Worker.Connectors.Crawl;
 
 /// <summary>
@@ -12,13 +14,34 @@ public enum FrontierState
 }
 
 /// <summary>One crawl run of one source: the key of its claims (§6.2) and its <c>CrawlRuns</c> row.</summary>
-public sealed record CrawlRunKey(Guid SourceId, string Classification, Guid RunId);
+/// <param name="SourceId">The source.</param>
+/// <param name="Classification">Its level.</param>
+/// <param name="RunId">The run.</param>
+/// <param name="Partition">The source when it is closed, whose frontier rows and raw content are its own; null: what open sources share.</param>
+public sealed record CrawlRunKey(Guid SourceId, string Classification, Guid RunId, Guid? Partition)
+{
+    /// <summary>Where the run's raw content and links are.</summary>
+    public RawPlace Raw => new(Classification, Partition);
+
+    /// <summary>The key of an address's frontier row and claim for this run (<see cref="FrontierKey"/>).</summary>
+    public string KeyOf(string canonicalUrl) => FrontierKey.Of(Partition, canonicalUrl);
+
+    /// <summary>
+    /// Whether <paramref name="row"/> is in the part of the frontier the run fetches in. A source marked closed while a run of it was going
+    /// has claims of that run in the shared part: nothing is fetched for them.
+    /// </summary>
+    public bool Owns(FrontierRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return string.Equals(KeyOf(row.Url), row.UrlHash, StringComparison.Ordinal);
+    }
+}
 
 /// <summary>
 /// A source's claim on a URL with the shared frontier row's facts (data-model §2.2; connectors design §6.1, §6.2): the
 /// source, run, depth, leaf, removal check, path form and state are the claim's (<c>content."CrawlClaims"</c>), the URL,
-/// host and the last response's facts the frontier's (<c>content."CrawlFrontier"</c>, one row per level and URL). Hashes
-/// are lower-case hex here; the Npgsql store maps them to the <c>bytea</c> columns.
+/// host and the last response's facts the frontier's (<c>content."CrawlFrontier"</c>, one row per level and URL, and one more
+/// for each closed source of the URL). Hashes are lower-case hex here; the Npgsql store maps them to the <c>bytea</c> columns.
 /// </summary>
 public sealed record FrontierRow
 {
@@ -26,7 +49,7 @@ public sealed record FrontierRow
 
     public required Guid SourceId { get; init; }
 
-    /// <summary>SHA-256 (hex) of <see cref="Url"/>.</summary>
+    /// <summary>The row's key (hex, <see cref="FrontierKey"/>).</summary>
     public required string UrlHash { get; init; }
 
     /// <summary>The canonical URL (§3.1).</summary>
@@ -96,6 +119,12 @@ public sealed record FrontierRow
     /// </summary>
     public bool FactsAreTheSources => ContentHash is not null && string.Equals(ContentHash, SourceContentHash, StringComparison.Ordinal);
 
+    /// <summary>
+    /// The frontier's last response was fetched for a source that is closed now, before it was marked: nothing of it is in this row, which reads as
+    /// one without a response, and the claim is served by a request of its own (<see cref="ICrawlFrontierStore.GetAsync"/>).
+    /// </summary>
+    public bool AnsweredForClosed { get; init; }
+
     /// <summary>The frontier got a response since the run claimed the URL (another source's request, or this one's).</summary>
     public bool AnsweredSinceClaim => LastFetchedAt is { } fetched && ClaimedAt is { } claimed && fetched >= claimed;
 }
@@ -111,8 +140,6 @@ public sealed record FrontierAdmission(string Url, string Host, short Depth, boo
     /// <summary>The length of <c>CrawlFrontier.FetchUrl</c> (data-model §2.2).</summary>
     public const int MaxFetchUrlLength = 2048;
 
-    public string UrlHash => Convert.ToHexStringLower(Urls.UrlCanonicalizer.IdentityHash(Url));
-
     /// <summary>
     /// <c>CrawlFrontier.FetchUrl</c> as written: <see cref="FetchUrl"/>, null when it equals <see cref="Url"/> or is longer
     /// than the column (the row then fetches its identity).
@@ -127,9 +154,9 @@ public sealed record FrontierAdmission(string Url, string Host, short Depth, boo
         var distinct = new List<FrontierAdmission>();
         foreach (var url in urls)
         {
-            if (!index.TryGetValue(url.UrlHash, out var at))
+            if (!index.TryGetValue(url.Url, out var at))
             {
-                index[url.UrlHash] = distinct.Count;
+                index[url.Url] = distinct.Count;
                 distinct.Add(url);
             }
             else if (distinct[at].StoredFetchUrl is null && url.StoredFetchUrl is not null)
@@ -222,6 +249,10 @@ public interface ICrawlFrontierStore
     /// </summary>
     Task<AdmitResult> AdmitAsync(CrawlRunKey run, IReadOnlyList<FrontierAdmission> urls, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The source's claim on the key with its frontier row; a last response that was fetched for another source which is closed now is left out
+    /// (<see cref="FrontierRow.AnsweredForClosed"/>).
+    /// </summary>
     Task<FrontierRow?> GetAsync(Guid sourceId, string classification, string urlHash, CancellationToken cancellationToken);
 
     /// <summary>
@@ -294,7 +325,8 @@ public interface ICrawlFrontierStore
 
     /// <summary>
     /// The live document of the run whose request got the frontier's last response (<see cref="FrontierRow.LastRunId"/>), for
-    /// the URL's identity (its redirect target when it redirected) and that response's content hash; null when there is none.
+    /// the URL's identity (its redirect target when it redirected) and that response's content hash; null when there is none, or when it is
+    /// another source's that is closed.
     /// </summary>
     Task<StoredResponse?> ResponseOfAsync(FrontierRow row, CancellationToken cancellationToken);
 
@@ -341,7 +373,6 @@ public sealed record CrawlRunRecord
     /// <summary>The run's fixed mode is incremental (<see cref="ICrawlRunStore.SetIncrementalAsync"/>).</summary>
     public bool Incremental { get; init; }
 
-    public CrawlRunKey Key => new(SourceId, Classification, RunId);
 }
 
 /// <summary><c>content."CrawlRuns"</c>; <c>PausedHosts</c> and <c>TrapStats</c> are <c>jsonb</c> objects of <see cref="HostPause"/> and <see cref="TrapStat"/>.</summary>

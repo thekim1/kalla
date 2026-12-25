@@ -2,6 +2,7 @@ using System.Text.Json;
 using AngleSharp.Html.Parser;
 using Microsoft.Extensions.Options;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
@@ -203,6 +204,7 @@ internal sealed class PreviewSegment(
         var level = content.Level;
         var plan = new StagePlan(pipeline, level, run.Collection.Classification, content.ContentHash)
         {
+            Partition = RawPlace.Parse(content.RawKey.Value)?.Place.Partition,
             // An upload key names no level: it is read by the document's, which may be below the preview's (data-model §7).
             Raw = async ct =>
             {

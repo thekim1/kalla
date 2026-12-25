@@ -18,4 +18,16 @@ public static class CrawlSql
                                 WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
                                   AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))
         """;
+
+    /// <summary>The identity of the frontier row <c>f</c>'s address, as <c>Documents.IdentityHash</c> has it: the row's own key only in the shared part.</summary>
+    public const string Identity = """sha256(convert_to(f."Url", 'UTF8'))""";
+
+    /// <summary>
+    /// The key of the document <c>d</c>'s address in the part of the frontier its content was fetched in (<see cref="Crawl.FrontierKey"/>): for
+    /// a statement that goes from documents to claims.
+    /// </summary>
+    public const string KeyOfDocument = """CASE WHEN d."Partitioned" THEN sha256(uuid_send(d."SourceId") || d."IdentityHash") ELSE d."IdentityHash" END""";
+
+    /// <summary>Whether the frontier row <c>f</c> is a closed source's own.</summary>
+    public const string IsPartitioned = $"""(f."UrlHash" <> {Identity})""";
 }

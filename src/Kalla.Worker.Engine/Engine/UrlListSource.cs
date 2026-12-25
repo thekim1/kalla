@@ -50,7 +50,7 @@ internal sealed class UrlListSource(
     public const int MaxUrls = 5000;
 
     private const string LiveUrlsSql = """
-        SELECT "IdentityHash" FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = 'url' AND "DeletedAt" IS NULL
+        SELECT "CanonicalIdentity" FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = 'url' AND "DeletedAt" IS NULL
         """;
 
     // The run's released claims whose URL's fetch did not fail for good (CrawlSql.FetchFailedForGood): such a claim is the
@@ -63,7 +63,7 @@ internal sealed class UrlListSource(
 
     public async Task<JobResult> ListAsync(SourceContext source, RunRow run, SyncPayload payload, LeasedJob job, CancellationToken cancellationToken)
     {
-        var key = new CrawlRunKey(source.SourceId, source.Classification, run.Id);
+        var key = new CrawlRunKey(source.SourceId, source.Classification, run.Id, source.Asker.Partition);
         await crawlRuns.StartAsync(new CrawlRunRecord
         {
             RunId = run.Id,
@@ -100,8 +100,8 @@ internal sealed class UrlListSource(
                 case ListingEvent<UrlListCheckpoint>.Checkpoint checkpoint:
                     if (live is not null)
                     {
-                        var known = await frontier.MarkListedAsync(key, [.. admissions.Where(a => live.Contains(a.UrlHash))], cancellationToken);
-                        admissions.RemoveAll(a => known.Contains(a.UrlHash));
+                        var known = await frontier.MarkListedAsync(key, [.. admissions.Where(a => live.Contains(a.Url))], cancellationToken);
+                        admissions.RemoveAll(a => known.Contains(key.KeyOf(a.Url)));
                     }
 
                     await frontier.AdmitAsync(key, admissions, cancellationToken);
@@ -151,6 +151,7 @@ internal sealed class UrlListSource(
     /// A <c>fetch</c> job's part for one URL-list claim; with <paramref name="completeJob"/> false the commit holds the job's
     /// lease and leaves the job to the caller (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
+    /// <exception cref="SourceReclassifiedException">The source was marked closed after the run claimed the page (<see cref="CrawlRunKey.Owns"/>): nothing is asked for.</exception>
     public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, bool completeJob,
         CancellationToken cancellationToken)
     {
@@ -158,6 +159,11 @@ internal sealed class UrlListSource(
         if (row is null || row.RunId != run.Id || row.State != FrontierState.Released)
         {
             return new JobResult.Success();
+        }
+
+        if (!new CrawlRunKey(source.SourceId, source.Classification, run.Id, source.Asker.Partition).Owns(row))
+        {
+            throw new SourceReclassifiedException();
         }
 
         var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash)) { CompletesJob = completeJob };
@@ -243,19 +249,19 @@ internal sealed class UrlListSource(
         return result;
     }
 
-    /// <summary>The identity hashes (lower-case hex, as <see cref="FrontierAdmission.UrlHash"/>) of the source's live documents.</summary>
+    /// <summary>The addresses of the source's live documents.</summary>
     private async Task<HashSet<string>> LiveUrlsAsync(Guid sourceId, CancellationToken cancellationToken)
     {
-        var hashes = new HashSet<string>(StringComparer.Ordinal);
+        var urls = new HashSet<string>(StringComparer.Ordinal);
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(LiveUrlsSql, connection) { Parameters = { Db.P(sourceId) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            hashes.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+            urls.Add(reader.GetString(0));
         }
 
-        return hashes;
+        return urls;
     }
 
     private async Task AddItemsAsync(List<RunItemRow> items, CancellationToken cancellationToken)

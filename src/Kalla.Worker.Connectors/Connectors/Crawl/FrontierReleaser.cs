@@ -208,7 +208,8 @@ public sealed partial class FrontierReleaser(
         var orphaned = await frontier.OrphanedAsync(cancellationToken);
         foreach (var claim in orphaned.Where(o => o.GaveUp).Select(o => o.Claim))
         {
-            await frontier.CompleteAsync(new CrawlRunKey(claim.SourceId, claim.Classification, claim.RunId), claim.UrlHash, null, cancellationToken);
+            // By the claim's own key: no address is looked up, so its partition isn't asked for.
+            await frontier.CompleteAsync(new CrawlRunKey(claim.SourceId, claim.Classification, claim.RunId, null), claim.UrlHash, null, cancellationToken);
         }
 
         var jobs = orphaned

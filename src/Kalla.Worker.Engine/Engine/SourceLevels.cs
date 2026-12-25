@@ -40,21 +40,24 @@ internal static class SourceLevels
 
     /// <summary>
     /// What <c>EXISTS</c> asks of the document <c>$1</c>: that it, or an attachment below it, is not at the level <c>$2</c>, or its
-    /// answering copy is not. Asked of every file a sync reads, so the document, its attachments and theirs are three lookups by index:
+    /// answering copy is not, or that its raw content is not in the part of the store <c>$3</c> says (its closed source's own, or the shared one). Asked of every file a sync reads, so the document, its attachments and theirs are three lookups by index:
     /// one condition of all three reads the whole table.
     /// </summary>
     internal const string BehindTree = """
-        (SELECT 1 FROM (SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" d WHERE d."Id" = $1 AND d."DeletedAt" IS NULL
+        (SELECT 1 FROM (SELECT d."Classification", d."LiveChunkSetId", d."Partitioned" FROM content."Documents" d WHERE d."Id" = $1 AND d."DeletedAt" IS NULL
                         UNION ALL
-                        SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" d WHERE d."ParentDocumentId" = $1 AND d."DeletedAt" IS NULL
+                        SELECT d."Classification", d."LiveChunkSetId", d."Partitioned" FROM content."Documents" d WHERE d."ParentDocumentId" = $1 AND d."DeletedAt" IS NULL
                         UNION ALL
-                        SELECT d."Classification", d."LiveChunkSetId" FROM content."Documents" p JOIN content."Documents" d ON d."ParentDocumentId" = p."Id"
+                        SELECT d."Classification", d."LiveChunkSetId", d."Partitioned" FROM content."Documents" p JOIN content."Documents" d ON d."ParentDocumentId" = p."Id"
                          WHERE p."ParentDocumentId" = $1 AND p."DeletedAt" IS NULL AND d."DeletedAt" IS NULL) x
           LEFT JOIN content."ChunkSets" c ON c."Id" = x."LiveChunkSetId"
-         WHERE x."Classification" <> $2 OR c."Classification" <> $2)
+         WHERE x."Classification" <> $2 OR c."Classification" <> $2 OR x."Partitioned" <> $3)
         """;
 
     private const string HoldSql = "SELECT content.rag_hold_source_level($1, $2)";
+
+    // Asked after the hold, which has waited for a change going on: the row can't change any more, so the statement sees it as it is.
+    private const string ClosedSql = """SELECT "Closed" FROM config."Sources" WHERE "Id" = $1""";
 
     // Dated anew when the key waits already: whoever leaves a blob last gives it the whole delay. In key order, so two writers of
     // overlapping keys never wait on each other.
@@ -72,6 +75,23 @@ internal static class SourceLevels
     {
         await using var command = new NpgsqlCommand(HoldSql, connection, transaction) { Parameters = { Db.P(sourceId), Db.P(level) } };
         if (await command.ExecuteScalarAsync(cancellationToken) is not true)
+        {
+            throw new SourceReclassifiedException();
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="HoldAsync(NpgsqlConnection, NpgsqlTransaction, Guid, string, CancellationToken)"/>, for what a fetch of the source stores: also
+    /// that the source is <paramref name="closed"/>, as it was when the fetch began. What was fetched as an open source's is in the part of the
+    /// store that open sources share, and a source that was marked since keeps nothing new there.
+    /// </summary>
+    /// <exception cref="SourceReclassifiedException">The source has another level, or was marked closed; the caller's transaction rolls back.</exception>
+    public static async Task HoldAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid sourceId, string level, bool closed,
+        CancellationToken cancellationToken)
+    {
+        await HoldAsync(connection, transaction, sourceId, level, cancellationToken);
+        await using var command = new NpgsqlCommand(ClosedSql, connection, transaction) { Parameters = { Db.P(sourceId) } };
+        if (await command.ExecuteScalarAsync(cancellationToken) is not bool now || now != closed)
         {
             throw new SourceReclassifiedException();
         }
@@ -120,19 +140,12 @@ internal static class SourceLevels
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>A content's raw blob at <paramref name="level"/> and, for a crawled page, its links beside it.</summary>
-    public static IEnumerable<string> RawKeys(string level, byte[] contentHash)
-    {
-        var key = $"raw/{level}/{Convert.ToHexStringLower(contentHash)}";
-        return [key, key + ".links.json.gz"];
-    }
-
     /// <summary>
     /// The blobs a refused fetch wrote under <paramref name="rawKey"/>: never a slot's upload as the admin wrote it, which is the only
     /// copy there is.
     /// </summary>
     public static IEnumerable<string> Written(string rawKey) =>
-        rawKey.StartsWith("raw/", StringComparison.Ordinal) ? [rawKey, rawKey + ".links.json.gz"]
+        RawPlace.Parse(rawKey) is { } raw ? raw.Place.Keys(raw.ContentHash)
         : LevelBlobKeys.LevelOf(rawKey[(rawKey.LastIndexOf('/') + 1)..]) is not null ? [rawKey]
         : [];
 

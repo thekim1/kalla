@@ -54,17 +54,19 @@ internal static partial class SettingsEffects
 
     // Idle sources with a published pipeline, their settings and the hashes of their newest sync run. A config-change sync
     // that failed before opening a run since then (a refused version) is not enqueued again every pass: the next sync applies it.
-    // The level is the one the run opened with. A run that kept none, an upload batch's or one from before it was kept, says nothing of the
+    // The level is the one the run opened with, and for a closed source that it was closed then (SourceContext.Place): a source that was marked since fetches
+    // its pages again into its own part of the store, once a platform admin has approved it. A run that kept none, an upload batch's or one from before it was kept, says nothing of the
     // other documents: what the source has tells whether it changed. One run per change either way: a document that cannot be brought to
     // the level is met by the source's next syncs (an upload source's nightly one is LevelCatchUp's), not by one a minute.
     private const string ChangedSql = $"""
         SELECT s."Id", s."Type", s."Classification", c."DepartmentId", s."Settings"::text, r."SettingsHashes"::text,
-               CASE WHEN r."SettingsHashes" ? 'level' THEN r."SettingsHashes" ->> 'level' <> s."Classification"
+               CASE WHEN r."SettingsHashes" ? 'level' THEN r."SettingsHashes" ->> 'level' <> s."Classification" || CASE WHEN s."Closed" THEN '{SourceContext.ClosedPlace}' ELSE '' END
                     WHEN s."Type" = 'upload' THEN EXISTS (SELECT 1 FROM {LevelCatchUp.Left} l {LevelCatchUp.Unreadable} WHERE {LevelCatchUp.Movable})
                     ELSE EXISTS (SELECT 1 FROM (VALUES ('public'), ('internal'), ('sensitive')) l(level)
                                   WHERE l.level <> s."Classification"
                                     AND EXISTS (SELECT 1 FROM content."Documents" d
-                                                 WHERE d."SourceId" = s."Id" AND d."Classification" = l.level AND d."DeletedAt" IS NULL)) END
+                                                 WHERE d."SourceId" = s."Id" AND d."Classification" = l.level AND d."DeletedAt" IS NULL))
+                         OR (s."Closed" AND EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = s."Id" AND NOT d."Partitioned" AND d."DeletedAt" IS NULL)) END
         FROM config."Sources" s
         JOIN config."Collections" c ON c."Id" = s."CollectionId"
         JOIN config."Pipelines" p ON p."Id" = s."PipelineId"
@@ -89,7 +91,7 @@ internal static partial class SettingsEffects
          WHERE r."State" = 'running' AND r."Classification" <> s."Classification" AND NOT (s."Type" = 'upload' AND r."Phase" = 'list')
         """;
 
-    /// <summary>The settings' per-tag hashes and the level as <c>Runs.SettingsHashes</c> stores them, or null when the settings do not bind to the type's record.</summary>
+    /// <summary>The settings' per-tag hashes and the level (<see cref="SourceContext.Place"/>) as <c>Runs.SettingsHashes</c> stores them, or null when the settings do not bind to the type's record.</summary>
     public static string? HashesJson(string sourceType, JsonElement settings, string? level = null) =>
         Hashes(sourceType, settings) is { } hashes ? ContractJson.Serialize(hashes with { Level = level }) : null;
 

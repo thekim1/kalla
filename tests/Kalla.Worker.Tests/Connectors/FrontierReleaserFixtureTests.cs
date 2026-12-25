@@ -118,7 +118,7 @@ public sealed class FrontierReleaserFixtureTests(RagDatabaseFixture database) : 
 
     private async Task<CrawlRunKey> StartAsync(PostgresCrawlStore store, bool manual)
     {
-        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid());
+        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null);
         await store.StartAsync(new CrawlRunRecord { RunId = run.RunId, Classification = run.Classification, SourceId = run.SourceId, MaxPages = 10_000, MaxDepth = 10 }, Ct);
         // A scheduled run in an always-open window, so the fixture runs at any hour.
         _running.Add(new ReleaseRun(run.RunId, run.SourceId, null, manual, manual ? null : "00:00-00:00"));

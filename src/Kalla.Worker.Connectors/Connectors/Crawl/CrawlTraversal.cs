@@ -212,7 +212,7 @@ public sealed class CrawlTraversal(
         if (admissions.Count > 0 && context.Incremental)
         {
             var listed = await frontier.MarkListedAsync(context.Run, admissions, cancellationToken);
-            admissions = [.. admissions.Where(a => !listed.Contains(a.UrlHash))];
+            admissions = [.. admissions.Where(a => !listed.Contains(context.Run.KeyOf(a.Url)))];
         }
 
         return admissions.Count == 0 ? 0 : (await frontier.AdmitAsync(context.Run, admissions, cancellationToken)).Admitted.Count;
@@ -293,8 +293,8 @@ public sealed class CrawlTraversal(
         }
 
         // One request for every source (§6.2): the claim's fetch takes the URL's request, or waits for the fetch that holds it,
-        // or is answered by the response that fetch got.
-        switch (await frontier.AcquireRequestAsync(run, urlHash, RequestLease, evenIfAnswered: false, cancellationToken))
+        // or is answered by the response that fetch got; not by one that was a source's which is closed now.
+        switch (await frontier.AcquireRequestAsync(run, urlHash, RequestLease, evenIfAnswered: row.AnsweredForClosed, cancellationToken))
         {
             case RequestLeaseResult.Busy:
                 return new CrawlFetchResult.Requeue(SharedWaitDelay, SharedWait, CountsAttempt: false);
@@ -478,7 +478,7 @@ public sealed class CrawlTraversal(
     }
 
     /// <summary>
-    /// The frontier's last 200 as the page it stored (<c>raw/{level}/{contentHash}</c>, write-once): its media type, hash
+    /// The frontier's last 200 as the page it stored (<see cref="CrawlRunKey.Raw"/>, write-once): its media type, hash
     /// version and declared canonical from the document that response produced, its outlinks from the stored links; null
     /// when that document is gone, its fetch mode is not the source's, or an HTML page's outlinks are not stored.
     /// </summary>
@@ -504,7 +504,7 @@ public sealed class CrawlTraversal(
             return null;
         }
 
-        var links = await PageLinks.LoadAsync(blobs, context.Run.Classification, hash, cancellationToken);
+        var links = await PageLinks.LoadAsync(blobs, context.Run.Raw, hash, cancellationToken);
         if (links is null && stored.MediaType is "text/html" or "application/xhtml+xml")
         {
             return null;
@@ -512,7 +512,7 @@ public sealed class CrawlTraversal(
 
         var identity = row.RedirectTo ?? row.Url;
         var content = new FetchOutcome.Content(
-            new RawContentRef(new BlobKey($"raw/{context.Run.Classification}/{hash}"), hash, stored.ContentHashVersion, stored.MediaType, 0),
+            new RawContentRef(context.Run.Raw.Content(hash), hash, stored.ContentHashVersion, stored.MediaType, 0),
             new Validators(row.ETag, row.LastModified),
             new FetchFacts(new Uri(row.RedirectTo ?? row.RequestUrl), identity, [], stored.CanonicalHint) { FetchMode = stored.FetchMode });
         return new CrawlPage(content, links);
@@ -570,7 +570,7 @@ public sealed class CrawlTraversal(
             return null;
         }
 
-        return await PageLinks.LoadAsync(blobs, context.Run.Classification, hash, cancellationToken) is { } links
+        return await PageLinks.LoadAsync(blobs, context.Run.Raw, hash, cancellationToken) is { } links
             ? new CrawlPage(new FetchOutcome.NotModified(new Validators(row.ETag, row.LastModified), KnownPathForm(row)), links)
             : null;
     }
@@ -609,7 +609,7 @@ public sealed class CrawlTraversal(
         // leave this source without the content (a new source) or with an older one.
         var hasValidators = row.FactsAreTheSources && (row.ETag is not null || row.LastModified is not null);
         // A 304 expands the stored outlinks; without them the page is fetched in full so its links are not lost.
-        var conditional = hasValidators && row.ContentHash is { } stored && await blobs.ExistsAsync(PageLinks.KeyOf(run.Classification, stored), cancellationToken);
+        var conditional = hasValidators && row.ContentHash is { } stored && await blobs.ExistsAsync(run.Raw.Links(stored), cancellationToken);
         // The request goes to the path form as found (#228); the identity, and so the document, stays the row's.
         var item = new WorkItem(IdentityKind.Url, row.Url, new Uri(row.RequestUrl), row.Depth,
             new WorkHints(conditional ? new Validators(row.ETag, row.LastModified) : null, row.ContentHash, row.SitemapLastMod));
@@ -773,7 +773,7 @@ public sealed class CrawlTraversal(
         // A reserved host's last answer is the closed source's: its links name pages that only that source may know of.
         foreach (var hash in new[] { row.SourceContentHash, own ? null : row.ContentHash }.OfType<string>().Distinct(StringComparer.Ordinal))
         {
-            if (await PageLinks.LoadAsync(blobs, run.Classification, hash, cancellationToken) is { } links)
+            if (await PageLinks.LoadAsync(blobs, run.Raw, hash, cancellationToken) is { } links)
             {
                 return (links, hash);
             }
@@ -855,7 +855,7 @@ public sealed class CrawlTraversal(
         // The nav-link claim cache (performance pass §3.6): a URL this instance already saw admitted in the run skips the upsert;
         // the upsert stays the authority for each instance's first sighting, so the page counter stays exact.
         var claimed = ClaimCacheOf(context.Run.RunId);
-        admissions = [.. admissions.Where(a => !claimed.Contains(a.UrlHash))];
+        admissions = [.. admissions.Where(a => !claimed.Contains(context.Run.KeyOf(a.Url)))];
         if (admissions.Count == 0)
         {
             return 0;
@@ -868,7 +868,7 @@ public sealed class CrawlTraversal(
         }
 
         // Every URL of the call is in the run now, unless the page limit refused some: then only the ones admitted are known.
-        foreach (var hash in result.LimitHit ? result.Admitted.Select(r => r.UrlHash) : admissions.Select(a => a.UrlHash))
+        foreach (var hash in result.LimitHit ? result.Admitted.Select(r => r.UrlHash) : admissions.Select(a => context.Run.KeyOf(a.Url)))
         {
             claimed.Add(hash);
         }
@@ -891,8 +891,7 @@ public sealed class CrawlTraversal(
         var sameHost = string.Equals(new Uri(hint).Authority, content.Facts.FinalUrl!.Authority, StringComparison.OrdinalIgnoreCase);
         if (sameHost)
         {
-            var hash = Convert.ToHexStringLower(UrlCanonicalizer.IdentityHash(hint));
-            var target = await frontier.GetAsync(context.Run.SourceId, context.Run.Classification, hash, cancellationToken);
+            var target = await frontier.GetAsync(context.Run.SourceId, context.Run.Classification, context.Run.KeyOf(hint), cancellationToken);
             if (target is { LastFetchedAt: not null } && target.RunId == context.Run.RunId
                 && string.Equals(target.ContentHash, content.Raw.ContentHash, StringComparison.Ordinal)
                 && source.Scope.CheckStored(hint, target.FetchUrl, source.Canonicalizer).Admitted)

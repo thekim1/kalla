@@ -111,6 +111,16 @@ internal sealed class InMemoryCrawlHostStore(TimeProvider time) : ICrawlHostStor
     }
 }
 
+/// <summary>The keys of the open sources' tests.</summary>
+internal static class SharedFrontierKeys
+{
+    extension(FrontierAdmission admission)
+    {
+        /// <summary>The address's key in the frontier that open sources share.</summary>
+        public string UrlHash => FrontierKey.Of(null, admission.Url);
+    }
+}
+
 /// <summary>
 /// The shared <c>CrawlFrontier</c>, each source's <c>CrawlClaims</c> and <c>CrawlRuns</c> in memory, with the store contracts'
 /// semantics (one lock per statement).
@@ -165,7 +175,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
             var now = _time.GetUtcNow();
             foreach (var url in FrontierAdmission.OnePerIdentity(urls))
             {
-                var key = (run.SourceId, run.Classification, url.UrlHash);
+                var key = (run.SourceId, run.Classification, run.KeyOf(url.Url));
                 _claims.TryGetValue(key, out var claim);
                 if (claim?.RunId == run.RunId)
                 {
@@ -178,14 +188,14 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
                     continue;
                 }
 
-                var entry = _urls.GetValueOrDefault((run.Classification, url.UrlHash))
+                var entry = _urls.GetValueOrDefault((run.Classification, run.KeyOf(url.Url)))
                     ?? new UrlEntry { Classification = run.Classification, Url = url.Url, Host = url.Host, State = FrontierState.Idle };
                 entry = entry with
                 {
                     SitemapLastMod = url.SitemapLastMod ?? entry.SitemapLastMod,
                     State = entry.State == FrontierState.Idle ? FrontierState.Pending : entry.State,
                 };
-                _urls[(run.Classification, url.UrlHash)] = entry;
+                _urls[(run.Classification, run.KeyOf(url.Url))] = entry;
                 claim = new ClaimEntry
                 {
                     RunId = run.RunId, Depth = url.Depth, Leaf = url.Leaf, RemovalCheck = url.RemovalCheck, State = FrontierState.Pending, ClaimedAt = now,
@@ -209,17 +219,17 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
             var listed = new HashSet<string>(StringComparer.Ordinal);
             foreach (var seed in FrontierAdmission.OnePerIdentity(seeds))
             {
-                var key = (run.SourceId, run.Classification, seed.UrlHash);
+                var key = (run.SourceId, run.Classification, run.KeyOf(seed.Url));
                 if (_claims.TryGetValue(key, out var claim) && claim.State == FrontierState.Idle && claim.RunId != run.RunId
-                    && _urls[(run.Classification, seed.UrlHash)] is { LastFetchedAt: { } fetched } entry && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched)
+                    && _urls[(run.Classification, run.KeyOf(seed.Url))] is { LastFetchedAt: { } fetched } entry && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched)
                     && entry.ContentHash is not null && claim.DocumentHash == entry.ContentHash)
                 {
                     _claims[key] = claim with
                     {
                         RunId = run.RunId, RemovalCheck = false, Listed = claim.Listed || seed.SitemapLastMod is not null, FetchUrl = seed.StoredFetchUrl ?? claim.FetchUrl,
                     };
-                    _urls[(run.Classification, seed.UrlHash)] = entry with { SitemapLastMod = seed.SitemapLastMod ?? entry.SitemapLastMod };
-                    listed.Add(seed.UrlHash);
+                    _urls[(run.Classification, run.KeyOf(seed.Url))] = entry with { SitemapLastMod = seed.SitemapLastMod ?? entry.SitemapLastMod };
+                    listed.Add(run.KeyOf(seed.Url));
                 }
             }
 
@@ -372,13 +382,13 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
     {
         lock (_lock)
         {
-            var entry = _urls.GetValueOrDefault((run.Classification, target.UrlHash))
+            var entry = _urls.GetValueOrDefault((run.Classification, run.KeyOf(target.Url)))
                 ?? new UrlEntry { Classification = run.Classification, Url = target.Url, Host = target.Host, State = FrontierState.Idle };
-            _urls[(run.Classification, target.UrlHash)] = Apply(entry, facts, run.RunId) with
+            _urls[(run.Classification, run.KeyOf(target.Url))] = Apply(entry, facts, run.RunId) with
             {
                 State = entry.State == FrontierState.Released ? FrontierState.Released : FrontierState.Idle,
             };
-            var key = (run.SourceId, run.Classification, target.UrlHash);
+            var key = (run.SourceId, run.Classification, run.KeyOf(target.Url));
             _claims[key] = (_claims.GetValueOrDefault(key) ?? new ClaimEntry()) with
             {
                 RunId = run.RunId, Depth = target.Depth, Leaf = target.Leaf, RemovalCheck = target.RemovalCheck, State = FrontierState.Idle, SharedRunId = null,

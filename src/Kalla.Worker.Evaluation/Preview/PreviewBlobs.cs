@@ -6,7 +6,7 @@ namespace Kalla.Worker.Preview;
 
 /// <summary>
 /// The blob store of one preview job (engine design §11, <c>ExecutionMode.Preview</c>): every write lands under
-/// <c>previews/{jobId}/</c> (a connector's <c>raw/{level}/{hash}</c> becomes <c>previews/{jobId}/raw/{level}/{hash}</c>),
+/// <c>previews/{jobId}/</c> (a connector's <c>raw/{level}/…</c> becomes <c>previews/{jobId}/raw/{level}/…</c>),
 /// reads see this job's blobs first and then the live store read-only (the raw blobs and cached outputs a preview reuses),
 /// and deletes and listings outside the prefix are refused. Another job's preview prefix is never written.
 /// </summary>
