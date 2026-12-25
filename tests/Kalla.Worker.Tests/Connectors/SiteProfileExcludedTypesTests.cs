@@ -80,7 +80,7 @@ public sealed class SiteProfileExcludedTypesTests : IAsyncLifetime
         results.Single(r => new Uri(r.Key).PathAndQuery == path).Value.ShouldBeOfType<CrawlFetchResult.Done>();
 
     private CrawlRunContext Context() =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 20, MaxDepth = 3, CrawlWindow = "22:00-06:00" }), Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;

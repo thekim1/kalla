@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Crawl;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
@@ -68,7 +69,7 @@ public sealed class RenderTests : IAsyncLifetime
         var stored = await ReadAsync(rig.Path.Blobs, content.Raw.Key);
         stored.ShouldContain("Innehåll från API");
         stored.ShouldNotContain("Laddar", Case.Sensitive, "the rendered DOM is stored, not the shell");
-        (await PageLinks.LoadAsync(rig.Path.Blobs, "public", content.Raw.ContentHash, Ct))!.Links.ShouldBe([Url("/c"), Url("/d")]);
+        (await PageLinks.LoadAsync(rig.Path.Blobs, new RawPlace("public", null), content.Raw.ContentHash, Ct))!.Links.ShouldBe([Url("/c"), Url("/d")]);
         // /c from the rendered DOM's <a href>, /d discovered by the browser (a download, a popup): both crawled and rendered.
         Done(results, "/c").Outcome.ShouldBeOfType<FetchOutcome.Content>().Facts.FetchMode.ShouldBe(FetchModes.Browser);
         Done(results, "/d").Outcome.ShouldBeOfType<FetchOutcome.Content>();
@@ -426,7 +427,7 @@ public sealed class RenderTests : IAsyncLifetime
         new("GET", new Uri(Url(pathAndQuery)), [.. headers.Select(h => KeyValuePair.Create(h.Name, h.Value))], null, resourceType);
 
     private CrawlRunContext Context(Guid sourceId, FetchMode mode) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = mode }), Revalidate: false);
 
     private FetchContext UrlListContext(FetchMode mode, string? readySelector = null) =>

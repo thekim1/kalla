@@ -8,7 +8,8 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// <summary>
 /// <see cref="ICrawlFrontierStore"/> and <see cref="ICrawlRunStore"/> over the shared <c>content."CrawlFrontier"</c> (PK
 /// (<c>Classification</c>, <c>UrlHash</c>)), each source's <c>content."CrawlClaims"</c> (PK (<c>Classification</c>,
-/// <c>UrlHash</c>, <c>SourceId</c>)) and <c>content."CrawlRuns"</c> (connectors design §6.1, §6.2). Admission locks the
+/// <c>UrlHash</c>, <c>SourceId</c>)) and <c>content."CrawlRuns"</c> (connectors design §6.1, §6.2). <c>UrlHash</c> is
+/// <see cref="FrontierKey"/>'s, a closed source's never another's, so no statement here tells the two apart. Admission locks the
 /// run's <c>CrawlRuns</c> row, so concurrent fetch jobs of one run count <c>Admitted</c> exactly and never pass
 /// <c>MaxPages</c>; the claims upsert's <c>RunId IS DISTINCT FROM</c> condition makes a repeated admission (a resumed
 /// listing, a link on many pages) a no-op and returns only claims new to the run.
@@ -16,11 +17,12 @@ namespace Kalla.Worker.Connectors.Persistence;
 internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time) : ICrawlFrontierStore, ICrawlRunStore
 {
     // The source's live document for a claim (c) on a frontier row (f): its identity is the URL's redirect target when it redirected. Only
-    // one at the claim's level: a document the source's new level has not reached (engine design §15) has nothing stored there, so its page
-    // is fetched in full, without validators and never skipped by lastmod.
-    private const string SourceDocument = """
+    // one at the claim's level and in its part of the frontier: a document that the source's new level has not reached (engine design §15), or
+    // that was fetched before its source was closed, has nothing stored there, so its page is fetched in full, without validators and never
+    // skipped by lastmod.
+    private const string SourceDocument = $"""
         d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."DeletedAt" IS NULL AND d."Classification" = c."Classification"
-        AND d."IdentityHash" = CASE WHEN f."RedirectTo" IS NULL THEN c."UrlHash" ELSE sha256(convert_to(f."RedirectTo", 'UTF8')) END
+        AND d."IdentityHash" = sha256(convert_to(coalesce(f."RedirectTo", f."Url"), 'UTF8')) AND d."Partitioned" = {CrawlSql.IsPartitioned}
         """;
 
     // A claim (c) with its frontier row (f) and the content hash of the source's own document; ReadRow reads them in this order.
@@ -110,8 +112,13 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         ORDER BY f."Url"
         """;
 
+    // With whether the last response was fetched for another source that is closed now: in the shared part, so before it was marked. One whose
+    // row is gone may have been.
     private const string GetSql = $"""
-        SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
+        SELECT {RowColumns},
+               EXISTS (SELECT 1 FROM content."Runs" r LEFT JOIN config."Sources" s ON s."Id" = r."SourceId"
+                        WHERE r."Id" = f."LastRunId" AND r."SourceId" <> c."SourceId" AND coalesce(s."Closed", true))
+        FROM content."CrawlClaims" c {JoinFrontier}
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = $3
         """;
 
@@ -274,13 +281,15 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         """;
 
     // The document the last response produced: the requesting run's source's, by the unique (SourceId, IdentityKind, IdentityHash).
-    // Still at the frontier's level: the raw content is stored there for as long as that document is. With that source's settings: a response serves another source only when it was fetched the way that source fetches.
+    // Still at the frontier's level: the raw content is stored there for as long as that document is. With that source's settings: a response serves another source only when it was fetched the way that source fetches,
+    // and never when that source is closed.
     private const string ResponseSql = """
         SELECT d."MediaType", d."ContentHashVersion", d."CanonicalHint", d."FetchMode", s."Settings"::text
         FROM content."Runs" r
         JOIN content."Documents" d ON d."SourceId" = r."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = $2
         JOIN config."Sources" s ON s."Id" = r."SourceId"
         WHERE r."Id" = $1 AND d."ContentHash" = $3 AND d."Classification" = $4 AND d."MediaType" IS NOT NULL AND d."DeletedAt" IS NULL
+          AND (NOT s."Closed" OR s."Id" = $5)
         """;
 
     private const string ReleaseRequestSql = """
@@ -349,7 +358,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         var known = new HashSet<string>(StringComparer.Ordinal);
         await using (var ofRun = new NpgsqlCommand(OfRunSql, connection, transaction)
         {
-            Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId), Db.P(distinct.Select(u => Db.Bytes(u.UrlHash)).ToArray()) },
+            Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId), Db.P(distinct.Select(u => Db.Bytes(run.KeyOf(u.Url))).ToArray()) },
         })
         await using (var reader = await ofRun.ExecuteReaderAsync(cancellationToken))
         {
@@ -359,21 +368,21 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
             }
         }
 
-        var fresh = distinct.Where(u => !known.Contains(u.UrlHash)).ToList();
+        var fresh = distinct.Where(u => !known.Contains(run.KeyOf(u.Url))).ToList();
         var room = Math.Max(0, maxPages - admitted);
         var take = fresh.Take(room).ToList();
         var limitHit = fresh.Count > take.Count;
         var rows = new List<FrontierRow>();
         if (take.Count > 0)
         {
-            var hashes = take.Select(u => Db.Bytes(u.UrlHash)).ToArray();
+            var hashes = take.Select(u => Db.Bytes(run.KeyOf(u.Url))).ToArray();
             // In hash order: two sources admitting overlapping links lock the shared rows in one order, so they never deadlock.
-            var ordered = take.OrderBy(u => u.UrlHash, StringComparer.Ordinal).ToList();
+            var ordered = take.OrderBy(u => run.KeyOf(u.Url), StringComparer.Ordinal).ToList();
             await using (var upsert = new NpgsqlCommand(FrontierUpsertSql, connection, transaction)
             {
                 Parameters =
                 {
-                    Db.P(run.Classification), Db.P(ordered.Select(u => Db.Bytes(u.UrlHash)).ToArray()), Db.P(ordered.Select(u => u.Url).ToArray()),
+                    Db.P(run.Classification), Db.P(ordered.Select(u => Db.Bytes(run.KeyOf(u.Url))).ToArray()), Db.P(ordered.Select(u => u.Url).ToArray()),
                     Db.P(ordered.Select(u => u.Host).ToArray()), Db.P(ordered.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
                 },
             })
@@ -431,11 +440,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
             return listed;
         }
 
+        var hashes = distinct.Select(u => Db.Bytes(run.KeyOf(u.Url))).ToArray();
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var frontier = new NpgsqlCommand(LockListedFrontierSql, connection, transaction)
         {
-            Parameters = { Db.P(run.Classification), Db.P(distinct.Select(u => Db.Bytes(u.UrlHash)).ToArray()) },
+            Parameters = { Db.P(run.Classification), Db.P(hashes) },
         })
         {
             await frontier.ExecuteNonQueryAsync(cancellationToken);
@@ -446,7 +456,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
             Parameters =
             {
                 Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId),
-                Db.P(distinct.Select(u => Db.Bytes(u.UrlHash)).ToArray()), Db.P(distinct.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
+                Db.P(hashes), Db.P(distinct.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
                 Db.P(distinct.Select(u => u.StoredFetchUrl).ToArray()),
             },
         };
@@ -482,7 +492,15 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(GetSql, connection) { Parameters = { Db.P(classification), Db.P(sourceId), Db.P(Db.Bytes(urlHash)) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadRow(reader) : null;
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var row = ReadRow(reader);
+        return reader.GetBoolean(22)
+            ? row with { LastFetchedAt = null, LastStatus = null, RedirectTo = null, ETag = null, LastModified = null, ContentHash = null, LastRunId = null, AnsweredForClosed = true }
+            : row;
     }
 
     public async Task<IReadOnlyList<HostLoad>> HostLoadAsync(CrawlRunKey run, CancellationToken cancellationToken)
@@ -616,7 +634,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(ResponseSql, connection)
         {
-            Parameters = { Db.P(runId), Db.P(Urls.UrlCanonicalizer.IdentityHash(row.RedirectTo ?? row.Url)), Db.P(Db.Bytes(contentHash)), Db.P(row.Classification) },
+            Parameters = { Db.P(runId), Db.P(Urls.UrlCanonicalizer.IdentityHash(row.RedirectTo ?? row.Url)), Db.P(Db.Bytes(contentHash)), Db.P(row.Classification), Db.P(row.SourceId) },
         };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
@@ -666,7 +684,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(facts);
-        var hash = Db.Bytes(target.UrlHash);
+        var hash = Db.Bytes(run.KeyOf(target.Url));
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var frontier = new NpgsqlCommand(TargetFrontierSql, connection, transaction)

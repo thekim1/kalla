@@ -87,7 +87,8 @@ internal static class IngestionContentModel
                 ClassificationCheck(t, "CrawlFrontier");
                 ValuesCheck(t, "CrawlFrontier", "State", CrawlFrontierStates.All);
             });
-            // The shared frontier: one row per (level, URL); the per-source fields are claims (connectors design §6.1, A-50).
+            // The shared frontier: one row per (level, URL), and one of its own for each closed source, whose key is its own; the
+            // per-source fields are claims (connectors design §6.1, A-50).
             e.HasKey(x => new { x.Classification, x.UrlHash });
             e.Property(x => x.Classification).HasMaxLength(20);
             e.Property(x => x.Host).HasMaxLength(253);
@@ -227,6 +228,7 @@ internal static class IngestionContentModel
             e.Property(x => x.PiiFalsePositiveTypes).HasColumnType("text[]");
             e.Property(x => x.HeldBy).HasMaxLength(200);
             e.Property(x => x.ConsecutiveFailures).HasDefaultValue((short)0);
+            e.Property(x => x.Partitioned).HasDefaultValue(false);
             e.HasIndex(x => new { x.SourceId, x.IdentityKind, x.IdentityHash }).IsUnique();
             e.HasIndex(x => x.PurgeAfter).HasFilter("\"DeletedAt\" IS NOT NULL");
             // A source's live documents, and whether any of them is at another level than the source (asked at every scheduler pass).

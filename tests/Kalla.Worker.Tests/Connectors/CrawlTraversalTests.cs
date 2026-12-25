@@ -330,7 +330,7 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         new(context.Run.SourceId, context.For, context.Run.Classification, context.Run.RunId, context.Settings);
 
     private static CrawlRunContext Context(System.Text.Json.JsonElement settings) =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;
 

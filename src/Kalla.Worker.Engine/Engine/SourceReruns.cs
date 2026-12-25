@@ -74,7 +74,7 @@ internal sealed class SourceReruns(
     private const int Page = 100;
 
     // The latest item of each identity in the source's earlier runs; those that failed, unless their document is deleted. With
-    // the URL it was found or fetched under: the source's claim's FetchUrl (UrlHash = SHA-256 of the identity), else Documents.Url.
+    // the URL it was found or fetched under: the source's claim's FetchUrl (its key by the identity, FrontierKey, $4 a closed source), else Documents.Url.
     private const string FailedSql = """
         SELECT last."Identity", last."DocumentId", last."Reason", coalesce(f."FetchUrl", d."Url") FROM (
             SELECT DISTINCT ON (i."Identity") i."Identity", i."DocumentId", i."Reason", i."Outcome"
@@ -82,7 +82,8 @@ internal sealed class SourceReruns(
             WHERE r."SourceId" = $1 AND i."RunId" <> $2 AND i."Outcome" <> 'superseded'
             ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC) last
         LEFT JOIN content."Documents" d ON d."Id" = last."DocumentId"
-        LEFT JOIN content."CrawlClaims" f ON f."Classification" = $3 AND f."SourceId" = $1 AND f."UrlHash" = sha256(convert_to(last."Identity", 'UTF8'))
+        LEFT JOIN content."CrawlClaims" f ON f."Classification" = $3 AND f."SourceId" = $1 
+           AND f."UrlHash" = CASE WHEN $4::uuid IS NULL THEN sha256(convert_to(last."Identity", 'UTF8')) ELSE sha256(uuid_send($4) || sha256(convert_to(last."Identity", 'UTF8'))) END
         WHERE last."Outcome" = 'failed' AND d."DeletedAt" IS NULL
         ORDER BY last."Identity"
         """;
@@ -253,7 +254,7 @@ internal sealed class SourceReruns(
             listed.Add(listedIdentity);
         }
 
-        var key = new CrawlRunKey(source.SourceId, source.Classification, run.Id);
+        var key = new CrawlRunKey(source.SourceId, source.Classification, run.Id, source.Asker.Partition);
         await crawlRuns.StartAsync(new CrawlRunRecord
         {
             RunId = run.Id,
@@ -312,7 +313,7 @@ internal sealed class SourceReruns(
     {
         var failed = new List<(string, FailedItem)>();
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(FailedSql, connection) { Parameters = { Db.P(source.SourceId), Db.P(runId), Db.P(source.Classification) } };
+        await using var command = new NpgsqlCommand(FailedSql, connection) { Parameters = { Db.P(source.SourceId), Db.P(runId), Db.P(source.Classification), Db.P(source.Asker.Partition) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {

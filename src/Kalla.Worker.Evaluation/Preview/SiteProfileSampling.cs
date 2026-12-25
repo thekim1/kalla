@@ -10,6 +10,7 @@ using Kalla.Worker.Connectors.Hosts;
 using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Robots;
 using Kalla.Worker.Connectors.Urls;
+using Kalla.Worker.Engine;
 using Kalla.Worker.Processing.Html;
 
 namespace Kalla.Worker.Preview;
@@ -48,6 +49,8 @@ internal sealed record SiteProfileSampled(IReadOnlyList<SiteProfileSampleInput> 
 /// one at a time and each after its slot in the host budget (<c>CrawlHosts</c>, §6.3), until
 /// <see cref="SiteProfileLearner.TargetPages"/> are HTML. The preset's identity rule is verified on id-only URLs (at least two
 /// answered, all with the full URL's output hash), and two sampled pages are fetched again for their noise parameters.
+/// For a closed source only pages that the source itself takes in are asked for: what its admin left out, such as personal pages, is
+/// left out of the sample, whose addresses are kept with the version.
 /// </summary>
 internal sealed partial class SiteProfileSampling(
     HttpFetcher fetcher,
@@ -67,12 +70,16 @@ internal sealed partial class SiteProfileSampling(
 
     /// <summary>
     /// Samples <paramref name="host"/> from <paramref name="url"/>, a page of it, and <paramref name="sitemaps"/> within
-    /// <paramref name="limit"/>. <paramref name="jobId"/> is the preview job the listing runs as, <paramref name="asker"/> the source it is for.
+    /// <paramref name="limit"/>. <paramref name="jobId"/> is the preview job the listing runs as, <paramref name="source"/> the source it is for,
+    /// null for nobody's.
     /// </summary>
-    public async Task<SiteProfileSampled> RunAsync(Guid jobId, Asker asker, string level, string host, string url, IReadOnlyList<string> sitemaps, SamplingLimit limit,
+    public async Task<SiteProfileSampled> RunAsync(Guid jobId, SourceContext? source, string level, string host, string url, IReadOnlyList<string> sitemaps, SamplingLimit limit,
         CancellationToken cancellationToken)
     {
-        var run = new Run(host, asker);
+        var crawl = source is { Closed: true, Type: SourceTypes.Crawl }
+            ? await Connector(level, jobId).SourceAsync(source.SourceId, level, source.Settings, cancellationToken)
+            : null;
+        var run = new Run(host, source?.Asker ?? Asker.NoSource, crawl);
         await UntilAsync(limit, token => ListAsync(run, jobId, level, url, sitemaps, token), cancellationToken);
         await UntilAsync(limit, token => FetchSampleAsync(run, limit, token), cancellationToken);
         if (run.Pages.Count < SiteProfileLearner.MinPages)
@@ -122,13 +129,12 @@ internal sealed partial class SiteProfileSampling(
     /// <summary>The host's seeds as a crawl of the URL would list them: the URL first, then the sitemaps' URLs on the host.</summary>
     private async Task ListAsync(Run run, Guid jobId, string level, string url, IReadOnlyList<string> sitemaps, CancellationToken cancellationToken)
     {
-        var connector = new CrawlConnector(fetcher, pages, robots, new PreviewBlobs(blobs.ForLevel(level), jobId), time);
         var settings = ContractJson.ToElement(new CrawlSettings { StartUrls = [url], Sitemaps = sitemaps, MaxPages = ListingCap, Exclude = [] });
-        await foreach (var item in connector.ListAsync(new ListingContext(jobId, run.For, level, jobId, settings), new CrawlCheckpoint(), cancellationToken))
+        await foreach (var item in Connector(level, jobId).ListAsync(new ListingContext(jobId, run.For, level, jobId, settings), new CrawlCheckpoint(), cancellationToken))
         {
             switch (item)
             {
-                case ListingEvent<CrawlCheckpoint>.Item { Work: { Url: { } listed } work } when SiteProfileHost.Of(listed) == run.Host:
+                case ListingEvent<CrawlCheckpoint>.Item { Work: { Url: { } listed } work } when run.Takes(listed):
                     run.Listed.Add((listed, work.Hints.SitemapLastMod));
                     break;
                 case ListingEvent<CrawlCheckpoint>.Failure { Reason: var reason } when reason == CrawlConnector.RobotsUnreachable
@@ -146,6 +152,11 @@ internal sealed partial class SiteProfileSampling(
     /// </summary>
     private async Task<(Uri Url, string Identity, byte[] Html)?> FetchHtmlAsync(Run run, Uri url, CancellationToken cancellationToken)
     {
+        if (!run.Takes(url))
+        {
+            return null;
+        }
+
         var (lease, _) = await PreviewHosts.SlotAsync(budget, url.Authority, time, cancellationToken);
         if (lease is null)
         {
@@ -157,7 +168,7 @@ internal sealed partial class SiteProfileSampling(
         {
             var fetchStarted = time.GetTimestamp();
             result = await fetcher.FetchAsync(new HttpFetchRequest(url, run.For, EgressPurpose.Preview, null, MediaTypes.DocumentFormats, new CanonicalizerOptions(), robots.For(run.For),
-                    InScope: target => SiteProfileHost.Of(target) == run.Host),
+                    InScope: run.Takes),
                 cancellationToken);
             var outcome = result is HttpFetchResult.Ok ? null : FetchOutcomes.From(result);
             await lease.CompleteAsync(outcome is null
@@ -246,10 +257,15 @@ internal sealed partial class SiteProfileSampling(
         return learned with { Profile = learned.Profile with { IgnoreQueryParams = [.. noisy.Take(50)] } };
     }
 
+    private CrawlConnector Connector(string level, Guid jobId) => new(fetcher, pages, robots, new PreviewBlobs(blobs.ForLevel(level), jobId), time);
+
     /// <summary>The sampling so far.</summary>
-    private sealed class Run(string host, Asker asker)
+    private sealed class Run(string host, Asker asker, CrawlSource? closed)
     {
         public string Host => host;
+
+        /// <summary>Whether the address may be sampled: on the host, and for a closed source one of its own pages.</summary>
+        public bool Takes(Uri url) => SiteProfileHost.Of(url) == host && closed?.Admits(url) != false;
 
         public Asker For => asker;
 

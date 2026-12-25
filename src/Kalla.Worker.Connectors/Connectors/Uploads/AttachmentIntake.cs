@@ -8,7 +8,7 @@ namespace Kalla.Worker.Connectors.Uploads;
 
 /// <summary>
 /// The attachment intake of an e-mail's child document (connectors design §10 step 3): the stored part
-/// (<c>raw/{level}/{sha256}</c>, written before the e-mail's commit) gets its own ClamAV scan (§11), then the sniff and the
+/// (in the e-mail's <see cref="RawPlace"/>, written before its commit) gets its own ClamAV scan (§11), then the sniff and the
 /// type check of §9.2 exactly as an uploaded file of that type, with no exceptions for attachments: an archive is
 /// <c>unsupported</c> <c>upload.archive</c>, a picture goes to OCR. A finding is quarantined under the source like an upload's
 /// (<c>quarantine/{sourceId}/{sha256}.{level}</c>) and the child is never parsed. The name is the parser's sanitised one: data
@@ -23,22 +23,22 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
     public const string HashMismatch = "attachment.hash_mismatch";
     public const string TooLarge = "attachment.too_large";
 
-    public static BlobKey KeyOf(string classification, string sha256) => new($"raw/{classification}/{sha256}");
-
     /// <summary>The reason of a file a scan found <paramref name="signature"/> in (<c>clamav.&lt;family&gt;</c>).</summary>
     public static string FindingReason(string signature) => ClamAvProtocol.FamilyReason(signature);
 
     /// <summary>
-    /// The part stored at <paramref name="classification"/> (engine design §15), from whichever level it is stored at, and nothing more: it is
-    /// neither scanned nor refused, because a document has it. The content has <paramref name="mediaType"/>, or the sniffed type without one;
-    /// any other outcome says that the bytes can't be read at any level.
+    /// The part stored at <paramref name="place"/> (engine design §15), from whichever level it is stored at, in a closed source's own part or in
+    /// the one that open sources share, and nothing more: it is neither scanned nor refused, because a document has it. The content has
+    /// <paramref name="mediaType"/>, or the sniffed type without one; any other outcome says that the bytes can't be read at any level.
     /// </summary>
-    public async Task<FetchOutcome> StoreAsync(string classification, string identity, string sha256, string name, string? mediaType, CancellationToken cancellationToken)
+    public async Task<FetchOutcome> StoreAsync(RawPlace place, string identity, string sha256, string name, string? mediaType, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(place);
         FetchOutcome? failure = null;
-        foreach (var level in Domain.Classification.All.OrderBy(l => l == classification ? 0 : 1))
+        Guid?[] partitions = place.Partition is null ? [null] : [place.Partition, null];
+        foreach (var from in Domain.Classification.All.OrderBy(l => l == place.Level ? 0 : 1).SelectMany(l => partitions, (l, p) => new RawPlace(l, p)))
         {
-            var (body, failed) = await ReadAsync(level, sha256, cancellationToken);
+            var (body, failed) = await ReadAsync(from, sha256, cancellationToken);
             if (body is null)
             {
                 failure = failure is null or FetchOutcome.Failed { Reason: Missing } ? failed : failure;
@@ -47,11 +47,11 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
 
             await using (body)
             {
-                var key = KeyOf(classification, sha256);
-                if (level != classification)
+                var key = place.Content(sha256);
+                if (from != place)
                 {
                     await using var stream = body.OpenRead();
-                    await blobs.ForLevel(classification).PutAsync(key, stream, body.Length, cancellationToken);
+                    await blobs.ForLevel(place.Level).PutAsync(key, stream, body.Length, cancellationToken);
                 }
 
                 if (mediaType is null)
@@ -68,12 +68,12 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
         return failure!;
     }
 
-    private async Task<(FetchedBody? Body, FetchOutcome? Failure)> ReadAsync(string level, string sha256, CancellationToken cancellationToken)
+    private async Task<(FetchedBody? Body, FetchOutcome? Failure)> ReadAsync(RawPlace place, string sha256, CancellationToken cancellationToken)
     {
         FetchedBody? body;
         try
         {
-            await using var stream = await blobs.ForLevel(level).OpenReadAsync(KeyOf(level, sha256), null, cancellationToken);
+            await using var stream = await blobs.ForLevel(place.Level).OpenReadAsync(place.Content(sha256), null, cancellationToken);
             if (stream is null)
             {
                 return (null, new FetchOutcome.Failed(Missing));
@@ -100,13 +100,14 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
         return (body, null);
     }
 
-    public async Task<FetchOutcome> FetchAsync(Guid sourceId, string classification, string identity, string sha256, string name, string? declaredMediaType,
+    public async Task<FetchOutcome> FetchAsync(Guid sourceId, RawPlace place, string identity, string sha256, string name, string? declaredMediaType,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(place);
         ArgumentNullException.ThrowIfNull(sha256);
-        var key = KeyOf(classification, sha256);
-        var store = blobs.ForLevel(classification);
-        var (body, failure) = await ReadAsync(classification, sha256, cancellationToken);
+        var key = place.Content(sha256);
+        var store = blobs.ForLevel(place.Level);
+        var (body, failure) = await ReadAsync(place, sha256, cancellationToken);
         if (body is null)
         {
             return failure!;
@@ -123,7 +124,7 @@ public sealed class AttachmentIntake(IBlobStore blobs, IMalwareScanner scanner, 
             switch (scan)
             {
                 case ScanResult.Malware malware:
-                    var quarantine = LevelBlobKeys.Quarantine(sourceId, body.Sha256, classification);
+                    var quarantine = LevelBlobKeys.Quarantine(sourceId, body.Sha256, place.Level);
                     await using (var stream = body.OpenRead())
                     {
                         await store.PutAsync(quarantine, stream, body.Length, cancellationToken);

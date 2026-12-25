@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Worker.Connectors.Deletion;
+using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing;
@@ -29,7 +31,14 @@ public sealed record DocumentRow(
     Guid? CurrentExecutionId,
     DateTimeOffset? DeletedAt,
     DateTimeOffset? HttpLastModified,
-    DateTimeOffset? SitemapLastMod);
+    DateTimeOffset? SitemapLastMod)
+{
+    /// <summary>Its content was fetched for its source as a closed one, so the raw content and the address's frontier row are the source's own (<see cref="RawPlace"/>).</summary>
+    public bool Partitioned { get; init; }
+
+    /// <summary>Where its raw content is, unless it is an uploaded file.</summary>
+    public RawPlace Raw => new(Classification, Partitioned ? SourceId : null);
+}
 
 /// <summary>A fetched document as the fetch stage reports it (connectors design §3, §12).</summary>
 public sealed record FetchedDocument(Guid SourceId, string Classification, string IdentityKind, string CanonicalIdentity, byte[] ContentHash,
@@ -43,6 +52,9 @@ public sealed record FetchedDocument(Guid SourceId, string Classification, strin
 
     /// <summary><c>Documents.FetchMode</c>: how this content was fetched (<c>http</c>, or <c>browser</c> for a rendered DOM).</summary>
     public string FetchMode { get; init; } = Domain.Entities.FetchModes.Http;
+
+    /// <summary>Fetched for a closed source, into its own part of the store (<see cref="DocumentRow.Partitioned"/>).</summary>
+    public bool Partitioned { get; init; }
 }
 
 /// <param name="Document">The row after the upsert.</param>
@@ -133,7 +145,7 @@ public sealed class DocumentStore(JobDatabase database)
     internal const string Columns = """
         "Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "ContentHash", "Url", "MediaType", "DisplayName",
         "SiteProfileVersionId", "ParseStrategy", "LiveChunkSetId", "CurrentExecutionId", "DeletedAt",
-        "HttpLastModified", "SitemapLastMod"
+        "HttpLastModified", "SitemapLastMod", "Partitioned"
         """;
 
     private const string FindSql = $"""
@@ -147,8 +159,8 @@ public sealed class DocumentStore(JobDatabase database)
     private const string InsertSql = $"""
         INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash",
                                         "ContentHashVersion", "Url", "DisplayName", "CanonicalHint", "FetchedAt", "CurrentExecutionId", "LastRunId",
-                                        "FirstSeenAt", "LastSeenAt", "HttpLastModified", "SitemapLastMod", "FetchMode")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $12, $12, $15, $16, $17)
+                                        "FirstSeenAt", "LastSeenAt", "HttpLastModified", "SitemapLastMod", "FetchMode", "Partitioned")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $12, $12, $15, $16, $17, $18)
         ON CONFLICT ("SourceId", "IdentityKind", "IdentityHash") DO NOTHING
         RETURNING {Columns}
         """;
@@ -165,7 +177,7 @@ public sealed class DocumentStore(JobDatabase database)
                "CurrentExecutionId" = CASE WHEN $9 THEN $7 ELSE "CurrentExecutionId" END,
                "ContentHash" = CASE WHEN $9 THEN $8 ELSE "ContentHash" END,
                "ContentHashVersion" = $10, "HttpLastModified" = $11, "SitemapLastMod" = $12, "FetchMode" = $13,
-               "DeletedAt" = NULL, "PurgeAfter" = NULL, "Classification" = $17
+               "DeletedAt" = NULL, "PurgeAfter" = NULL, "Classification" = $17, "Partitioned" = $18
          WHERE "Id" = $1
            AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $14 AND "State" = 'running' AND "LeaseOwner" = $15 AND "LeaseNumber" = $16)
         RETURNING {Columns}
@@ -173,8 +185,14 @@ public sealed class DocumentStore(JobDatabase database)
 
     private const string LockSql = """
         SELECT "Id", "ContentHash", "DeletedAt" IS NOT NULL AND ("PurgeAfter" IS NULL OR "PurgeAfter" <= $4), "LiveChunkSetId",
-               "DeletedAt" IS NOT NULL, "Classification"
+               "DeletedAt" IS NOT NULL, "Classification", "Partitioned"
         FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = $2 AND "IdentityHash" = $3 FOR UPDATE
+        """;
+
+    // An attachment is where its e-mail is. The e-mail is held first, as its own commit holds it before it writes the attachments' rows.
+    private const string LockParentSql = """
+        SELECT p."Partitioned" FROM content."Documents" d JOIN content."Documents" p ON p."Id" = d."ParentDocumentId"
+        WHERE d."SourceId" = $1 AND d."IdentityKind" = $2 AND d."IdentityHash" = $3 FOR SHARE OF p
         """;
 
     private const string ReviveChunksSql = """
@@ -195,11 +213,11 @@ public sealed class DocumentStore(JobDatabase database)
     private const string AttachmentsBehindSql = $"SELECT EXISTS ({SourceLevels.BehindTree})";
 
     // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
-    private const string SourceDocumentsSql = """
+    private const string SourceDocumentsSql = $"""
         SELECT d."Id", d."CanonicalIdentity", d."LastRunId", d."LastSeenAt", d."ConsecutiveFailures", d."HeldAt", d."HeldBy", d."DeletedAt", d."PurgeAfter",
                d."Url", c."FetchUrl"
         FROM content."Documents" d
-        LEFT JOIN content."CrawlClaims" c ON c."Classification" = d."Classification" AND c."SourceId" = d."SourceId" AND c."UrlHash" = d."IdentityHash"
+        LEFT JOIN content."CrawlClaims" c ON c."Classification" = d."Classification" AND c."SourceId" = d."SourceId" AND c."UrlHash" = {CrawlSql.KeyOfDocument}
         WHERE d."SourceId" = $1 AND d."ParentDocumentId" IS NULL
         """;
 
@@ -227,13 +245,13 @@ public sealed class DocumentStore(JobDatabase database)
     /// <summary>
     /// The fetch stage's commit of a document (connectors design §2.2): created with a new execution id, or updated as seen;
     /// a changed content hash (the hash alone; the noise rules version is a label), or a revival past the grace, sets a new execution id (engine design §7.5),
-    /// and so does the source's new level, also with an unchanged hash (§15): the document takes it here, its outputs, chunk set and jobs
-    /// follow, and the raw content of the level it leaves is tombstoned. Until its new set goes live the old one answers; a deleted
+    /// and so does the source's new level, or that it is closed now, also with an unchanged hash (§15): the document takes it here, its outputs,
+    /// chunk set and jobs follow, and the raw content of the level, or of the part open sources share, that it leaves is tombstoned. Until its new set goes live the old one answers; a deleted
     /// document seen again at another level is not revived with it.
-    /// The update holds <paramref name="job"/>'s lease in the same statement (§7.5, #1519): null when the lease is lost, and
-    /// nothing is written. A new document's insert is not guarded: its failure count starts at 0.
+    /// The update holds <paramref name="job"/>'s lease in the same statement (§7.5, #1519): null when the lease is lost, or for an attachment
+    /// whose e-mail has moved meanwhile and has it fetched again, and nothing is written. A new document's insert is not guarded: its failure count starts at 0.
     /// </summary>
-    /// <exception cref="SourceReclassifiedException">The source no longer has the level the content was fetched at; nothing is written.</exception>
+    /// <exception cref="SourceReclassifiedException">The source no longer has the level the content was fetched at, or is closed now and was not; nothing is written.</exception>
     public async Task<DocumentUpsert?> UpsertFetchedAsync(FetchedDocument fetched, Guid runId, LeasedJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fetched);
@@ -246,7 +264,20 @@ public sealed class DocumentStore(JobDatabase database)
         var changed = true;
         Guid? liveSet = null;
         var revive = false;
-        (string Level, byte[]? ContentHash)? left = null;
+        (RawPlace Place, byte[]? ContentHash)? left = null;
+        var attachment = fetched.IdentityKind == Domain.Entities.IdentityKinds.Attachment;
+        if (attachment)
+        {
+            await using var parent = new NpgsqlCommand(LockParentSql, connection, transaction)
+            {
+                Parameters = { Db.P(fetched.SourceId), Db.P(fetched.IdentityKind), Db.P(identityHash) },
+            };
+            if (await parent.ExecuteScalarAsync(cancellationToken) is not bool partitioned || partitioned != fetched.Partitioned)
+            {
+                return null;
+            }
+        }
+
         await using (var lockRow = new NpgsqlCommand(LockSql, connection, transaction)
         {
             Parameters = { Db.P(fetched.SourceId), Db.P(fetched.IdentityKind), Db.P(identityHash), Db.P(at) },
@@ -260,9 +291,9 @@ public sealed class DocumentStore(JobDatabase database)
                 // The hash alone decides (noise rules v2 tag the HTML hash with their version; ContentHashVersion is a label).
                 var stored = reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1);
                 var level = reader.GetString(5);
-                var moved = !string.Equals(level, fetched.Classification, StringComparison.Ordinal);
+                var moved = !string.Equals(level, fetched.Classification, StringComparison.Ordinal) || reader.GetBoolean(6) != fetched.Partitioned;
                 changed = pastGrace || moved || stored is null || !stored.AsSpan().SequenceEqual(fetched.ContentHash);
-                left = moved ? (level, stored) : null;
+                left = moved ? (new RawPlace(level, reader.GetBoolean(6) ? fetched.SourceId : null), stored) : null;
                 liveSet = Db.Nullable<Guid>(reader, 3);
                 revive = reader.GetBoolean(4) && !changed;
             }
@@ -279,6 +310,7 @@ public sealed class DocumentStore(JobDatabase database)
                     Db.P(fetched.CanonicalIdentity), Db.P(identityHash), Db.P(fetched.ContentHash), Db.P(fetched.ContentHashVersion), Db.P(fetched.Url),
                     Db.P(fetched.DisplayName), Db.P(fetched.CanonicalHint), Db.P(at), Db.P(Guid.CreateVersion7()), Db.P(runId),
                     Db.P(Db.Utc(fetched.HttpLastModified)), Db.P(Db.Utc(fetched.SitemapLastMod)), Db.P(fetched.FetchMode),
+                    Db.P(fetched.Partitioned),
                 },
             };
             await using var reader = await insert.ExecuteReaderAsync(cancellationToken);
@@ -299,7 +331,7 @@ public sealed class DocumentStore(JobDatabase database)
                     Db.P(id.Value), Db.P(at), Db.P(runId), Db.P(fetched.Url), Db.P(fetched.DisplayName), Db.P(fetched.CanonicalHint),
                     Db.P(Guid.CreateVersion7()), Db.P(fetched.ContentHash), Db.P(changed), Db.P(fetched.ContentHashVersion),
                     Db.P(Db.Utc(fetched.HttpLastModified)), Db.P(Db.Utc(fetched.SitemapLastMod)), Db.P(fetched.FetchMode),
-                    Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber), Db.P(fetched.Classification),
+                    Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber), Db.P(fetched.Classification), Db.P(fetched.Partitioned),
                 },
             };
             await using (var reader = await update.ExecuteReaderAsync(cancellationToken))
@@ -319,13 +351,21 @@ public sealed class DocumentStore(JobDatabase database)
                 await chunks.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            if (left is ({ } oldLevel, { } oldHash) && fetched.IdentityKind != Domain.Entities.IdentityKinds.Upload)
+            if (left is ({ } old, { } oldHash) && fetched.IdentityKind != Domain.Entities.IdentityKinds.Upload)
             {
-                await SourceLevels.TombstoneAsync(connection, transaction, [.. SourceLevels.RawKeys(oldLevel, oldHash)], SourceLevels.Reclassified, now, cancellationToken);
+                await SourceLevels.TombstoneAsync(connection, transaction, [.. old.Keys(oldHash)], SourceLevels.Reclassified, now, cancellationToken);
             }
         }
 
-        await SourceLevels.HoldAsync(connection, transaction, fetched.SourceId, fetched.Classification, cancellationToken);
+        if (attachment)
+        {
+            await SourceLevels.HoldAsync(connection, transaction, fetched.SourceId, fetched.Classification, cancellationToken);
+        }
+        else
+        {
+            await SourceLevels.HoldAsync(connection, transaction, fetched.SourceId, fetched.Classification, fetched.Partitioned, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
         return new DocumentUpsert(row, changed);
     }
@@ -352,7 +392,7 @@ public sealed class DocumentStore(JobDatabase database)
     }
 
     /// <summary>
-    /// Whether an e-mail has an attachment that is not at its level, or answers with a copy that is not (engine design §15; one whose own
+    /// Whether an e-mail has an attachment that is not where it is itself, or answers with a copy that is not (engine design §15; one whose own
     /// fetch or embedding failed when the e-mail was brought over): the e-mail is then processed again, from the caches, and its attachments fetched. No query for other documents.
     /// </summary>
     public async Task<bool> AttachmentsBehindAsync(DocumentRow document, CancellationToken cancellationToken)
@@ -364,7 +404,7 @@ public sealed class DocumentStore(JobDatabase database)
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(AttachmentsBehindSql, connection) { Parameters = { Db.P(document.Id), Db.P(document.Classification) } };
+        await using var command = new NpgsqlCommand(AttachmentsBehindSql, connection) { Parameters = { Db.P(document.Id), Db.P(document.Classification), Db.P(document.Partitioned) } };
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
@@ -416,7 +456,10 @@ public sealed class DocumentStore(JobDatabase database)
             reader.IsDBNull(5) ? null : reader.GetFieldValue<byte[]>(5), Db.String(reader, 6), Db.String(reader, 7), Db.String(reader, 8),
             Db.Nullable<Guid>(reader, 9), Db.String(reader, 10), Db.Nullable<Guid>(reader, 11), Db.Nullable<Guid>(reader, 12),
             Db.Nullable<DateTimeOffset>(reader, 13), Db.Nullable<DateTimeOffset>(reader, 14),
-            Db.Nullable<DateTimeOffset>(reader, 15));
+            Db.Nullable<DateTimeOffset>(reader, 15))
+        {
+            Partitioned = reader.GetBoolean(16),
+        };
 
     private async Task<DocumentRow?> ReadOneAsync(string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)
     {

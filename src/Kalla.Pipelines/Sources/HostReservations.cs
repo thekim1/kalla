@@ -29,6 +29,9 @@ public sealed record Asker(Guid? SourceId, bool Closed)
     public static Asker NoSource { get; } = new(null, false);
 
     public static Asker Source(Guid sourceId, bool closed) => new(sourceId, closed);
+
+    /// <summary>The closed source whose own part of the crawl frontier and of the raw content the fetch reads and writes (connectors design §6.2); null: what open sources share.</summary>
+    public Guid? Partition => Closed ? SourceId : null;
 }
 
 /// <summary>A closed source's row as the reservations read it.</summary>

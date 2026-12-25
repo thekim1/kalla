@@ -8,7 +8,7 @@ namespace Kalla.Worker.Engine;
 
 /// <summary>The document of a file (an upload slot, or an e-mail's attachment) as its source's level finds it.</summary>
 /// <param name="Row">The document, live and with a content; null when the file has none.</param>
-/// <param name="Behind">It, its answering copy, or one of its attachments is at another level than the source.</param>
+/// <param name="Behind">It, its answering copy, or one of its attachments is at another level than the source, or in the other part of the raw content.</param>
 /// <param name="Answering">The content of its answering copy.</param>
 internal sealed record FileDocument(DocumentRow? Row, bool Behind, byte[]? Answering)
 {
@@ -40,10 +40,11 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
         """;
 
     private const string EmptySql = """
-        UPDATE content."Documents" SET "Classification" = $2 WHERE "Id" = $1 AND "LiveChunkSetId" IS NULL AND "Classification" <> $2
+        UPDATE content."Documents" SET "Classification" = $2, "Partitioned" = $3
+         WHERE "Id" = $1 AND "LiveChunkSetId" IS NULL AND ("Classification" <> $2 OR "Partitioned" <> $3)
         """;
 
-    public async Task<FileDocument> OfAsync(DocumentRow? document, string level, CancellationToken cancellationToken)
+    public async Task<FileDocument> OfAsync(DocumentRow? document, string level, bool partitioned, CancellationToken cancellationToken)
     {
         if (document is not { DeletedAt: null, ContentHash: not null })
         {
@@ -51,7 +52,7 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(OfSql, connection) { Parameters = { Db.P(document.Id), Db.P(level) } };
+        await using var command = new NpgsqlCommand(OfSql, connection) { Parameters = { Db.P(document.Id), Db.P(level), Db.P(partitioned) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
         return new FileDocument(document, reader.GetBoolean(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1));
@@ -70,7 +71,7 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
         var versions = document.Behind && ends ? Versions(document, fetch.ContentHash!) : [];
         if (versions.Count == 0 && document.Behind && ends)
         {
-            await EmptyAsync(fetch.Source, document, outcome, cancellationToken);
+            await EmptyAsync(fetch, document, outcome, cancellationToken);
         }
 
         var first = fetch with { CompletesJob = versions.Count == 0 };
@@ -85,7 +86,7 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
             var last = stored is FetchOutcome.Content || i == versions.Count - 1;
             if (last && stored is not FetchOutcome.Content)
             {
-                await EmptyAsync(fetch.Source, document, stored, cancellationToken);
+                await EmptyAsync(fetch, document, stored, cancellationToken);
             }
 
             result = await ingest.HandleAsync(fetch with { DisplayName = null, ContentHash = version, CompletesJob = last }, stored, cancellationToken);
@@ -114,7 +115,7 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
     }
 
     /// <summary>A document that never got a copy that answers has nothing to store again; one whose bytes are still waited for keeps its level.</summary>
-    private async Task EmptyAsync(SourceContext source, FileDocument document, FetchOutcome outcome, CancellationToken cancellationToken)
+    private async Task EmptyAsync(FetchCase fetch, FileDocument document, FetchOutcome outcome, CancellationToken cancellationToken)
     {
         if (outcome is FetchOutcome.Transient || document.Answering is not null)
         {
@@ -122,7 +123,11 @@ internal sealed class FileLevels(DocumentIngest ingest, JobDatabase database)
         }
 
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
-        await using (var command = new NpgsqlCommand(EmptySql, commit.Connection, commit.Transaction) { Parameters = { Db.P(document.Row!.Id), Db.P(source.Classification) } })
+        var source = fetch.Source;
+        await using (var command = new NpgsqlCommand(EmptySql, commit.Connection, commit.Transaction)
+        {
+            Parameters = { Db.P(document.Row!.Id), Db.P(source.Classification), Db.P(fetch.Partitioned) },
+        })
         {
             await command.ExecuteNonQueryAsync(cancellationToken);
         }

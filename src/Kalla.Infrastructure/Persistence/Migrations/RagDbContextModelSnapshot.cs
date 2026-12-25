@@ -2183,6 +2183,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<bool>("Partitioned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("PiiClearedAt")
                         .HasColumnType("timestamp with time zone");
 

@@ -130,6 +130,10 @@ new class, and meanwhile the mark is refused with
 documents are stored with the old class, the source can be marked. Pages that the website no longer has are removed in
 that fetch and gone for good 14 days later, and until then they still count.
 
+The pages that a source has when it is marked stay, and go on answering. When a platform administrator has approved the
+website, every page is fetched once more, because such a website shares nothing that it has fetched with other sources.
+That fetch starts within a minute. A website that is only fetched at night waits for the night.
+
 ### Another website in a source that isn't open to everyone
 
 Changing a source that is marked *Not open to everyone* with *Edit* works as for any source, as long as it stays on its

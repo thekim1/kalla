@@ -23,7 +23,8 @@ namespace Kalla.Worker.Tests.Connectors;
 /// host's rate of requests a second, and the response serves a shared URL's other claims in the same job (connectors design
 /// §6.2 step 4). Every response here is one any source may take (one fetch mode, a 200), so a URL costs one request; in the
 /// engine a later claim the response cannot serve sends its own (§6.2 step 2). At about 10 %, 50 % and 90 % served, the
-/// tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so
+/// tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). With closed
+/// sources beside them (K-62): two that crawl the same 3,000 addresses of one website, each in its own part of the frontier. Explicit, so
 /// it runs only on request (about a minute):
 /// <c>dotnet test --project tests/Kalla.Worker.Tests -- --filter-class "*FrontierReleaserCostMeasurements" --explicit only
 /// --output Detailed</c>; <c>KALLA_MEASURE_REPORT</c> names a file the report is also written to.
@@ -51,7 +52,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         (External, "a", 100, true, false),
     ];
 
-    private static readonly string[] Municipal = ["www.umea.se", "bibliotek.umea.se", "visitumea.se", "gymnasieantagningen.umea.se", "kommunfakta.umea.se"];
+    private static readonly string[] Municipal = ["www.umea.se", "bibliotek.umea.se", "visitumea.se", "gymnasieantagningen.umea.se", "kommunfakta.umea.se", Intranet];
 
     // The other sources' sites: their claims are idle, under succeeded runs. F once crawled a part of www.umea.se.
     private static readonly (string Host, string Group, int Count)[] Others =
@@ -61,14 +62,20 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         ("www.umea.se", "a", 3_000),
     ];
 
+    // The website of the two closed sources, which both crawl all of it.
+    private const string Intranet = "intranet.example";
+    private const int ClosedPages = 3_000;
+
     private readonly StringBuilder _report = new();
 
     // The round each fetch job is due in, and each host's requests and responses served (RunDueJobsAsync).
     private readonly Dictionary<Guid, int> _due = [];
     private readonly Dictionary<string, (int Requests, int Answered, int First, int Last)> _hosts = new(StringComparer.Ordinal);
 
-    [Fact(Explicit = true)]
-    public async Task The_releasers_queries_and_tick_on_a_frontier_of_umea_se_size()
+    [Theory(Explicit = true)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_releasers_queries_and_tick_on_a_frontier_of_umea_se_size(bool withClosed)
     {
         var a = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { "https://www.umea.se/" }, crawlWindow = "00:00-00:00" }, Level);
         var b = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { "https://bibliotek.umea.se/" }, crawlWindow = "00:00-00:00" }, Level);
@@ -79,10 +86,16 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             others.Add(await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{other.Host}/" } }, Level));
         }
 
-        var sources = new[] { a, b, c }.Concat(others).ToArray();
+        var closed = new List<SourceSeed>();
+        for (var i = 0; withClosed && i < 2; i++)
+        {
+            closed.Add(await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { $"https://{Intranet}/" }, crawlWindow = "00:00-00:00" }));
+        }
+
+        var sources = new[] { a, b, c }.Concat(others).Concat(closed).ToArray();
         try
         {
-            await MeasureAsync(a, b, c, others);
+            await MeasureAsync(a, b, c, others, closed);
         }
         finally
         {
@@ -90,19 +103,19 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             TestContext.Current.TestOutputHelper!.WriteLine(report);
             if (Environment.GetEnvironmentVariable("KALLA_MEASURE_REPORT") is { Length: > 0 } path)
             {
-                await File.WriteAllTextAsync(path, report, Ct);
+                await File.WriteAllTextAsync(withClosed ? path + ".closed" : path, report, Ct);
             }
 
             await CleanUpAsync(sources);
         }
     }
 
-    private async Task MeasureAsync(SourceSeed a, SourceSeed b, SourceSeed c, List<SourceSeed> others)
+    private async Task MeasureAsync(SourceSeed a, SourceSeed b, SourceSeed c, List<SourceSeed> others, List<SourceSeed> closed)
     {
         // 26 weekly runs of every source, each with its crawl run; then A's scheduled run and B's manual run running, and C's
         // run cancelled two hours ago.
         var past = new Dictionary<Guid, Guid>();
-        foreach (var source in new[] { a, b, c }.Concat(others))
+        foreach (var source in new[] { a, b, c }.Concat(others).Concat(closed))
         {
             for (var week = 26; week >= 1; week--)
             {
@@ -113,7 +126,13 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         var runA = await RunAsync(a, RunTriggers.Schedule, RunStates.Running, TimeSpan.FromHours(1));
         var runB = await RunAsync(b, RunTriggers.Manual, RunStates.Running, TimeSpan.FromMinutes(50));
         var runC = await RunAsync(c, RunTriggers.Schedule, RunStates.Cancelled, TimeSpan.FromHours(2));
-        Guid[] running = [runA, runB];
+        List<Guid> running = [runA, runB];
+        foreach (var source in closed)
+        {
+            var run = await RunAsync(source, RunTriggers.Schedule, RunStates.Running, TimeSpan.FromHours(1));
+            running.Add(run);
+            await OwnAsync(source, run);
+        }
 
         foreach (var group in Groups)
         {
@@ -171,7 +190,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             await Admin("""
                 INSERT INTO content."Jobs" ("Id", "EnqueuedAt", "Class", "Classification", "DedupKey", "Payload", "State", "AvailableAt", "Attempts", "MaxAttempts", "RunId", "CompletedAt")
                 SELECT gen_random_uuid(), "EnqueuedAt", $1, "Classification", NULL, '{}', 'succeeded', "AvailableAt", 1, 5, "RunId", "CompletedAt" + interval '5 s'
-                FROM content."Jobs" WHERE "Class" = 'fetch' AND get_byte(decode(substr("DedupKey", 14, 2), 'hex'), 0) < 51
+                FROM content."Jobs" WHERE "Class" = 'fetch' AND get_byte(decode(left(right("DedupKey", 64), 2), 'hex'), 0) < 51
                 """, kind);
         }
 
@@ -182,7 +201,8 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             FROM content."CrawlClaims" c WHERE c."RunId" = $1 AND c."State" = 'released'
             """, runC);
 
-        await ShapeAsync("generated", running);
+        var runs = running.ToArray();
+        await ShapeAsync("generated", runs);
         // A deployment's tables carry statistics from earlier runs and autovacuum's analyze; freshly generated ones have none.
         await AnalyzeAsync();
 
@@ -200,16 +220,16 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         var next = 0;
         var phases = new List<(double Served, double Seconds)>();
         var orphans = new List<(int Count, double Ms)>();
-        var total = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1)""", running);
+        var total = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1)""", runs);
         var enqueued = 0;
         var ended = false;
         for (var round = 0; round < 20_000; round++)
         {
-            var served = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" = 'idle'""", running) / (double)total;
+            var served = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" = 'idle'""", runs) / (double)total;
             if (next < marks.Length && served >= marks[next])
             {
-                await ShapeAsync($"{served:P0} served (round {round})", running);
-                await ExplainAllAsync(running, runB);
+                await ShapeAsync($"{served:P0} served (round {round})", runs);
+                await ExplainAllAsync(runs, runB);
                 next++;
             }
 
@@ -224,7 +244,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             phases.Add((served, measured[^1].Value));
 
             var finished = await RunDueJobsAsync(round);
-            if (finished == 0 && await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" <> 'idle'""", running) == 0)
+            if (finished == 0 && await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" <> 'idle'""", runs) == 0)
             {
                 ended = true;
                 break;
@@ -494,10 +514,23 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         FROM generate_series($3, $3 + $4 - 1) n
         """, host, group, from, count, sourceId, runId, state, Level);
 
+    /// <summary>A closed source's pages in its own part of the frontier (<see cref="FrontierKey"/>), with the shapes of the others'.</summary>
+    private async Task OwnAsync(SourceSeed source, Guid run)
+    {
+        const string Page = "SELECT n, 'https://' || $2 || '/sida-' || n AS u FROM generate_series(0, $3 - 1) n";
+        const string Key = "sha256(uuid_send($1) || sha256(convert_to(u, 'UTF8')))";
+        await Admin($"INSERT INTO content.\"CrawlFrontier\" (\"Classification\", \"UrlHash\", \"Url\", \"Host\", \"State\", \"LastFetchedAt\", \"LastStatus\", \"ContentHash\") "
+            + $"SELECT $4, {Key}, u, $2, 'idle', now() - interval '7 days', 200, sha256(convert_to(u || '#content', 'UTF8')) FROM ({Page}) p", source.SourceId, Intranet, ClosedPages,
+            source.Classification);
+        await Admin($"INSERT INTO content.\"CrawlClaims\" (\"Classification\", \"UrlHash\", \"SourceId\", \"RunId\", \"Depth\", \"Leaf\", \"Listed\", \"RemovalCheck\", \"State\", \"ClaimedAt\") "
+            + $"SELECT $4, {Key}, $1, $5, (ARRAY[0, 1, 1, 1, 2, 2, 2, 3, 3, 4])[n % 10 + 1], n % 3 = 0, n % 10 < 7, n % 200 = 0, 'pending', now() - interval '1 hour' + n * interval '200 ms' FROM ({Page}) p",
+            source.SourceId, Intranet, ClosedPages, source.Classification, run);
+    }
+
     private async Task CleanUpAsync(SourceSeed[] sources)
     {
         var ids = sources.Select(s => s.SourceId).ToArray();
-        string[] hosts = [.. Groups.Select(g => g.Host).Concat(Others.Select(o => o.Host)).Distinct()];
+        string[] hosts = [.. Groups.Select(g => g.Host).Concat(Others.Select(o => o.Host)).Append(Intranet).Distinct()];
         await Admin("""DELETE FROM content."CrawlClaims" WHERE "SourceId" = ANY($1)""", ids);
         await Admin("""DELETE FROM content."CrawlFrontier" WHERE "Host" = ANY($1)""", (object)hosts);
         await Admin("""DELETE FROM content."CrawlHosts" WHERE "Host" = ANY($1)""", (object)hosts);

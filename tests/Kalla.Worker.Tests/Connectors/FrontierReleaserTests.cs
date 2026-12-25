@@ -397,7 +397,7 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
 
     private async Task<CrawlRunKey> StartAsync(PostgresCrawlStore store, bool manual, string? window = null)
     {
-        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid());
+        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null);
         await store.StartAsync(new CrawlRunRecord { RunId = run.RunId, Classification = run.Classification, SourceId = run.SourceId, MaxPages = 100, MaxDepth = 10 }, Ct);
         _running.Add(new ReleaseRun(run.RunId, run.SourceId, null, manual, manual ? null : window));
         return run;

@@ -7,6 +7,7 @@ using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Domain.Retrieval;
 using Kalla.Infrastructure.Access;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Retrieval;
 using Kalla.Retrieval.Postgres;
@@ -243,8 +244,9 @@ public sealed partial class KnowledgeService(
         var hex = Convert.ToHexStringLower(hash);
         if (document.IdentityKind == IdentityKinds.Attachment)
         {
-            // An attachment's part is a raw blob under its hash (connectors §10): raw/{level}/{sha256}.
-            return new DocumentContent(document.Id, new BlobKey($"raw/{row.Level}/{hex}"), row.Level, document.MediaType, document.DisplayName, hash);
+            // An attachment's part is a raw blob under its hash (connectors §10), in the part that open sources share: only an uploaded e-mail's
+            // attachment is served (ContentServed), and no source of files is closed.
+            return new DocumentContent(document.Id, new RawPlace(row.Level, null).Content(hex), row.Level, document.MediaType, document.DisplayName, hash);
         }
 
         if (!row.CanonicalIdentity.StartsWith("upload:", StringComparison.Ordinal) || !Guid.TryParse(row.CanonicalIdentity.AsSpan("upload:".Length), out var slot))

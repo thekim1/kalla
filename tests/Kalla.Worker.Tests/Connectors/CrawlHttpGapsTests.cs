@@ -185,7 +185,7 @@ public sealed class CrawlHttpGapsTests : IAsyncLifetime
     }
 
     private CrawlRunContext Context(Guid sourceId) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100 }), Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;

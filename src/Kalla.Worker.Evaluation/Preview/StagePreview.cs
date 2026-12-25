@@ -240,7 +240,7 @@ internal sealed partial class StagePreview(
         }
         else if (payload.Urls?[index] is { } url)
         {
-            var copied = await ReuseAsync(store, previous, level, url, index, cancellationToken);
+            var copied = await ReuseAsync(store, previous, new RawPlace(level, source?.Asker.Partition), url, index, cancellationToken);
             reused = copied is not null;
             content = (copied ?? await FetchUrlAsync(run, store, source, level, url, index, log, cancellationToken)) with { SourceId = source?.SourceId };
         }
@@ -272,7 +272,7 @@ internal sealed partial class StagePreview(
     }
 
     /// <summary>The base preview's raw content of the same URL, copied into this preview; null when there is none.</summary>
-    private async Task<PreviewContent?> ReuseAsync(PreviewStore store, StagePreviewResult? previous, string level, string url, int index,
+    private async Task<PreviewContent?> ReuseAsync(PreviewStore store, StagePreviewResult? previous, RawPlace place, string url, int index,
         CancellationToken cancellationToken)
     {
         if (previous?.Documents.FirstOrDefault(d => string.Equals(d.Url, url, StringComparison.Ordinal)) is not { } earlier ||
@@ -283,7 +283,7 @@ internal sealed partial class StagePreview(
             return null;
         }
 
-        var raw = new BlobKey($"raw/{level}/{hex}");
+        var raw = place.Content(hex);
         await using (var stream = await blobs.OpenReadAsync(new BlobKey($"{PreviewBlobs.PrefixOf(baseId).Value}/{raw.Value}"), null, cancellationToken))
         {
             if (stream is null)
@@ -297,7 +297,7 @@ internal sealed partial class StagePreview(
             await store.Blobs.PutAsync(raw, buffer, buffer.Length, cancellationToken);
         }
 
-        return new PreviewContent(index, level, Convert.FromHexString(hex), raw)
+        return new PreviewContent(index, place.Level, Convert.FromHexString(hex), raw)
         {
             MediaType = facts.TryGetProperty("mediaType", out var media) ? media.GetString() : null,
             Url = earlier.Url,

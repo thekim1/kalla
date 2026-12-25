@@ -119,7 +119,7 @@ public sealed class RunStore(JobDatabase database)
             Parameters =
             {
                 Db.P(runId), Db.P(source.SourceId), Db.P(source.Classification), Db.P(Text(payload.Kind)), Db.P(Text(payload.Trigger)),
-                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings, payload.BatchId is null ? source.Classification : null)),
+                Db.P(pipelineVersionId), Db.P(Db.Utc(payload.ScheduledFor)), Db.P(SettingsEffects.HashesJson(source.Type, source.Settings, payload.BatchId is null ? source.Place : null)),
                 Db.P(payload.ContinuesRunId),
             },
         })

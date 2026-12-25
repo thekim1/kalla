@@ -306,7 +306,7 @@ public sealed class FreshnessTests : IAsyncLifetime
     }
 
     private CrawlRunContext Context(Guid sourceId, bool incremental = false) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 1000 }), Revalidate: false, Incremental: incremental);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;

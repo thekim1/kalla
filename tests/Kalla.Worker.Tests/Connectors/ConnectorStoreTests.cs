@@ -687,7 +687,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         await using var rig = CrawlRig.Create(_site, hosts: new PostgresCrawlHostStore(Worker), store: (store, store));
         var source = Guid.NewGuid();
         var settings = ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri], Sitemaps = [_site.Url("/fresh.xml").AbsoluteUri] });
-        CrawlRunContext Run() => new(new CrawlRunKey(source, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        CrawlRunContext Run() => new(new CrawlRunKey(source, "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
         _fresh["/f/keep"] = "2026-01-15";
         _fresh["/f/gone"] = "2026-01-15";
         var first = Run();
@@ -734,7 +734,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         }
 
         var inserted = await AdmitAllAsync(first);
-        var second = new CrawlRunKey(first.SourceId, first.Classification, Guid.NewGuid());
+        var second = new CrawlRunKey(first.SourceId, first.Classification, Guid.NewGuid(), null);
         await store.StartAsync(new CrawlRunRecord { RunId = second.RunId, Classification = second.Classification, SourceId = second.SourceId, MaxPages = 20_000, MaxDepth = 10 }, Ct);
         var updated = await AdmitAllAsync(second);
 
@@ -788,7 +788,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
 
     private static async Task<CrawlRunKey> StartRunAsync(PostgresCrawlStore store, int maxPages)
     {
-        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid());
+        var run = new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null);
         await store.StartAsync(new CrawlRunRecord { RunId = run.RunId, Classification = run.Classification, SourceId = run.SourceId, MaxPages = maxPages, MaxDepth = 10 }, Ct);
         return run;
     }
@@ -798,7 +798,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     private static WorkItem Item(Uri url) => new(IdentityKind.Url, UrlCanonicalizer.Canonicalize(url.AbsoluteUri).Value!, url, 0, WorkHints.None);
 
     private static CrawlRunContext Context(System.Text.Json.JsonElement settings) =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid(), null), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
 
     private System.Text.Json.JsonElement Settings(int maxPages = 100) =>
         ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri], MaxPages = maxPages });

@@ -224,7 +224,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // The host's row exists, so the fetch records the robots.txt Crawl-delay on it before it takes the slot.
         await HostsAsync(Own);
         var source = Guid.NewGuid();
-        var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid()), Asker.Source(source, false), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid(), null), Asker.Source(source, false), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = FetchMode.Browser }), Revalidate: false));
         _renderer.Render = async (_, fetcher) =>
         {

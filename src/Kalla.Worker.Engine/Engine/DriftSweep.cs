@@ -126,13 +126,13 @@ internal sealed partial class DriftSweep(
             while (await reader.ReadAsync(cancellationToken))
             {
                 var document = DocumentStore.Read(reader);
-                ChunkSetRow? live = reader.IsDBNull(17)
+                ChunkSetRow? live = reader.IsDBNull(18)
                     ? null
-                    : new ChunkSetRow(reader.GetGuid(17),
-                        new ChunkSetKey(document.Id, reader.GetGuid(18), Db.Nullable<Guid>(reader, 19),
-                            reader.GetGuid(20), reader.GetFieldValue<byte[]>(21), Db.String(reader, 27)),
-                        reader.GetString(22), reader.GetFieldValue<byte[]>(23), reader.GetInt32(24), reader.GetString(28));
-                rows.Add(new Row(document, Db.String(reader, 16), live, reader.GetBoolean(25), reader.GetBoolean(26)));
+                    : new ChunkSetRow(reader.GetGuid(18),
+                        new ChunkSetKey(document.Id, reader.GetGuid(19), Db.Nullable<Guid>(reader, 20),
+                            reader.GetGuid(21), reader.GetFieldValue<byte[]>(22), Db.String(reader, 28)),
+                        reader.GetString(23), reader.GetFieldValue<byte[]>(24), reader.GetInt32(25), reader.GetString(29));
+                rows.Add(new Row(document, Db.String(reader, 17), live, reader.GetBoolean(26), reader.GetBoolean(27)));
             }
         }
 

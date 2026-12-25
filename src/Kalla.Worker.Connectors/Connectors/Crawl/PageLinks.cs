@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using AngleSharp.Html.Dom;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Worker.Connectors.Urls;
 
 namespace Kalla.Worker.Connectors.Crawl;
@@ -9,8 +10,8 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// <summary>
 /// The outlinks of one fetched content (connectors design §5.2, §5.4): absolute links in the canonical form of the default
 /// rules (the source's own rules are applied at admission) and the page's robots directives as sent, decided per host
-/// kind by the traversal. Stored with the raw blob as <c>raw/{level}/{contentHash}.links.json.gz</c>, so a 304 expands
-/// the same links without parsing.
+/// kind by the traversal. Stored beside the raw blob (<see cref="RawPlace.Links"/>), so a 304 expands the same links without
+/// parsing.
 /// </summary>
 /// <param name="Links">Distinct links in document order, at most <see cref="LinkExtractor.MaxLinks"/>.</param>
 /// <param name="NoIndex">meta robots or <c>X-Robots-Tag</c> <c>noindex</c> (or <c>none</c>) for us.</param>
@@ -20,8 +21,6 @@ public sealed record PageLinks(IReadOnlyList<string> Links, bool NoIndex, bool N
     public const int FormatVersion = 1;
 
     public static PageLinks None { get; } = new([], false, false);
-
-    public static BlobKey KeyOf(string classification, string contentHash) => new($"raw/{classification}/{contentHash}.links.json.gz");
 
     /// <summary>
     /// These links and <paramref name="discovered"/> (a rendered page's script navigations, popups and downloads, §8.3) in
@@ -54,9 +53,10 @@ public sealed record PageLinks(IReadOnlyList<string> Links, bool NoIndex, bool N
     }
 
     /// <summary>Writes the outlinks once (write-once: an existing key is left as it is).</summary>
-    public async Task StoreAsync(IBlobStore blobs, string classification, string contentHash, CancellationToken cancellationToken)
+    public async Task StoreAsync(IBlobStore blobs, RawPlace place, string contentHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(blobs);
+        ArgumentNullException.ThrowIfNull(place);
         using var buffer = new MemoryStream();
         await using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
         {
@@ -64,14 +64,15 @@ public sealed record PageLinks(IReadOnlyList<string> Links, bool NoIndex, bool N
         }
 
         buffer.Position = 0;
-        await blobs.PutAsync(KeyOf(classification, contentHash), buffer, buffer.Length, cancellationToken);
+        await blobs.PutAsync(place.Links(contentHash), buffer, buffer.Length, cancellationToken);
     }
 
     /// <summary>The stored outlinks of a content hash, or null when absent or of an unknown format.</summary>
-    public static async Task<PageLinks?> LoadAsync(IBlobStore blobs, string classification, string contentHash, CancellationToken cancellationToken)
+    public static async Task<PageLinks?> LoadAsync(IBlobStore blobs, RawPlace place, string contentHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(blobs);
-        await using var stream = await blobs.OpenReadAsync(KeyOf(classification, contentHash), null, cancellationToken);
+        ArgumentNullException.ThrowIfNull(place);
+        await using var stream = await blobs.OpenReadAsync(place.Links(contentHash), null, cancellationToken);
         if (stream is null)
         {
             return null;

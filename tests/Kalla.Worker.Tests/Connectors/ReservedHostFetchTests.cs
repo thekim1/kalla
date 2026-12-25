@@ -402,7 +402,7 @@ public sealed class ReservedHostFetchTests : IAsyncLifetime
         var node = JsonSerializer.SerializeToNode(settings)!.AsObject();
         node["crawlWindow"] = "00:00-00:00";
         var json = JsonSerializer.SerializeToElement(node);
-        return new CrawlRunContext(new CrawlRunKey(source, "internal", Guid.NewGuid()), asker ?? Asker.Source(source, false), Guid.NewGuid(), SyncKind.Sync, trigger, json, Revalidate: false);
+        return new CrawlRunContext(new CrawlRunKey(source, "internal", Guid.NewGuid(), asker?.Partition), asker ?? Asker.Source(source, false), Guid.NewGuid(), SyncKind.Sync, trigger, json, Revalidate: false);
     }
 
     private static FetchOutcome Outcome(Dictionary<string, CrawlFetchResult> results, string url) => results[url].ShouldBeOfType<CrawlFetchResult.Done>(url).Outcome;

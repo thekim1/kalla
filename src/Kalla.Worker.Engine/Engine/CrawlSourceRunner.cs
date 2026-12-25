@@ -91,7 +91,7 @@ internal sealed class CrawlSourceRunner(
         JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = sha256(convert_to(f."RedirectTo", 'UTF8'))
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
-          AND NOT EXISTS (SELECT 1 FROM content."Documents" o WHERE o."SourceId" = $2 AND o."IdentityKind" = 'url' AND o."IdentityHash" = c."UrlHash" AND o."DeletedAt" IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM content."Documents" o WHERE o."SourceId" = $2 AND o."IdentityKind" = 'url' AND o."IdentityHash" = {CrawlSql.Identity} AND o."DeletedAt" IS NULL)
           AND NOT EXISTS (SELECT 1 FROM content."RunItems" i WHERE i."RunId" = $3 AND i."DocumentId" = d."Id" AND i."Outcome" <> 'superseded')
           AND (SELECT (i."Outcome" = 'failed' OR {Walled}) AND coalesce(i."Reason", '') NOT LIKE '{SignInWall.NotCounted}' FROM content."RunItems" i
                WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
@@ -108,7 +108,7 @@ internal sealed class CrawlSourceRunner(
         SELECT d."Id" FROM content."CrawlClaims" c
         JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
         JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url'
-          AND d."IdentityHash" IN (c."UrlHash", sha256(convert_to(f."RedirectTo", 'UTF8')))
+          AND d."IdentityHash" IN ({CrawlSql.Identity}, sha256(convert_to(f."RedirectTo", 'UTF8')))
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
           AND ((c."Depth" = 0 AND NOT c."RemovalCheck") OR (
@@ -122,10 +122,11 @@ internal sealed class CrawlSourceRunner(
         """;
 
     // Live documents last reached deeper than the current maxDepth (a lowered limit, connectors design §12.3): by the source's claim at
-    // its level, or, for a document the source's new level has not reached (engine design §15), by the one at the level it has.
-    private const string BeyondDepthSql = """
+    // its level, or, for a document the source's new level has not reached (engine design §15), by the one at the level it has; and likewise in
+    // the part of the frontier the document is in.
+    private const string BeyondDepthSql = $"""
         SELECT d."Id" FROM content."CrawlClaims" c
-        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND c."UrlHash" = {CrawlSql.KeyOfDocument}
         WHERE c."Classification" IN ($1, d."Classification") AND c."SourceId" = $2 AND c."Depth" > $3 AND d."DeletedAt" IS NULL
         """;
 
@@ -387,6 +388,7 @@ internal sealed class CrawlSourceRunner(
     /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>). With <paramref name="completeJob"/> false the
     /// commit holds the job's lease and leaves the job to the caller (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
+    /// <exception cref="SourceReclassifiedException">The source was marked closed after the run claimed the page (<see cref="CrawlRunKey.Owns"/>): nothing is asked for.</exception>
     public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, bool completeJob,
         CancellationToken cancellationToken)
     {
@@ -397,6 +399,11 @@ internal sealed class CrawlSourceRunner(
         var urlHash = payload.UrlHash ?? throw new ArgumentException("A crawl fetch has a frontier row.", nameof(payload));
         var context = await ContextAsync(source, run, cancellationToken);
         var row = await frontier.GetAsync(source.SourceId, source.Classification, urlHash, cancellationToken);
+        if (row is not null && !context.Run.Owns(row))
+        {
+            throw new SourceReclassifiedException();
+        }
+
         switch (await traversal.ProcessAsync(context, urlHash, cancellationToken))
         {
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
@@ -539,7 +546,7 @@ internal sealed class CrawlSourceRunner(
     }
 
     private static CrawlRunContext Context(SourceContext source, RunRow run, CrawlRunMode mode) =>
-        new(new CrawlRunKey(source.SourceId, source.Classification, run.Id), source.Asker, source.DepartmentId, SyncJobs.Parse<SyncKind>(run.Kind),
+        new(new CrawlRunKey(source.SourceId, source.Classification, run.Id, source.Asker.Partition), source.Asker, source.DepartmentId, SyncJobs.Parse<SyncKind>(run.Kind),
             SyncJobs.Parse<RunTrigger>(run.Trigger), source.Settings, mode.Revalidate, mode.Incremental);
 
     private FrontierCompletion Completion(SourceContext source, RunRow run, FrontierDone done) =>

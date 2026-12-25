@@ -52,14 +52,14 @@ public sealed class SourceLevelRulesTests(RagDatabaseFixture database, FakeGatew
             INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHashVersion", "FirstSeenAt", "LastSeenAt")
             SELECT gen_random_uuid(), gen_random_uuid(), 'internal', 'upload', 'upload:' || g, sha256(g::text::bytea), 1, now(), now() FROM generate_series(1, 20000) g;
             ANALYZE content."Documents";
-            PREPARE behind(uuid, text) AS SELECT EXISTS ({SourceLevels.BehindTree});
+            PREPARE behind(uuid, text, boolean) AS SELECT EXISTS ({SourceLevels.BehindTree});
             """, connection, transaction))
         {
             await fill.ExecuteNonQueryAsync(Ct);
         }
 
         var plan = new List<string>();
-        await using var explain = new NpgsqlCommand($"EXPLAIN EXECUTE behind('{Guid.NewGuid()}', '{Classification.Internal}')", connection, transaction);
+        await using var explain = new NpgsqlCommand($"EXPLAIN EXECUTE behind('{Guid.NewGuid()}', '{Classification.Internal}', false)", connection, transaction);
         await using var reader = await explain.ExecuteReaderAsync(Ct);
         while (await reader.ReadAsync(Ct))
         {

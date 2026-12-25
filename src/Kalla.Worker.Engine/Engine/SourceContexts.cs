@@ -41,6 +41,15 @@ public sealed record SourceContext(
     /// <summary>The source as who asks for its pages.</summary>
     public Asker Asker => Asker.Source(SourceId, Closed);
 
+    /// <summary>
+    /// Where the source's documents belong, as <c>Runs.SettingsHashes</c> keeps it: its level, and for a closed source that it is its own part of
+    /// it (connectors design §6.2). <see cref="SettingsEffects"/> compares it in SQL.
+    /// </summary>
+    public string Place => Closed ? Classification + ClosedPlace : Classification;
+
+    /// <summary>What <see cref="Place"/> adds to a closed source's level.</summary>
+    public const string ClosedPlace = " closed";
+
     /// <summary>Whether it may fetch at <paramref name="now"/>: an open source, or a closed one with an approval in force.</summary>
     public bool MayFetch(DateTimeOffset now) => Approval is null || Approval.InForce(Settings.GetRawText(), Readers, now);
 

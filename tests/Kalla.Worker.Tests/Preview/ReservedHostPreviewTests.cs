@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Pipelines.Jobs;
@@ -81,6 +82,58 @@ public sealed class ReservedHostPreviewTests(RagDatabaseFixture database, FakeGa
         {
             await EngineKit.PauseAsync(database, closed);
             await EngineKit.PauseAsync(database, other);
+        }
+    }
+
+    [Theory]
+    [InlineData("learning")]
+    [InlineData("preview")]
+    public async Task A_closed_websites_profile_is_learned_from_the_pages_the_source_takes_in_and_no_others(string by)
+    {
+        const string host = ClosedKit.ClosedHost;
+        await using var kit = await ClosedKit.StartAsync();
+        string[] pages = [.. Enumerable.Range(1, 12).Select(i => $"/sidor/{i}")];
+        // What its admin left out, among it a page that a redirect of a sampled one leads to.
+        string[] personal = ["/mina-sidor/1", "/mina-sidor/2", "/mina-sidor/profil"];
+        foreach (var page in (string[])["/", .. pages, .. personal])
+        {
+            kit.Pages[host + page] = [];
+        }
+
+        kit.Answers[host + "/sidor/jag"] = _ => Results.Redirect("/mina-sidor/profil");
+        kit.Answers[host + "/sitemap.xml"] = _ => Results.Content("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+            + string.Concat(personal[..2].Concat(pages).Append("/sidor/jag").Select(p => $"<url><loc>{kit.Closed(p)}</loc></url>")) + "</urlset>", "application/xml");
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { kit.Closed("/") }, exclude = new[] { "**/mina-sidor/**" } });
+        await ClosedKit.MarkAsync(database, seed);
+        await ClosedKit.ApproveAsync(database, seed, [host]);
+        await using var worker = await kit.StartWorkerAsync(database, gateway, BlobRoot, settings: new Dictionary<string, string?> { ["Crawl:LearnSiteProfiles"] = "true" });
+        await ClosedKit.HeardAsync(database, worker);
+        try
+        {
+            if (by == "learning")
+            {
+                (await RowAsync(seed, new SiteProfileLearnPayload { Url = kit.Closed("/"), SourceId = seed.SourceId, Sitemaps = [] })).State.ShouldBe(JobStates.Succeeded);
+                var sample = await Sql.ScalarAsync<string>(database.Connection(null), """
+                    SELECT v."Sample"::text FROM content."SiteProfileVersions" v JOIN content."SiteProfiles" p ON p."Id" = v."SiteProfileId" WHERE p."Host" = $1 AND p."Classification" = 'internal'
+                    """, host);
+                sample.ShouldContain("/sidor/1");
+                sample.ShouldNotContain("mina-sidor");
+            }
+            else
+            {
+                await ResultAsync<StagePreviewResult>(seed, new StagePreviewPayload
+                {
+                    PipelineVersionId = seed.VersionId, CollectionId = seed.CollectionId, SourceId = seed.SourceId, Urls = [kit.Closed("/sidor/1")],
+                });
+            }
+
+            kit.ClosedHits.Count(h => h.StartsWith("/sidor/", StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(12);
+            kit.ClosedHits.ShouldNotContain(h => h.StartsWith("/mina-sidor", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = $1""", host);
+            await EngineKit.PauseAsync(database, seed);
         }
     }
 

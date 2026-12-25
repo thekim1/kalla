@@ -160,13 +160,14 @@ public static class CrawlFrontierStates
 /// <summary>
 /// One URL of the shared crawl frontier (<c>content."CrawlFrontier"</c>, connectors design §6.1, §6.2; data-model §2.2),
 /// keyed (<see cref="Classification"/>, <see cref="UrlHash"/>): the URL's request state and the last response's facts,
-/// so one request serves every source that claims the URL. The per-source fields are on <see cref="CrawlClaim"/>.
+/// so one request serves every open source that claims the URL. A closed source has a row of its own for the URL, by a key that is
+/// its own, so nothing it fetched serves another source, or the reverse. The per-source fields are on <see cref="CrawlClaim"/>.
 /// </summary>
 public sealed class CrawlFrontierEntry
 {
     public required string Classification { get; set; }
 
-    /// <summary>SHA-256 of the canonical URL.</summary>
+    /// <summary>SHA-256 of the canonical URL; in a closed source's own row, SHA-256 of the source's id (its 16 bytes) and that hash.</summary>
     public required byte[] UrlHash { get; set; }
 
     public required string Url { get; set; }
@@ -210,7 +211,7 @@ public sealed class CrawlClaim
 {
     public required string Classification { get; set; }
 
-    /// <summary>SHA-256 of the canonical URL: the frontier entry's key.</summary>
+    /// <summary>The frontier entry's key (<see cref="CrawlFrontierEntry.UrlHash"/>).</summary>
     public required byte[] UrlHash { get; set; }
 
     public Guid SourceId { get; set; }
@@ -458,6 +459,13 @@ public sealed class Document
 
     /// <summary>The noise rules version of <see cref="ContentHash"/>.</summary>
     public short ContentHashVersion { get; set; }
+
+    /// <summary>
+    /// The content was fetched for its source as a closed one: its raw blob is in the source's own part of the store,
+    /// <c>raw/{level}/{sourceId}/{contentHash}</c> (data-model §9), and its address has a frontier row of the source's own. False for every
+    /// document of an open source, and for one that a source fetched before it was marked closed, until its page is fetched again.
+    /// </summary>
+    public bool Partitioned { get; set; }
 
     public string? Title { get; set; }
     public string? Url { get; set; }

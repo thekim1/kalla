@@ -50,6 +50,9 @@ public sealed record StagePlan(ResolvedPipeline Pipeline, string Level, string C
     /// <summary>The parse stage's site profile, rules, parser build and the reliable <c>lastmod</c>, once <c>detect</c> is known.</summary>
     public required Func<DetectResult, CancellationToken, Task<ParseContext>> ParseContext { get; init; }
 
+    /// <summary>The closed source the content was fetched for, whose web pages are parsed for it alone; else null.</summary>
+    public Guid? Partition { get; init; }
+
     public string? DeclaredMediaType { get; init; }
 
     public Uri? Url { get; init; }
@@ -206,7 +209,7 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         observer.Begin(StageNames.Parse);
         var context = state.ParseContext = await plan.ParseContext(detected, cancellationToken);
         var (parseKey, parseSettings) = ProcessingSegment.ParseKey(pipeline, plan.ContentHash, detected.Route, context.SiteProfile?.Id, context.ParserBuild,
-            AdminParseRuleSet.Key(context.Rules), plan.Salt(StageNames.Parse));
+            AdminParseRuleSet.Key(context.Rules), plan.Salt(StageNames.Parse), plan.Partition);
         state.ParseKey = parseKey;
         if (await store.GetAsync<ParsedDocument>(StageNames.Parse, parseKey, cancellationToken) is { } cachedParse)
         {

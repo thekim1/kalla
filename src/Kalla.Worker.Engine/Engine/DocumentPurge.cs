@@ -13,8 +13,8 @@ namespace Kalla.Worker.Engine;
 /// chunks with it (the keys cascade), in batches of 1,000, whether a live source no longer has it (the reconcile or
 /// <c>confirm-deletion</c> soft-deleted it) or its source was deleted (<see cref="Commands.DeleteSourceHandler"/>). A document
 /// seen again within its 14-day grace was revived (<see cref="DocumentStore.UpsertFetchedAsync"/>: <c>DeletedAt</c> cleared)
-/// and is not touched. A purged document's raw blobs are tombstoned (<c>document.purged</c>) at every level where no other document
-/// has that content, since what a source stored while it had another level is found by the content alone (a soft-deleted one counts: it may be revived, and it tombstones them at its own purge), so
+/// and is not touched. A purged document's raw blobs are tombstoned (<c>document.purged</c>), in the part that open sources share or in its
+/// closed source's own, wherever it had them, at every level where no other document has that content there, since what a source stored while it had another level is found by the content alone (a soft-deleted one counts: it may be revived, and it tombstones them at its own purge), so
 /// <see cref="BlobPurgeSweep"/> removes them after the blob purge delay. Part of the nightly <c>MaintenanceService</c> (the host's).
 /// First it queues <c>delete-source</c> for every deleted source that still has a document or an upload slot that is not
 /// deleted (one deleted before the admin queued the command, or a command lost), with the command's dedup key, so no deleted
@@ -40,10 +40,10 @@ public sealed class DocumentPurge(JobDatabase database, IJobQueue queue, TimePro
     /// <summary>The tombstone reason of a purged document's raw blobs.</summary>
     public const string TombstoneReason = "document.purged";
 
-    // raw/{level}/{contentHash} and the crawl's raw/{level}/{contentHash}.links.json.gz (RawContentWriter, PageLinks). The
+    // The keys are RawPlace.Keys', built here so that the documents and their tombstones are one statement. The
     // statement's reads see the documents before its delete, so the batch's own documents are left out of the "other document"
     // check: two purged together with one content tombstone it.
-    private const string PurgeSql = """
+    private const string PurgeSql = $"""
         WITH gone AS (
             DELETE FROM content."Documents" WHERE "Id" IN (
                 SELECT "Id" FROM content."Documents"
@@ -51,15 +51,16 @@ public sealed class DocumentPurge(JobDatabase database, IJobQueue queue, TimePro
                  ORDER BY "PurgeAfter"
                  LIMIT $2
                  FOR UPDATE SKIP LOCKED)
-            RETURNING "Id", "Classification", "ContentHash"),
+            RETURNING "Id", CASE WHEN "Partitioned" THEN "SourceId" END AS partition, "ContentHash"),
         unshared AS (
-            SELECT DISTINCT l.level AS "Classification", g."ContentHash" FROM gone g CROSS JOIN (VALUES ('public'), ('internal'), ('sensitive')) AS l(level)
+            SELECT DISTINCT l.level AS "Classification", g.partition, g."ContentHash" FROM gone g CROSS JOIN (VALUES ('public'), ('internal'), ('sensitive')) AS l(level)
              WHERE g."ContentHash" IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM content."Documents" d
                                 WHERE d."Classification" = l.level AND d."ContentHash" = g."ContentHash"
+                                  AND {BlobPurgeSweep.PartitionOfDocument} IS NOT DISTINCT FROM g.partition
                                   AND NOT EXISTS (SELECT 1 FROM gone x WHERE x."Id" = d."Id"))),
         keys AS (
-            SELECT 'raw/' || "Classification" || '/' || encode("ContentHash", 'hex') || suffix AS "Key"
+            SELECT 'raw/' || "Classification" || '/' || coalesce(partition::text || '/', '') || encode("ContentHash", 'hex') || suffix AS "Key"
               FROM unshared CROSS JOIN (VALUES (''), ('.links.json.gz')) AS s(suffix)),
         tombstoned AS (
             INSERT INTO content."BlobTombstones" ("Key", "DeletedAt", "Reason")

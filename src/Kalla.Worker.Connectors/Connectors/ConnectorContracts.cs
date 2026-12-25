@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Sources;
 
 namespace Kalla.Worker.Connectors;
@@ -152,13 +153,17 @@ public sealed record ListingContext(Guid SourceId, Asker For, string Classificat
 
 /// <param name="SourceId">The source the item belongs to.</param>
 /// <param name="For">Who asks: what the egress guard lets the fetch reach depends on it.</param>
-/// <param name="Classification">The source's level; raw blobs are stored under it.</param>
+/// <param name="Classification">The source's level.</param>
 /// <param name="RunId">The run the fetch serves.</param>
 /// <param name="Settings">The source's JSON settings.</param>
 /// <param name="Revalidate">
 /// A forced run or every <c>revalidateEvery</c>-th run: no validators are sent (§4), catching servers whose 304s are wrong.
 /// </param>
-public sealed record FetchContext(Guid SourceId, Asker For, string Classification, Guid RunId, JsonElement Settings, bool Revalidate);
+public sealed record FetchContext(Guid SourceId, Asker For, string Classification, Guid RunId, JsonElement Settings, bool Revalidate)
+{
+    /// <summary>Where the fetch stores its raw content, and finds the links it stored before.</summary>
+    public RawPlace Raw => new(Classification, For.Partition);
+}
 
 /// <summary>The run item outcomes a connector can decide on its own (engine design §10.2).</summary>
 public enum RunItemOutcome
@@ -168,7 +173,7 @@ public enum RunItemOutcome
     Blocked,
 }
 
-/// <summary>Stored raw content: write-once under <c>raw/{level}/{contentHash}</c> (§12.1, data-model §9).</summary>
+/// <summary>Stored raw content: write-once under its hash in the source's <see cref="RawPlace"/> (§12.1, data-model §9).</summary>
 /// <param name="Key">The blob key.</param>
 /// <param name="ContentHash">SHA-256 (hex) over the noise-normalised HTML or the raw bytes (§12.1).</param>
 /// <param name="ContentHashVersion">The normalisation rules version (<c>Documents.ContentHashVersion</c>).</param>
