@@ -425,7 +425,7 @@ vectors when we run against a real local gateway.
 - **Seed** (migration service, only when `config."Collections"` is empty; never in Production): the development
   embedding profile `dev-embedding` with its fixed id (gateway model `bge-m3`, which the FakeGateway serves, 1024 dims,
   ceiling `Eu` like the pilot's EU-hosted profile); demo departments 1000/3000/5000 synced from the
-  fake catalog; a `public` collection *Umeå kommun – exempel* with an upload source holding
+  fake catalog; a `public` collection *Exempelkommun* with an upload source holding
   `tests/evaluation/smoke/documents/*` (no crawl needed offline) and its 30 smoke questions as the evaluation set;
   assistant *Demo-assistent* (`public`); client *Open WebUI (dev)* at ceiling `internal` with key `kalla-sk-` from
   `Secret("dev-key", 43)` and `PortalUrl` the stack's Open WebUI (`Seed:DevClientPortalUrl`, set by the AppHost); a

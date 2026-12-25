@@ -171,7 +171,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
         await host.Services.GetRequiredService<GatewayCeiling>().MaximumAsync(Ct);
         var features = host.Services.GetRequiredService<GatewayFeatures>();
 
-        features.OrganisationName.ShouldBe("Umeå kommun");
+        features.OrganisationName.ShouldBe("Exempelkommun");
         features.IntegrationApiUrl.ShouldBe("http://fake-gateway/integration/v1");
         features.Version.ShouldBe("0.10.0-fake"); // the context's gateway.version, shown under Your access
         features.OidcAuthority.ShouldBeNull(); // the fake's default: the gateway's sign-in is not set up yet

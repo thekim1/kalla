@@ -105,7 +105,9 @@ public static class OpenWebUiSignIn
 {
     public const string SectionName = "OpenWebUi:Oidc";
     public const string DefaultClientId = "open-webui";
-    public const string DefaultProviderName = "Umeå kommun";
+
+    /// <summary>The sign-in button's label until the organisation sets its own: Open WebUI's own default.</summary>
+    public const string DefaultProviderName = "SSO";
 
     /// <summary>kalla-admin's deployment authority, which the default provider address derives from (kalla-api gets it too).</summary>
     public const string AdminAuthorityKey = "Oidc:Authority";

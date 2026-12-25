@@ -39,7 +39,7 @@ public static class ChatEndpoints
                         var description = Description(a);
                         return new
                         {
-                            id = a.Slug, @object = "model", created = (a.Published!.PublishedAt ?? DateTimeOffset.UnixEpoch).ToUnixTimeSeconds(), owned_by = "umea-kommun",
+                            id = a.Slug, @object = "model", created = (a.Published!.PublishedAt ?? DateTimeOffset.UnixEpoch).ToUnixTimeSeconds(), owned_by = "kalla",
                             name = a.Name, description, info = new { meta = new { description } },
                         };
                     }),

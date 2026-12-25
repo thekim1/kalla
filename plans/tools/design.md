@@ -717,7 +717,7 @@ assistant (tool_calls) / tool … : the loop so far
 ```
 
 ```text
-Du är {AssistantName}, en assistent för Umeå kommun.
+Du är {AssistantName}, en assistent för kommunen.
 Svara bara utifrån källor från search_knowledge och resultat från verktyg i detta samtal. Sök igen om underlaget inte
 räcker. Räcker det ändå inte, säg det tydligt, gissa inte, och hänvisa till kontaktvägarna nedan.
 Hänvisa till källor med hakparenteser och källans nummer, t.ex. [1] eller [1][3]. Hitta aldrig på källnummer.
@@ -897,7 +897,7 @@ HMAC-SHA256(`Security:ToolAuditKey`, canonical arguments JSON), the same value a
 ### 7.1 Endpoint and SDK configuration
 
 ```csharp
-builder.Services.AddMcpServer(o => o.ServerInfo = new() { Name = "umea-kommun-kunskap", Version = BuildInfo.Version })
+builder.Services.AddMcpServer(o => o.ServerInfo = new() { Name = "kalla-kunskap", Version = BuildInfo.Version })
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)   // no affinity, no server→client requests
     .WithRequestFilters(f => f
         .AddListToolsFilter(McpEndpoints.ListToolsFilter)    // ceiling and client policy
@@ -1053,7 +1053,7 @@ validated (fail to start on an invalid file):
 
 ```json
 { "schema": "ume-tariff/1", "area": "plan-och-bygg", "valid_from": "2026-01-01", "sample_data": true,
-  "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+  "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.example.se/bygga/avgifter" },
   "fee_types": [
     { "id": "bygglov-tillbyggnad-enbostadshus", "name": "Bygglov, tillbyggnad av en- eller tvåbostadshus",
       "unit": "m2", "min_quantity": 1, "max_quantity": 500,

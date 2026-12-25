@@ -19,7 +19,7 @@ public static class ChatDefaults
     /// time and cannot be removed). They set tone, audience and answer shape only; the frame's rules on sources stay.
     /// </summary>
     public const string SystemPrompt = """
-        Du svarar invånare, företagare och besökare som har frågor om Umeå kommuns tjänster.
+        Du svarar invånare, företagare och besökare som har frågor om kommunens tjänster.
         Svara vänligt, sakligt och kort, på enkel svenska utan förkortningar och fackord. Börja med det viktigaste.
         Använd en punktlista när svaret har flera steg, och berätta vad personen behöver göra härnäst.
         Be aldrig om personuppgifter. Om frågan gäller ett enskilt ärende, hänvisa till kommunens kontaktcenter.

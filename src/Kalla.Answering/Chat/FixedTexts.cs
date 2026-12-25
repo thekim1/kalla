@@ -12,8 +12,8 @@ public static class FixedTexts
     public const string UnavailableEn = "Search is temporarily unavailable. Please try again shortly.";
     public const string CaveatSv = "*Sökningen fungerar just nu med begränsad precision; svaret bygger på en enklare textsökning.*";
     public const string CaveatEn = "*Search is running with reduced precision right now; this answer is based on a simpler text search.*";
-    public const string GeneralCaveatSv = "*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och kan vara fel för Umeå kommun.*";
-    public const string GeneralCaveatEn = "*I found nothing about this in the municipality's sources. This answer is based on general knowledge and may not apply to Umeå kommun.*";
+    public const string GeneralCaveatSv = "*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och gäller kanske inte i kommunen.*";
+    public const string GeneralCaveatEn = "*I found nothing about this in the municipality's sources. This answer is based on general knowledge and may not apply to the municipality.*";
 
     /// <summary>
     /// The assistant's text in the language, else <c>Settings.Chat.notFound</c>'s (<paramref name="platformNotFound"/>), else the

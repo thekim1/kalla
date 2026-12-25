@@ -92,7 +92,7 @@ public sealed class PromptTextRulesTests(AdminDatabaseFixture database)
             var sections = (await admin.GetFromJsonAsync<PromptTextSection[]>("/api/settings/chat/prompts", Ct))!;
             sections.Select(s => s.Id).ShouldBe(["frame", "general", "conversational", "sources", "condense", "condenseLong", "followUps", "escalation", "caveats"]);
             var frame = sections[0].Lines;
-            frame[0].ShouldBe(new PromptTextLine("identity", "Du är {assistant}, en assistent för Umeå kommun.", "Hej från {assistant}.", 1000, "{assistant}", false));
+            frame[0].ShouldBe(new PromptTextLine("identity", "Du är {assistant}, en assistent för kommunen.", "Hej från {assistant}.", 1000, "{assistant}", false));
             frame.Where(l => l.Member is null).Select(l => l.Text).ShouldBe(
                 [PromptTexts.Locked.Citation, PromptTexts.Locked.NoInventedNumbers, PromptTexts.Locked.Injection, PromptTexts.Locked.Language]);
             var followUps = sections.Single(s => s.Id == "followUps").Lines;

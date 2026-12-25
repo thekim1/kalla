@@ -60,7 +60,8 @@ puts none in an assertion message, and its project records no trace, screenshot,
 ## The fixture website
 
 `fixture-site/` is served by nginx. The pilot journey crawls `/webbplats/` and keeps the crawl inside it, because the
-saved pages link to umea.se paths the fixture site does not have.
+saved pages link to umea.se paths the fixture site does not have. The stack's settings begin with `umea.se` as the
+organisation's own e-mail domain, since the pages have its contact addresses: an external one flags a page.
 
 | File | Source |
 |---|---|

@@ -104,9 +104,9 @@ shows its message under the field, such as the message of [invalid_value](../ref
 that rewrites a follow-up question so that it can be searched on its own (none: follow-ups are searched as written, and
 no follow-up suggestions are made); *Reasoning effort when condensing*; *Longest answer, all assistants*, a ceiling on
 every answer, assistants' own settings included (empty: each model's limit; otherwise 256 to 1,000,000 tokens);
-*Messages per minute per user*; and *Hosts answers may link to*, one host per line, where links to any other host are
-removed from answers. Under *Advanced: edit as JSON* are the platform's default instructions for new assistants and the
-default texts for when the search finds nothing.
+*Messages per minute per user*; and *Hosts answers may link to*, one host per line. An answer may always link to the
+documents it was given; links to any other host than those listed are removed. Under *Advanced: edit as JSON* are the
+platform's default instructions for new assistants and the default texts for when the search finds nothing.
 
 Everyone who chats with an assistant notices a change from the next question. The model picker offers the AI gateway's
 language models; one the platform's key may not use is greyed out with *Not available to this platform’s key*. A model
@@ -123,7 +123,8 @@ instructions, in the order they are sent, grouped: *Frame with sources*,
 *Rewriting a follow-up question*, *Rewriting a long question*,
 *Follow-up suggestions*, *Hand-off summary for second-line support* and *Notices above an answer*. Each editable text
 starts from its saved value or its default, with a hint that gives its longest length and the placeholder it may hold:
-`{assistant}` for the assistant's name, `{N}` for the number of suggestions.
+`{assistant}` for the assistant's name, `{N}` for the number of suggestions. The defaults say `kommunen`, the
+municipality, without its name: write yours in *First line*, so that every assistant knows whom it works for.
 
 The card says in bold: "Saving changes the answers of every assistant at once, from the next question." Test a change
 on an assistant's test panel right after saving it. A text that breaks a rule is refused with the message of
@@ -283,13 +284,16 @@ the message of [policy_rule](../reference/error-codes.md#policy_rule), which nam
 ### Personal data
 
 *Personal data*, under *Data protection*, governs when a processed document is flagged for personal data. *Our own
-e-mail domains* (one per line, at most 50) separates internal from external addresses. *Lowest certainty for a name* is
-0 to 1, default 0.8. *When a document is flagged* has one row per kind with *Always*, *From a number* or *Never*; by
-default identity and coordination numbers always flag, an external e-mail address from 1, and the rest never. *Flag
-lists of people* flags many names with phone numbers or e-mail addresses, by default 5 and 5.
+e-mail domains* (one per line, at most 50) separates internal from external addresses. A new installation has none:
+enter yours before the first fetch, or every page with one of your own addresses is flagged. *Lowest certainty for a
+name* is 0 to 1, default 0.8. *When a document is flagged* has one row per kind with *Always*, *From a number* or
+*Never*; by default identity and coordination numbers always flag, an external e-mail address from 1, and the rest
+never. *Flag lists of people* flags many names with phone numbers or e-mail addresses, by default 5 and 5.
 
 A flagged document waits for a person before it is searchable in a public knowledge base, so a stricter rule means more
-documents to review. It applies to documents processed after the save. A count must be a whole number of at least 1.
+documents to review. It applies to documents processed after the save: one that waits because a domain was missing still
+needs [a decision](collection-documents.md#decide-on-a-document-flagged-for-personal-data). A count must be a whole
+number of at least 1.
 
 Below the form, *False positives, last 90 days* shows how the rules have worked out: for each kind of personal data,
 how many documents a person marked as a false positive in the last 90 days with that kind among the wrong ones, and the

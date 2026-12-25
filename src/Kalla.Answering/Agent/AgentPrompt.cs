@@ -17,7 +17,7 @@ public static class AgentPrompt
         ArgumentNullException.ThrowIfNull(assistantName);
         var lines = new List<string>
         {
-            $"Du är {assistantName}, en assistent för Umeå kommun.",
+            $"Du är {assistantName}, en assistent för kommunen.",
             "Svara bara utifrån källor från search_knowledge och resultat från verktyg i detta samtal. Sök igen om underlaget inte räcker. " +
             "Räcker det ändå inte, säg det tydligt, gissa inte, och hänvisa till kontaktvägarna nedan.",
             "Hänvisa till källor med hakparenteser och källans nummer, t.ex. [1] eller [1][3]. Hitta aldrig på källnummer.",

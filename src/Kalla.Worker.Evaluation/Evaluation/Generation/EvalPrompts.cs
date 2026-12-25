@@ -11,13 +11,13 @@ internal sealed record GeneratedCandidate(string Question, string Answer, string
 /// </summary>
 internal static class EvalPrompts
 {
-    public const string PromptVersion = "eval-sv-1";
+    public const string PromptVersion = "eval-sv-2";
 
     public static IReadOnlyList<string> Types { get; } = ["fakta", "procedur", "definition", "tabell"];
 
-    public const string GenerateSystem = "Du skriver testfrågor för en sökfunktion hos Umeå kommun.";
+    public const string GenerateSystem = "Du skriver testfrågor för en sökfunktion hos en kommun.";
 
-    public const string JudgeSystem = "Du granskar testfrågor för en sökfunktion hos Umeå kommun.";
+    public const string JudgeSystem = "Du granskar testfrågor för en sökfunktion hos en kommun.";
 
     public static string GenerateUser(string title, string headingPath, string text) => $$"""
         Dokument: {{title}}. Avsnitt: {{headingPath}}. Text: {{text}}.

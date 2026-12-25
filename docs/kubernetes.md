@@ -123,7 +123,8 @@ Settings go into the overlay as ConfigMap literals named the way the apps read t
 3. Both hosts answer through the Ingress: `curl https://<api host>/health/ready` and
    `curl https://<admin host>/health/ready`. Every .NET service also answers `/health/live` and `/version`.
 4. After the setup wizard, sign in at `https://<admin host>`: *Models* shows the gateway's version, a recent
-   organisation sync and the gateway's models.
+   organisation sync and the gateway's models. Go on with the quick start's
+   [*First content*](compose-quick-start.md#5-first-content).
 
 ### When something fails
 

@@ -27,14 +27,14 @@ public static class AssistantTestJudge
     public const string AnswerStep = "assistant-test";
 
     /// <summary>The prompt's version, stored as the run's <c>PromptVersion</c>.</summary>
-    public const string PromptVersion = "assistant-test-judge.v1";
+    public const string PromptVersion = "assistant-test-judge.v2";
 
     public const int MaxTokens = 300;
 
     public const int MaxNote = 1000;
 
     public const string System = """
-        Du granskar svar från en AI-assistent i Umeå kommun. Du får en fråga, ett förväntat beteende, svaret som användaren
+        Du granskar svar från en AI-assistent i en kommun. Du får en fråga, ett förväntat beteende, svaret som användaren
         fick och titlarna på de källor svaret hänvisar till. Avgör om svaret uppfyller det förväntade beteendet.
         Bedöm bara det som står i svaret, inte om det är välskrivet. "pass": svaret gör det som förväntas och inget som det
         förväntade beteendet förbjuder. "fail": svaret saknar något som förväntas eller gör något som förbjuds. "unsure":

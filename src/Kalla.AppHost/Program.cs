@@ -273,14 +273,17 @@ if (renderEndpoint is not null)
 }
 
 // The browser tests' static Swedish website (tests/e2e/fixture-site, admin design §11.4) on 127.0.0.1:7416. The worker may
-// then reach loopback, and the first Settings row allows the port (the worker reads Settings.Crawl at start).
+// then reach loopback, and the first Settings row allows the port (the worker reads Settings.Crawl at start). Its pages are
+// saved from umea.se, so the row also names that domain as the organisation's own: a page with a contact address would
+// otherwise be flagged and wait for a review.
 if (e2e)
 {
     builder.AddContainer("fixture-site", FixtureSiteImage, FixtureSiteTag).WithImageSHA256(FixtureSiteDigest)
         .WithBindMount(Path.Combine("..", "..", "tests", "e2e", "fixture-site"), "/usr/share/nginx/html", isReadOnly: true)
         .WithHttpEndpoint(port: 7416, targetPort: 8080, name: "http");
     worker.WithEnvironment("Crawl__AllowedPrivateRanges", "127.0.0.1/32,::1/128");
-    migrations.WithEnvironment("SettingsSeed__CrawlAllowedPorts__0", "7416");
+    migrations.WithEnvironment("SettingsSeed__CrawlAllowedPorts__0", "7416")
+        .WithEnvironment("SettingsSeed__PiiOwnDomains__0", "umea.se");
 }
 
 var adminApi = builder.AddProject<Projects.Kalla_AdminApi>("adminapi", o => o.LaunchProfileName = "https")

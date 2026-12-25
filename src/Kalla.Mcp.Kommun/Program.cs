@@ -22,7 +22,7 @@ builder.Services.AddOptions<TariffOptions>().BindConfiguration(TariffOptions.Sec
 builder.Services.AddSingleton(sp => TariffCatalog.Load(sp.GetRequiredService<IOptions<TariffOptions>>().Value.ResolvedDirectory));
 builder.Services.AddHostedService<TariffCatalogStartup>();
 
-builder.AddKallaMcpServer("kalla-mcp-kommun", "Umeå kommuns verktyg")
+builder.AddKallaMcpServer("kalla-mcp-kommun", "Kommunens verktyg")
     .WithTools<FeeTools>();
 
 var app = builder.Build();

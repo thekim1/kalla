@@ -114,7 +114,7 @@ export function openWebUiSignIn(overrides: Partial<OpenWebUiSignIn> = {}): OpenW
   return {
     providerUrl: { value: 'https://idp.example.org/realms/fors/.well-known/openid-configuration', source: 'default' },
     clientId: { value: 'open-webui', source: 'default' },
-    providerName: { value: 'Umeå kommun', source: 'default' },
+    providerName: { value: 'SSO', source: 'default' },
     clientSecret: { set: false, source: 'default', setAt: null, expiresOn: null, unreadable: false },
     configured: true,
     ...overrides,

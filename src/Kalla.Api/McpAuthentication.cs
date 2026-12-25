@@ -72,7 +72,7 @@ public static class McpAuthentication
     public const string MetadataPath = "/.well-known/oauth-protected-resource/mcp";
 
     /// <summary>The metadata's <c>resource_name</c> (identity §8).</summary>
-    public const string ResourceName = "Umeå kommun – kunskap";
+    public const string ResourceName = "Källa – kunskap";
 
     /// <summary>The token's client: <c>client_id</c>, else <c>azp</c>, else Entra's v1 <c>appid</c> (identity §7.1 step 3, without <c>sub</c>).</summary>
     public static string? ClientIdOf(ClaimsPrincipal user)

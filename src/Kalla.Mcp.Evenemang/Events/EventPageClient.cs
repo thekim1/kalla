@@ -62,8 +62,8 @@ public sealed class EventPageClient : IDisposable
     /// <summary>For the whole answer, connection and body included.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
-    /// <summary>The name the municipality's crawler has.</summary>
-    public const string UserAgent = "UmeaKommunBot/1.0";
+    /// <summary>The name the crawler has unless the deployment gives it another.</summary>
+    public const string UserAgent = "KallaBot/1.0";
 
     private readonly HttpClient _http;
     private readonly EventOptions _options;

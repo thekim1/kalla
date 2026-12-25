@@ -56,7 +56,7 @@ public sealed class McpCallers(IPolicySnapshotSource snapshots, KnowledgeSecurit
         {
             security.McpClientRefused(context, clientId ?? "-", subject);
             await RefuseAsync(context, 403, client is null ? DenyReasons.ClientUnknown : DenyReasons.ClientDisabled,
-                "This MCP client is not registered with Umeå kommun's knowledge service.");
+                "This MCP client is not registered with the knowledge service.");
             return;
         }
 

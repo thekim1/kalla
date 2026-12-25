@@ -161,7 +161,7 @@ stays until its day is over, and `end` is left out.
 | Interval | At start, then every 60 minutes with up to 5 minutes' jitter; configurable, never under 15 | later |
 | After a failure | Again after 5, 15 and 30 minutes, then hourly. A `Retry-After` is kept, up to 6 hours | later |
 | Limits | 20 s in all, 2 MiB after decompression, `text/html` only, no redirects, no cookies | later |
-| Identity | `UmeaKommunBot/1.0`, as the crawler. One GET of one page: about 24 a day | later |
+| Identity | `KallaBot/1.0`, the crawler's default name. One GET of one page: about 24 a day | later |
 | Conditional requests | None: the page sends no `ETag` or `Last-Modified` [V] | – |
 | Where the last good copy is | In memory. A restart fetches again; if the site is down just then, the tool says that it cannot read the calendar. A volume or Postgres would outlive restarts at the price of state in a stateless server | later |
 

@@ -545,7 +545,7 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
   test.setTimeout(240_000)
   await login(page, 'rag-platform-admin')
   // The demo seed's knowledge base: an upload source of Markdown documents on the platform's files pipeline.
-  const demo = ((await getJson(page, '/api/collections')).items ?? []).find((c: { name: string }) => c.name === 'Umeå kommun – exempel')
+  const demo = ((await getJson(page, '/api/collections')).items ?? []).find((c: { name: string }) => c.name === 'Exempelkommun')
   test.skip(!demo, 'needs the demo seed (scripts/Start-E2E.ps1)')
   const source = await getJson(page, `/api/sources/${(await getJson(page, `/api/collections/${demo.id}/sources`))[0].id}`)
   // The published values: the published version's parameters, the template's defaults for those it leaves out.

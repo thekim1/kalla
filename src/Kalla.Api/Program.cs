@@ -70,7 +70,7 @@ if (knowledge)
         builder.Services.AddOpenApi("knowledge", o => o.AddDocumentTransformer((document, _, _) =>
         {
             document.Info.Title = "Källa Knowledge API";
-            document.Info.Description = "Retrieval over Umeå kommun's published collections. Authenticate with an internal client's API key " +
+            document.Info.Description = "Retrieval over the published collections. Authenticate with an internal client's API key " +
                 "(Authorization: Bearer kalla-sk-…). Citation links of uploaded documents carry a signed download grant (?grant=…), valid " +
                 "7 days (1 hour for sensitive) and re-checked on every use. Request bodies are limited to 16 KB; downloads to 120 a minute per address.";
             return Task.CompletedTask;

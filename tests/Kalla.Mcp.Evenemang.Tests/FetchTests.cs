@@ -80,7 +80,7 @@ public sealed class FetchTests : IAsyncLifetime
         {
             (request.Method, request.Path).ShouldBe(("GET", "/kalender.html"));
             request.Headers.Keys.Order(StringComparer.Ordinal).ShouldBe(["Accept", "Accept-Encoding", "Host", "User-Agent"]);
-            request.Headers["User-Agent"].ShouldBe("UmeaKommunBot/1.0");
+            request.Headers["User-Agent"].ShouldBe("KallaBot/1.0");
             request.Headers["Accept"].ShouldBe("text/html");
             request.Headers["Accept-Encoding"].ShouldBe("gzip, deflate, br");
         }

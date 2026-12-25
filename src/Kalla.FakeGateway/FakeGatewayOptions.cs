@@ -178,7 +178,7 @@ public sealed class FakeGatewayInfo
     /// The organisation's name as the gateway's admin console brands it (the context's <c>organisation_name</c>, feature
     /// <c>organisation-name</c>, gateway <c>v0.10.2</c>); empty: null in the context.
     /// </summary>
-    public string? OrganisationName { get; set; } = "Umeå kommun";
+    public string? OrganisationName { get; set; } = "Exempelkommun";
 
     /// <summary>
     /// The Integration API's base address as the context names it (<c>integration_api_url</c>, feature

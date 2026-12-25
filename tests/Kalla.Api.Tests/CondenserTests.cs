@@ -52,7 +52,7 @@ public sealed class CondenserTests
 
         var empty = PlatformChatSettings.Parse(null, fallback);
         (empty.CondenseModel, empty.MessagesPerMinutePerUser).ShouldBe((null, 20));
-        empty.AllowedLinkHosts.ShouldBe(["umea.se", "*.umea.se"]);
+        empty.AllowedLinkHosts.ShouldBeEmpty();
         PlatformChatSettings.Parse("not json", fallback).MessagesPerMinutePerUser.ShouldBe(20);
     }
 

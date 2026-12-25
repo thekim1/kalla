@@ -833,7 +833,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   it('shows a general-knowledge answer of the test panel with its outcome', async () => {
     signedInAs('rag-editor')
     mocks()
-    const caveat = '*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och kan vara fel för Umeå kommun.*'
+    const caveat = '*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och gäller kanske inte i kommunen.*'
     vi.spyOn(api.assistants, 'test').mockResolvedValue({
       target: 'Draft', versionNumber: 1, durationMs: 500, generalKnowledge: 'fallback', condense: { used: false, outcome: null },
       retrieval: { collections: [], coverage: null, degraded: null, candidates: [] },

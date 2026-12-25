@@ -292,8 +292,8 @@ button label it answers, and asks again every minute. When an answer differs it 
 
 Each value comes from the deployment when set (the `KALLA_OPENWEBUI_OIDC_*` variables in `/etc/kalla/.env`; the client
 secret reaches kalla-api and kalla-admin as secret files from `kalla-bootstrap`), else from kalla-admin's setup wizard,
-else the default: client `open-webui`, kalla-admin's authority's discovery document, and a label that you replace with
-your organisation's name: `KALLA_OPENWEBUI_OIDC_PROVIDER_NAME`, or a setting in Källa's admin (*Settings*,
+else the default: client `open-webui`, kalla-admin's authority's discovery document, and the label *SSO*, which you
+replace with your organisation's name: `KALLA_OPENWEBUI_OIDC_PROVIDER_NAME`, or a setting in Källa's admin (*Settings*,
 `PUT /api/settings/openwebui`) unless the deployment sets it.
 
 **When something fails:** with no provider at all, or a stored secret kalla-api can't read, the wrapper starts Open

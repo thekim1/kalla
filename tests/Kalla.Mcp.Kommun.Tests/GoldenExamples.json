@@ -13,7 +13,7 @@
             { "id": "startbesked", "name": "Startbesked och slutbesked" },
             { "id": "utstakning", "name": "Utstakning" }
           ],
-          "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+          "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.example.se/bygga/avgifter" },
           "sample_data": true
         }
       ]
@@ -43,7 +43,7 @@
       "total": 14200,
       "currency": "SEK",
       "vat_included": false,
-      "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+      "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.example.se/bygga/avgifter" },
       "sample_data": true
     }
   },

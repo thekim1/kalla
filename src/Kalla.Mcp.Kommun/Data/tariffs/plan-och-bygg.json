@@ -3,7 +3,7 @@
   "area": "plan-och-bygg",
   "valid_from": "2026-01-01",
   "sample_data": true,
-  "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+  "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.example.se/bygga/avgifter" },
   "fee_types": [
     {
       "id": "bygglov-tillbyggnad-enbostadshus",

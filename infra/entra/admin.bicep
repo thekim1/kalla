@@ -42,7 +42,7 @@ var appRoles = [
 
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kalla-admin'
-  displayName: 'Umeå kommun – Källa admin'
+  displayName: 'Källa admin'
   signInAudience: 'AzureADMyOrg'
   web: {
     redirectUris: [

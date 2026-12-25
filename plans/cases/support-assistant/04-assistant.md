@@ -115,9 +115,9 @@ Leave them at their defaults until the gold set says otherwise.
 
 `NotFound` holds the Swedish and English texts and contact links shown when coverage is `Low` (chat §10.1). For support,
 the links are the escalation routes (second line, the system owner's queue). Links in the not-found text and links the
-model writes must pass the output filter: a cited source's host or `Settings.Chat.allowedLinkHosts` (default `umea.se`,
-`*.umea.se`; chat §9.4; `ChatOptions.AllowedLinkHosts` in `src/Kalla.Answering/Chat/ChatOptions.cs`). **Add the intranet
-host to `allowedLinkHosts`** if it is not under `umea.se`, or the escalation links are stripped.
+model writes must pass the output filter: a cited source's host or `Settings.Chat.allowedLinkHosts` (default none;
+chat §9.4; `ChatOptions.AllowedLinkHosts` in `src/Kalla.Answering/Chat/ChatOptions.cs`). **Add the intranet host to
+`allowedLinkHosts`**, or the escalation links are stripped.
 
 The same links are the escalation route the app gets with `"kalla": {"escalation": true}` when a turn ends
 `not-found`, `answered-general` or `unavailable`, with a short hand-off summary for the second-line ticket (F3,
