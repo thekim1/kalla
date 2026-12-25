@@ -269,7 +269,7 @@
     {
       "code": "general_knowledge_public_unconfirmed",
       "status": 409,
-      "message": "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Ume\u00E5 kommun. Confirm to go ahead."
+      "message": "General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead."
     },
     {
       "code": "host_in_use",

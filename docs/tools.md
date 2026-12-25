@@ -55,9 +55,10 @@ MCP clients*, below).
 
 ## The holiday calendar's server
 
-`kalla-mcp-evenemang` answers questions such as *what can the children do on Saturday?* from the municipality's holiday
-calendar, *Händer på lovet* on skola.umea.se. It covers **holiday activities only**, not everything that happens in
-Umeå, and every result says so, with the calendar's first and last day.
+`kalla-mcp-evenemang` answers questions such as *what can the children do on Saturday?* from a municipality's holiday
+calendar on the web. It covers **holiday activities only**, not everything that happens in the municipality, and every
+result says so, with the calendar's first and last day. It is written for one calendar, the default of
+`KALLA_EVENTS_URL` in `deploy/compose.rag.yaml`, and reads only a page of the same form.
 
 - **What it fetches.** One web page, with one plain `GET`, when it starts and then every hour; it reads the calendar
   that is embedded in the page and keeps the last good copy in memory. A question never starts a request, and nothing of
@@ -85,8 +86,8 @@ that, add the page as a website source of its own, with two settings:
 
 - *Fetch pages with* **HTTP**, not a browser: over HTTP the events stay inside a script and out of the knowledge base.
   In a browser they become passages with cut texts and dates without a year, which are soon old.
-- the page's host among the municipality's own (`municipalHosts` in the crawl settings; `*.umea.se` covers it). The page
-  asks search engines not to index it, and the crawler skips such a page on any other host.
+- the page's host among the municipality's own (`municipalHosts` in the crawl settings, such as `*.example.se`). The
+  page asks search engines not to index it, and the crawler skips such a page on any other host.
 
 ## The tool identity's sign-in
 

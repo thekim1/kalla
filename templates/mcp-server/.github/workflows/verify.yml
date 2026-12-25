@@ -34,7 +34,7 @@ jobs:
             -p:ContainerArchiveOutputPath="$RUNNER_TEMP/kalla-mcp-example.tar.gz"
           publish="$project/bin/Release/net10.0/linux-x64/publish"
           dotnet dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b "$publish" -bc "$project" \
-            -pn kalla-mcp-example -pv "0.0.0-${GITHUB_SHA::12}" -ps "Umeå kommun" -nsb https://www.umea.se/kalla -V Warning
+            -pn kalla-mcp-example -pv "0.0.0-${GITHUB_SHA::12}" -ps "Your organisation" -nsb https://example.se/kalla-mcp-example -V Warning
           mkdir -p out && mv "$publish/_manifest/spdx_2.2/manifest.spdx.json" out/kalla-mcp-example.spdx.json
           mv "$RUNNER_TEMP/kalla-mcp-example.tar.gz" out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

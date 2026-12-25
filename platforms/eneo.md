@@ -198,8 +198,8 @@ and an unindexed vector scan are added.
 ## 7. Strengths worth copying
 
 1. **Security classification on spaces vs models** (`spaces/space.py:671`): a simple, explainable rule that a
-   collection/assistant marked "confidential" cannot be wired to a model below that level. Maps directly onto Umeå's
-   gateway residency/PII policies; express it as "assistant classification ≤ gateway key's allowed residency".
+   collection/assistant marked "confidential" cannot be wired to a model below that level. Maps directly onto the
+   gateway's residency/PII policies; express it as "assistant classification ≤ gateway key's allowed residency".
 2. **Retention hierarchy** assistant → space → tenant with a nightly purge, and audit retention separate from chat
    retention. Exactly the shape needed for arkivlagen/GDPR discussions.
 3. **Audit with purpose**: rich action taxonomy, exportable, and *justification required to read audit logs*. Public
@@ -213,7 +213,7 @@ and an unindexed vector scan are added.
 6. **Crawl operability**: per-tenant concurrency slots, heartbeats, stale-job preemption, per-page failure reasons
    aggregated into a crawl-run summary (`worker/crawl_tasks.py` failure_counts). Users see *why* pages failed.
 7. **Space roles + SCIM groups**: department self-service via admin/editor/viewer on a workspace, membership by IdP
-   group. Matches Umeå's department/team model.
+   group. Matches our department/team model.
 8. **Templates and help assistants**: departments start from a vetted template rather than an empty prompt; upstream
    also ships widgets (#849) and form apps. Worth a thin version on top of the Chat API later.
 9. **Inline citation protocol** (`<inref id/>` with short ids) is cheap and robust across models.
@@ -260,7 +260,7 @@ and an unindexed vector scan are added.
 
 1. **The design's core bets are confirmed by evidence**: separate data plane (Chat/Knowledge API) from admin, keep
    ingestion in its own worker, route all model calls through the gateway. Eneo's 78 statements per message come mostly
-   from resolving admin-shaped aggregates in the hot path; Umeå's Chat API should resolve an assistant from a
+   from resolving admin-shaped aggregates in the hot path; our Chat API should resolve an assistant from a
    **cached, flat read model** (assistant → collections, model, prompt, retention), invalidated via Redis on admin
    change. Target: ≤ 3 statements per message (history insert can be batched/async).
 2. **Set a performance budget and benchmark it with the same harness** (`benchmarks/compare`) from day one, including

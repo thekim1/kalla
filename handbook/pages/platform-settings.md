@@ -215,21 +215,22 @@ Otherwise it waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'
 shows the proposal, headed with its version number, with *Learned*, *Why it waits*, *Check*, *Most text a page loses*,
 *Pages that end empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the
 proposal has it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve
-proposal* asks "Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to
-use; *Reject proposal* asks "Reject version 3? The version in use stays." A rejected profile is not proposed again when
-the website is learned again with the same result, as long as the version in use is the one it was checked against. Once
-another version is in use, it can be proposed again. To use a rejected profile after all, put it back by its number with
-*Restore to version*.
+proposal* asks "Use version 3 for www.example.se? The host’s pages are processed again with it." and puts the proposal
+to use; *Reject proposal* asks "Reject version 3? The version in use stays." A rejected profile is not proposed again
+when the website is learned again with the same result, as long as the version in use is the one it was checked against.
+Once another version is in use, it can be proposed again. To use a rejected profile after all, put it back by its number
+with *Restore to version*.
 A version that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
 
 ### Site profile history
 
 *Restore the previous version*, in the panel of a site profile, puts back the version that was in use before the current
-one. It asks first and names both versions, such as "Restore version 2 for www.umea.se? It takes the place of version 3,
-and the host’s pages are processed again with it." Used twice it goes there and back again. A proposal that waits is
-withdrawn. The button is shown when the previous version is known; a profile that has not changed since the platform was
-upgraded to the release with the button does not have it. *Restore to version* puts back any version by its number.
+one. It asks first and names both versions, such as "Restore version 2 for www.example.se? It takes the place of
+version 3, and the host’s pages are processed again with it." Used twice it goes there and back again. A proposal that
+waits is withdrawn. The button is shown when the previous version is known; a profile that has not changed since the
+platform was upgraded to the release with the button does not have it. *Restore to version* puts back any version by its
+number.
 
 *History*, in the panel of a site profile, lists its versions, the newest first: *In use*, *Not in use*, *Proposal* or
 *Rejected*, how and when each was made and by whom, and when it was last put to use. A learned version also shows the

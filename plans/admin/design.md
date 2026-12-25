@@ -1036,7 +1036,7 @@ shells stay alike; Källa follows when Fors has it.
 ```
 ┌──────────────────────────┬──────────────────────────────────────────────────────────────────────────────────────┐
 │ ◧ Knowledge platform     │  Search (Ctrl K)                                                      ☾   Anna A. ⎋  │
-│   Umeå kommun            ├──────────────────────────────────────────────────────────────────────────────────────┤
+│   Exempelkommun          ├──────────────────────────────────────────────────────────────────────────────────────┤
 │   Home              (3)  │                                                                                      │
 │ BUILD                    │   <main id="main">                                                                   │
 │   Knowledge bases        │                                                                                      │
@@ -1562,10 +1562,10 @@ published** (the version diff, P2). **Edit name and contact** (the drawer of the
   *Fallback* "As Supplement, and when the knowledge bases have nothing it answers from general knowledge, marked as
   such, with the contact links"; *Open* "Uses the knowledge bases and general knowledge freely; answers from general
   knowledge are marked, with the contact links". For a `public` assistant all four stay enabled; any choice but `off`
-  shows the warning "Not recommended for a public assistant: citizens may get general answers that are wrong for Umeå
-  kommun" under the group, and **Publish draft** then asks for one extra confirmation (V36, #445). A published version
-  with a level other than `off` shows the badge `[General knowledge]` on the assistant page and in the assistant list.
-  The test panel runs the chosen mode, so a weak question shows the caveat line.
+  shows the warning "Not recommended for a public assistant: the public may get general answers that are wrong for your
+  organisation" under the group, and **Publish draft** then asks for one extra confirmation (V36, #445). A published
+  version with a level other than `off` shows the badge `[General knowledge]` on the assistant page and in the assistant
+  list. The test panel runs the chosen mode, so a weak question shows the caveat line.
 - **Answer length** (under Advanced, Decisions "Answer length from the model"): *Longest answer* and *Context size* each
   have a checkbox **Use the model's limit** (checked by default; checked stores no value, `answer.maxOutputTokens` and
   `answer.contextTokens` absent). Next to it the model's limit is shown ("Model limit: 128,000 tokens", or "Model limit

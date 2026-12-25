@@ -377,12 +377,12 @@ file against the test database.
    export KALLA_DEV_DB="Host=localhost;Port=7412;Username=postgres;Password=$P;Database=ragdb"
    ```
 
-2. Seed a handful of public pages. The worker fetches them as `UmeaKommunBot/1.0`, reads robots.txt first and keeps
+2. Seed a handful of public pages. The worker fetches them with its own User-Agent, reads robots.txt first and keeps
    its per-host budget. `dev-embedding` is the profile the demo data seeds:
 
    ```bash
    python3 -I scripts/dev/seed_url_list.py --profile dev-embedding \
-     https://www.umea.se/<page 1> https://www.umea.se/<page 2>
+     https://www.example.se/<page 1> https://www.example.se/<page 2>
    ```
 
    The output lists every row it found or created, the sync job's id (the run's id) and the config version. Options:
@@ -398,7 +398,7 @@ file against the test database.
 
    ```bash
    read -rs KALLA_DEV_KEY_PEPPER && export KALLA_DEV_KEY_PEPPER
-   python3 -I scripts/dev/seed_url_list.py --profile dev-embedding --api-key https://www.umea.se/<page 1>
+   python3 -I scripts/dev/seed_url_list.py --profile dev-embedding --api-key https://www.example.se/<page 1>
    ```
 
 4. Ask a question about one of the pages:

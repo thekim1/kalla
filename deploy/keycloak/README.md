@@ -10,7 +10,7 @@ the job.
 
 | File | What it holds | Where it goes |
 |---|---|---|
-| `rag-additions.json` | `"realm": "$(env:FORS_KEYCLOAK_REALM:-fors)"` (`fors` unless `FORS_KEYCLOAK_REALM` says otherwise: `ume` in a Keycloak kept from before the rename); the 7 `rag-*` realm roles; the clients `kalla-admin` (confidential, code + PKCE S256), `open-webui` (confidential, code, callback `/oauth/oidc/login/callback`: Open WebUI v0.12.5, which still serves the legacy `/oauth/oidc/callback` too) and `kalla-api` (audience only, no flow), all with *full scope allowed* off; the role scope mappings of `kalla-admin`, so its `roles` claim carries the `rag-*` roles and no gateway role; the client scope `Mcp.Use` (P2, `/mcp`: audience `kalla-api`, in the token's `scope`), which the operator adds as an optional scope to each MCP client application (public, code + PKCE) and registers that client's id in Källa as an `mcp-client` | The gateway's additions directory (production and test) |
+| `rag-additions.json` | `"realm": "$(env:FORS_KEYCLOAK_REALM:-fors)"` (`fors` unless `FORS_KEYCLOAK_REALM` says otherwise); the 7 `rag-*` realm roles; the clients `kalla-admin` (confidential, code + PKCE S256), `open-webui` (confidential, code, callback `/oauth/oidc/login/callback`: Open WebUI v0.12.5, which still serves the legacy `/oauth/oidc/callback` too) and `kalla-api` (audience only, no flow), all with *full scope allowed* off; the role scope mappings of `kalla-admin`, so its `roles` claim carries the `rag-*` roles and no gateway role; the client scope `Mcp.Use` (P2, `/mcp`: audience `kalla-api`, in the token's `scope`), which the operator adds as an optional scope to each MCP client application (public, code + PKCE) and registers that client's id in Källa as an `mcp-client` | The gateway's additions directory (production and test) |
 | `rag-additions.tools.json` | **Only when the deployment runs hosted MCP servers** (P2, tools design §4.6, §8.1): the tool hub's identity `kalla-tools` (confidential, service account only, *full scope allowed* off, secret `$(env:KALLA_TOOLS_CLIENT_SECRET)`, default client scopes `basic` and `service_account`), per hosted server the client `kalla-mcp-<name>` (audience only) with its client role `Tools.Invoke` given to `service-account-kalla-tools`, and the optional client scope `kalla-mcp-<name>` (audience and client-role mappers, the role's scope mapping). A file of its own because keycloak-config-cli stops on a placeholder without a value (the whole run, every file), and a deployment without tools has no such secret | The gateway's additions directory, next to `rag-additions.json`, once `KALLA_TOOLS_CLIENT_SECRET` is in the env file (the same value as Källa's deployment variable) |
 | `rag-additions.local.json` | **Test or dev realms only:** the two sign-in clients again, with the pilot URIs plus the local AppHost redirect URIs, web origins and post-logout URIs (issue #95 part 3) | A test realm's additions directory, next to `rag-additions.json`. **Never in production** |
 | `examples/site-groups.json` | **An example, not an additions file:** the operator's shared groups with role mappings for both products (#468, *One group for both products* below) | Copy, adapt and name it so it sorts after `rag-additions.json` |
@@ -32,8 +32,8 @@ For the gateway operator, on the gateway host:
    gateway's secrets, readable only by the operator:
 
    ```bash
-   KALLA_ADMIN_PUBLIC_HOST=rag-admin.intern.umea.se      # the admin UI's host
-   KALLA_OPENWEBUI_HOST=chat.intern.umea.se              # Open WebUI's host
+   KALLA_ADMIN_PUBLIC_HOST=rag-admin.intern.example.se   # the admin UI's host
+   KALLA_OPENWEBUI_HOST=chat.intern.example.se           # Open WebUI's host
    KALLA_OIDC_CLIENT_SECRET=<the admin API's Oidc:ClientSecret>
    KALLA_OPENWEBUI_OIDC_CLIENT_SECRET=<Open WebUI's OIDC client secret>
    ```

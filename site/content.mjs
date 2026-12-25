@@ -140,7 +140,7 @@ export const PATHS = [
     prereqs: ['.NET SDK 10.0', 'Aspire 13.6', 'Docker 28+', 'Node 22+', 'uv'],
     steps: [
       { title: 'Clone the repository', body: 'Install the admin UI packages once, and enable the pre-commit hook.', shell: 'bash', code: `git clone ${GH}.git
-cd kalla-platform
+cd kalla
 (cd src/admin-ui && npm ci)
 git config core.hooksPath .githooks` },
       { title: 'Start the stack', body: 'Aspire starts Postgres, Keycloak, the fake gateway, the parser, ClamAV, the renderer, the services, the admin UI and Open WebUI. Demo data is on by default.', shell: 'PowerShell', code: `.\\scripts\\Start-Dev.ps1          # with demo data

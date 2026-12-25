@@ -23,7 +23,7 @@ Everything is IPv4: the Compose networks have no IPv6 (`deploy/host/docker-user-
 | **Identity provider** | the shared Keycloak, a standalone Keycloak, or Entra ID / AD FS directly | OIDC for the admin UI and Open WebUI; tokens of MCP clients on kalla-api's `/mcp` |
 | **Crawled sites** | municipal hosts (private ranges) and public web sites | read by `kalla-worker` over HTTP(S) |
 | **Backup target** | a share mounted on the RAG host, or an S3-compatible store | pgBackRest repository and the upload copy |
-| **The holiday calendar's page** | `www.skola.umea.se`, or the host of `KALLA_EVENTS_URL` | read by `kalla-mcp-evenemang` once an hour; not reached without the profile `mcp-evenemang` |
+| **The holiday calendar's page** | the host of `KALLA_EVENTS_URL` (its default is in `deploy/compose.rag.yaml`) | read by `kalla-mcp-evenemang` once an hour; not reached without the profile `mcp-evenemang` |
 | **ClamAV signatures** | `database.clamav.net` (no internal mirror), or through an egress proxy | `freshclam` inside `kalla-clamav`; not reached without the profile `clamav` |
 | **OTLP collector** (optional) | municipal monitoring | logs, metrics and traces of the .NET services |
 
@@ -206,7 +206,7 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp` | |
 | | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list | – | – | – | – |
-| `mcp-evenemang-egress` (172.30.9.0/24) | kalla-mcp-evenemang (default route) | the holiday calendar's page, host of `KALLA_EVENTS_URL` (default `www.skola.umea.se`) | the URL's port (443), HTTPS | one `GET` at start and then every hour | with the profile `mcp-evenemang` | `--set KALLA_EVENTS_URL=...` → `Events__SourceUrl`; `events_default` in `docker-user-firewall.sh` |
+| `mcp-evenemang-egress` (172.30.9.0/24) | kalla-mcp-evenemang (default route) | the holiday calendar's page, host of `KALLA_EVENTS_URL` | the URL's port (443), HTTPS | one `GET` at start and then every hour | with the profile `mcp-evenemang` | `--set KALLA_EVENTS_URL=...` → `Events__SourceUrl`; `events_default` in `docker-user-firewall.sh` |
 | | | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | discovery and JWKS, as `kalla-mcp-kommun` | with the profile `mcp-evenemang` | `--oidc-authority` → `Mcp__Authority` |
 | | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp-evenemang` | |
@@ -490,7 +490,7 @@ Outbound from <rag host>
   [ ] -> database.clamav.net:443/tcp, or <freshclam proxy>:<port>/tcp  with the profile clamav
   [ ] -> <s3 endpoint>:443/tcp, or the backup share's protocol to <backup host>  always
   [ ] -> <otlp collector>:<port>/tcp                      optional
-  [ ] -> www.skola.umea.se:443/tcp (or KALLA_EVENTS_URL)  with the profile mcp-evenemang
+  [ ] -> <the host of KALLA_EVENTS_URL>:443/tcp           with the profile mcp-evenemang
   [ ] -> ghcr.io:443/tcp, docker.io:443/tcp               image pulls, unless an internal registry is used
 
 Browsers on the municipal network
@@ -531,7 +531,7 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | Open WebUI's address for the feedback import | fixed, while the profile `openwebui` is on | `kalla-secrets/api/OpenWebUi__BaseUrl` (`http://kalla-openwebui:8080`, by `kalla-bootstrap`) | kalla-api's feedback import |
 | Reverse proxy sources | `--proxy-address` | `KALLA_PROXY_SOURCES` | the firewall: the published ports accept only these |
 | OTLP endpoint | `--set KALLA_OTEL_ENDPOINT=URL` | `KALLA_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (api, admin, worker, mcp-kommun, mcp-evenemang), the firewall (`llm`, `kalla-crawl`, `mcp-kommun-egress`, and `mcp-evenemang-egress` with its profile) |
-| The holiday calendar's page | `--set KALLA_EVENTS_URL=URL` (https), only when it moves | `KALLA_EVENTS_URL` (default: *Händer på lovet* on `www.skola.umea.se`) | `Events__SourceUrl` (kalla-mcp-evenemang), the firewall (`mcp-evenemang-egress`) |
+| The holiday calendar's page | `--set KALLA_EVENTS_URL=URL` (https), only when it moves | `KALLA_EVENTS_URL` (its default is in `deploy/compose.rag.yaml`) | `Events__SourceUrl` (kalla-mcp-evenemang), the firewall (`mcp-evenemang-egress`) |
 | Trace sampling | `--set KALLA_OTEL_TRACES_SAMPLER=...`, `--set KALLA_OTEL_TRACES_SAMPLER_ARG=...` | `KALLA_OTEL_TRACES_SAMPLER` (`parentbased_traceidratio`), `KALLA_OTEL_TRACES_SAMPLER_ARG` (`0.1`) | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` (api, admin, worker, mcp-kommun, mcp-evenemang) |
 | Municipal crawl ranges | `--set KALLA_CRAWL_ALLOW=CIDR[,CIDR]` | `KALLA_CRAWL_ALLOW` | `Crawl__AllowedPrivateRanges` (worker), the firewall (`kalla-crawl`) |
 | Extra crawl ports | admin UI | `Settings.Crawl.AllowedPorts` (database) | the worker's egress guard |

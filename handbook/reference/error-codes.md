@@ -299,7 +299,7 @@ The cross-rules that answer with `gateway_unavailable`: [V8](v-rules.md#v8-resid
 
 ## general_knowledge_public_unconfirmed
 
-The error code `general_knowledge_public_unconfirmed` comes with HTTP status 409. The admin UI shows “General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.” The admin API's own text is “General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.”
+The error code `general_knowledge_public_unconfirmed` comes with HTTP status 409. The admin UI shows “General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.” The admin API's own text is “General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.”
 
 The cross-rules that answer with `general_knowledge_public_unconfirmed`: [V36](v-rules.md#v36-general-knowledge-on-a-public-assistant).
 

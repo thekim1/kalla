@@ -146,8 +146,8 @@ libraries; the libraries bundled in the Python wheels; `certifi` and `tqdm`) are
 complete corresponding source is available from the upstream projects named above and, for the Debian packages,
 from `https://snapshot.debian.org/archive/debian/{snapshot}` and
 `https://snapshot.debian.org/archive/debian-security/{snapshot}`. For three years after we distribute an image,
-Umeå kommun provides that source on request, on a medium customarily used for software interchange, for no more than
-the cost of making the copy.
+we provide that source on request, on a medium customarily used for software interchange, for no more than the cost of
+making the copy.
 """
 
 

@@ -1,4 +1,4 @@
-# Microsoft Kernel Memory + the .NET building blocks for Umeå's platform
+# Microsoft Kernel Memory + the .NET building blocks for our platform
 
 > Background research from 2026-10-29, kept for its evidence. It does not bind: the Decisions table and the design
 > documents decide. Facts are as of the commits named below and are not kept up to date.
@@ -77,11 +77,11 @@ or secondary source.
 - **The step state machine is simple and debuggable.** Persisted per-document state, `ExecutionId` to supersede stale
   runs, and per-file `ProcessedBy` markers make retries cheap and safe. All of this is worth copying.
 - **Every intermediate artifact is stored**, so you can inspect what extraction and chunking produced for a document.
-  This is the same idea as Umeå's "preview each node's output".
+  This is the same idea as our "preview each node's output".
 - **Transient vs fatal errors** are part of the handler contract.
 - **One binary, three roles** (API / worker / both) fits Aspire and Compose well.
 
-### Flaws (for Umeå's needs)
+### Flaws (for our needs)
 
 - **Linear only.** A pipeline is a `List<string>`. There are no branches, switches, fallbacks or fan-out per chunk,
   so the *Detect → Switch → Auto-parse → Quality → fallback* graph in §5a cannot be expressed.

@@ -45,7 +45,7 @@ on:
         type: string
         default: ''
       portainer_upgrade_from:
-        description: With portainer_boot, boot this earlier release's stack first (X.Y.Z, 0.9.1 or later) and upgrade it, instead of a first boot
+        description: With portainer_boot, boot this earlier release's stack first (X.Y.Z with variables in deploy/tests/fixtures) and upgrade it, instead of a first boot
         type: string
         default: ''
       rebuild_postgres:
@@ -73,12 +73,11 @@ env:
   GH_CLI_SHA256: 4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d
   # Microsoft.Sbom.DotNetTool 4.1.13 (NuGet, 2026-09-22), the gateway's.
   SBOM_TOOL: Microsoft.Sbom.DotNetTool@4.1.13
-  # The oldest release an upgrade in one step is tested from (deploy/tests/portainer-upgrade-boot.sh). 0.9.2, like
-  # 0.9.1, is on Fors 0.12.2, the oldest one Fors 0.16.0 upgrades; an older stack goes to 0.14.1 first.
+  # The release an upgrade in one step is tested from (deploy/tests/portainer-upgrade-boot.sh). 0.9.2 is on Fors 0.12.2,
+  # the oldest one Fors 0.16.0 upgrades.
   UPGRADE_FROM: 0.9.2
   # The release an odd Compose host is upgraded from in the dry run (deploy/tests/compose-upgrade-odd.sh; #1101 D7): the
-  # last one before the state directory, so the run also moves deploy/.env. Compose hosts from before 0.9.0 go through
-  # upgrade-to-0.9.sh first, and from before 0.7.0 through 0.7.0's steps by hand: not one upgrade.
+  # last one before the state directory, so the run also moves deploy/.env.
   COMPOSE_UPGRADE_FROM: 0.11.0
   # The dry run's registry: distribution 3.1.1 (Docker Hub image pushed 2026-09-21).
   DRY_RUN_REGISTRY_IMAGE: registry:3.1.1@sha256:325b4b29b041e82803abeb703e201655e4e23ab83264ec1a7c9ddb0a5b14a6e0
@@ -174,8 +173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$FROM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$FROM' is not X.Y.Z"; exit 1; }
-          [ "$(printf '%s\n' "$FROM" 0.9.1 | sort -V | head -n1)" = 0.9.1 ] || {
-            echo "::error::a stack from before 0.9.1 goes to 0.14.1 first (docs/portainer.md, Upgrade)"; exit 1; }
+          [ -f "deploy/tests/fixtures/stack-$FROM.env" ] || {
+            echo "::error::no deploy/tests/fixtures/stack-$FROM.env with that release's variables"; exit 1; }
           bash scripts/ci/release-asset.sh "v$FROM" compose.portainer.yaml "dist/from-$FROM/compose.portainer.yaml"
           bash deploy/tests/portainer-upgrade-boot.sh "dist/from-$FROM/compose.portainer.yaml" dist/compose.portainer.yaml \
             --from-env "deploy/tests/fixtures/stack-$FROM.env" --version "$VERSION"
@@ -371,7 +370,7 @@ jobs:
               cp "$p/obj/project.assets.json" "$components/$(basename "$p")/obj/"
             done
             dotnet dnx "$SBOM_TOOL" -y -- generate -b "$publish" -bc "$components" -pn "kalla-$name" -pv "$VERSION" \
-              -ps "Umea kommun" -nsb https://www.umea.se/kalla -V Warning
+              -ps "Kalla" -nsb https://github.com/thekim1/kalla -V Warning
             mv "$publish/_manifest/spdx_2.2/manifest.spdx.json" "sbom/kalla-$name-$VERSION.spdx.json"
             rm -rf "$publish/_manifest"
           done

@@ -54,7 +54,7 @@ cp compose.rag.yaml compose.backup.yaml compose.hardened.yaml compose.host-24g.y
   escrow-keys.sh backup-stack.sh restore-stack.sh doctor.sh "$dest/"
 # compose.rag.yaml's static files (postgres/, openwebui/, proxy/) and its default for the host directories (empty/);
 # redis/ is P2: copied once it exists.
-for dir in postgres pgbackrest redis proxy otel host kubernetes openwebui keycloak upgrade empty; do
+for dir in postgres pgbackrest redis proxy otel host kubernetes openwebui keycloak empty; do
   [ ! -d "$dir" ] || cp -R "$dir" "$dest/"
 done
 # The bootstrap (kalla-bootstrap, and kubernetes/create-secrets.sh) and the integration manifest a gateway on the same

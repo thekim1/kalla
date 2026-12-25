@@ -188,8 +188,7 @@ In `/etc/kalla/.env`, read by `compose.rolling.yaml`:
 - **Postgres** is a single instance: a new image is a short outage (`--with-postgres`). Only a release whose notes say
   *Database image: new* has one.
 - **Releases whose section in the [upgrade guide](upgrade-guide.md) says *Rolling update: no*** can't be rolled: with
-  two slots, stop the services that section names before its migration. (On one slot `kalla-migrate` does that itself
-  from 0.8.0.)
+  two slots, stop the services that section names before its migration. (On one slot `kalla-migrate` does that itself.)
 - **The single-instance installation's first rolling update** stops instances that had no drain configured; a few POSTs
   can fail at that moment, later updates do not have this.
 

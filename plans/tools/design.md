@@ -173,9 +173,9 @@ bygglov/
 ```markdown
 ---
 name: bygglov
-description: Besvarar frågor om bygglov, anmälan och startbesked i Umeå kommun, inklusive avgifter. Använd när
+description: Besvarar frågor om bygglov, anmälan och startbesked i kommunen, inklusive avgifter. Använd när
   användaren frågar om att bygga till, bygga nytt, altaner, plank, attefallshus eller vad ett lov kostar.
-license: Proprietary. Umeå kommun.
+license: Proprietary. Exempelkommun.
 ---
 # Bygglov
 Svara utifrån plan- och bygglagen som kommunen tillämpar den. Fråga efter åtgärd, storlek och om fastigheten ligger

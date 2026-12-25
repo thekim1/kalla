@@ -17,8 +17,7 @@
 #     version can't run beside (data-model §10), so the operator stops nothing
 #   - the end of kalla-bootstrap's log (its checklist) is printed, as the upgrade guide tells the operator to read it
 #
-# The earlier release is 0.9.1 or later: the gateway (Fors 0.16.0) no longer converts a stack from before the rename
-# (docs/portainer.md, "Upgrade").
+# The earlier release is 0.9.1 or later.
 #
 #   deploy/tests/portainer-upgrade-boot.sh OLD-STACK.yaml NEW-STACK.yaml --from-env FILE [options]
 #

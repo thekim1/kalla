@@ -6,10 +6,10 @@ which page to read next.
 **For:** the operator who is about to install or run Källa, and anyone who wants to know what it is and how far it has
 come.
 
-Källa is the RAG, crawling and chat platform of Umeå kommun: it collects the municipality's knowledge from websites
-and documents, keeps it current, and answers questions about it in chat with a cited source for every claim. It is
-built as small .NET 10 services on top of [Fors](https://github.com/thekim1/fors), the AI gateway, which every
-model call goes through, with a Python parser and PostgreSQL with pgvector.
+Källa is a RAG, crawling and chat platform for municipalities and other organisations: it collects the organisation's
+knowledge from websites and documents, keeps it current, and answers questions about it in chat with a cited source for
+every claim. It is built as small .NET 10 services on top of [Fors](https://github.com/thekim1/fors), the AI gateway,
+which every model call goes through, with a Python parser and PostgreSQL with pgvector.
 
 ## What it does
 
@@ -58,7 +58,7 @@ containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernete
 | `kalla-admin` | The admin UI and its API, with Help and the admin assistant |
 | `kalla-worker` | Ingestion: crawls, URL lists, uploads, embedding, publishing and evaluation runs |
 | `kalla-parser` | Turns documents into text (Docling, OCR) for the worker |
-| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the database roles' names and the vector extension, the schema migrations |
+| `kalla-bootstrap`, `kalla-roles`, `kalla-migrate` | Run once on every start, before the services: secrets and certificates, the vector extension, the schema migrations |
 | `kalla-clamav` | The malware scan of uploads (profile `clamav`) |
 | `kalla-renderer` | The headless browser for pages built with JavaScript (profile `render`) |
 | `kalla-openwebui` | Open WebUI, a chat interface, with its one-shot `kalla-openwebui-setup` (profile `openwebui`) |
@@ -78,10 +78,9 @@ A **profile** is a group of services a deployment switches on or leaves out
 
 The pilot is built and released: the latest release is 0.15.1 (2026-12-23), on Fors 0.16.0. The releases
 before it brought skills and tools, `/mcp`, the admin assistant and Help, e-mail ingestion and site-profile
-learning. Running the pilot against the real
-gateway, the shared sign-in, the umea.se crawl and its test questions is ahead. Every release is in the changelog
-(CHANGELOG.md in the repository, *Changelog* on the website), and the plan ahead in the roadmap (plans/roadmap.md in the
-repository).
+learning. Running the pilot against the real gateway, the shared sign-in, the crawl of the pilot's website and its test
+questions is ahead. Every release is in the changelog (CHANGELOG.md in the repository, *Changelog* on the website), and
+the plan ahead in the roadmap (plans/roadmap.md in the repository).
 
 ## Where to go next
 
