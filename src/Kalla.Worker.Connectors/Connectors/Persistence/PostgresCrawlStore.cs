@@ -112,10 +112,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         ORDER BY f."Url"
         """;
 
-    // With whether the last response was fetched for another source that is closed now: in the shared part, so before it was marked.
+    // With whether the last response was fetched for another source that is closed now: in the shared part, so before it was marked. One whose
+    // row is gone may have been.
     private const string GetSql = $"""
         SELECT {RowColumns},
-               EXISTS (SELECT 1 FROM content."Runs" r JOIN config."Sources" s ON s."Id" = r."SourceId" WHERE r."Id" = f."LastRunId" AND s."Closed" AND s."Id" <> c."SourceId")
+               EXISTS (SELECT 1 FROM content."Runs" r LEFT JOIN config."Sources" s ON s."Id" = r."SourceId"
+                        WHERE r."Id" = f."LastRunId" AND r."SourceId" <> c."SourceId" AND coalesce(s."Closed", true))
         FROM content."CrawlClaims" c {JoinFrontier}
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = $3
         """;

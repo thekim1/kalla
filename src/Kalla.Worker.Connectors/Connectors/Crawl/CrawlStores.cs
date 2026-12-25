@@ -120,8 +120,8 @@ public sealed record FrontierRow
     public bool FactsAreTheSources => ContentHash is not null && string.Equals(ContentHash, SourceContentHash, StringComparison.Ordinal);
 
     /// <summary>
-    /// The frontier's last response was fetched for a source that is closed now, before it was marked: nothing of it is in this row, which reads as
-    /// one without a response, and the claim is served by a request of its own (<see cref="ICrawlFrontierStore.GetAsync"/>).
+    /// The frontier's last response was fetched for a source that is closed now, before it was marked, or for one that is gone: nothing of it is in
+    /// this row, which reads as one without a response, and the claim is served by a request of its own (<see cref="ICrawlFrontierStore.GetAsync"/>).
     /// </summary>
     public bool AnsweredForClosed { get; init; }
 

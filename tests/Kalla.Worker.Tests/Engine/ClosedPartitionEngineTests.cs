@@ -264,13 +264,17 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
         }
     }
 
-    [Fact]
-    public async Task What_is_on_its_way_when_a_source_is_marked_is_stored_nowhere_and_the_run_ends()
+    [Theory]
+    [InlineData("there")]
+    [InlineData("gone")]
+    public async Task What_is_on_its_way_when_a_source_is_marked_is_stored_nowhere_and_the_run_ends(string page)
     {
         await using var kit = await SiteAsync();
         var seed = await CrawlAsync(kit);
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await kit.StartWorkerAsync(database, gateway, BlobRoot, settings: LevelChangeKit.QuietScheduler);
+        // One page at a time: the start page is stored as open, and the last page is asked for by a job that starts after the mark.
+        await using var worker = await kit.StartWorkerAsync(database, gateway, BlobRoot,
+            settings: new Dictionary<string, string?>(LevelChangeKit.QuietScheduler) { ["Worker:Concurrency:fetch"] = "1" });
         try
         {
             var (held, go) = (Signal(), Signal());
@@ -289,9 +293,16 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
             await ClosedKit.MarkAsync(database, seed);
             await ClosedKit.ApproveAsync(database, seed, [Host]);
             await ClosedKit.HeardAsync(database, worker);
+            if (page == "gone")
+            {
+                kit.Statuses[Host + "/a"] = 404; // an answer that stores no document, so the run goes on to its next page
+            }
+
             go.SetResult();
             (await EngineKit.WaitForRunAsync(database, runId)).State.ShouldBe(RunStates.Cancelled);
             await LevelChangeKit.IdleAsync(database, seed);
+            kit.Hits.ShouldNotContain(Host + "/b", "a page that was claimed in the shared part is not asked for");
+            kit.Statuses.Clear();
 
             (await Sql.ScalarAsync<long>(database.Connection(null), """
                 SELECT count(*) FROM content."Documents" WHERE "SourceId" = $1 AND "CanonicalIdentity" LIKE '%/a'
