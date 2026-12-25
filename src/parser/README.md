@@ -35,6 +35,7 @@ bigram table. Not yet: OpenTelemetry traces and metrics, the licence inventory, 
 | `ume_parser/settings.py` | `PARSER_*` and `NER_*` settings |
 | `ume_parser/model_manifest.json` | models: Hugging Face repository, pinned commit, SHA-256 per file |
 | `scripts/download_models.py` | downloads and checks the manifest's files (image build) |
+| `scripts/remove_ffmpeg.py` | takes FFmpeg, which the parser never uses, out of the installed OpenCV wheel (image build) |
 | `scripts/export_schema.py` | writes `contracts/parser/v1/*.schema.json` from `models.py` |
 | `scripts/make_fixtures.py` | writes the synthetic fixtures of `tests/fixtures/parser/` (same bytes on every run) |
 | `scripts/update_goldens.py` | writes `tests/fixtures/parser/golden/` from a running parser |
@@ -148,6 +149,8 @@ Every pin is at least 7 days old when it is set (`AGENTS.md`).
   in `pyproject.toml` is relative (`exclude-newer-span` in `uv.lock`), so every lock takes only files uploaded at least
   7 days before it; nothing is moved by hand. A security fix younger than that is a deliberate exception: an
   `exclude-newer-package` entry for that one package, removed once the fix is 7 days old.
+- **OpenCV:** the image build takes FFmpeg out of the wheel (`scripts/remove_ffmpeg.py`), and stops when a new wheel is
+  put together in another way. `tests/test_remove_ffmpeg.py` checks that cv2 gives the same results without it.
 - **Debian packages:** move `DEBIAN_SNAPSHOT` in the `Dockerfile` (a `snapshot.debian.org` timestamp at least 7
   days old) and update the `=version` pins to what that snapshot has.
 - **Base images:** take a digest pushed at least 7 days ago.

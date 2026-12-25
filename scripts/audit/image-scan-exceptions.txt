@@ -1,7 +1,6 @@
 # Dated exceptions for the image scan in audit.yml (images job, Grype). A listed finding no longer fails the job until
 # its last day; it is still counted in the summary, under "excepted". Only for a finding that has a fix nobody can take
-# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump (one
-# departure, CVE-2026-136270 at the end, by the user's decision).
+# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump.
 # One line per exception: <vulnerability id> <image> <package> <last day, YYYY-MM-DD> <reason>.
 # After its last day it no longer applies, and the scan says so. Renew only after checking again for a fixed release.
 
@@ -10,10 +9,9 @@
 # FFmpeg is reached only through cv2.VideoCapture/VideoWriter, which neither Docling's document models nor ume_parser
 # calls. The parser takes document formats only and runs without egress.
 #
-# In the released 0.13.0 image (opencv-python-headless 5.1.0.95, FFmpeg 9.0.2): fixed only in FFmpeg 9.1, which no
-# opencv-python-headless release bundles (5.1.0.95 of 2026-11-17 is the newest and has 9.0.2; checked 2026-12-02;
-# user, 2026-12-02). Before renewing: look for a newer wheel. The nine that held only for 0.12.0's wheel (4.14.0.94,
-# FFmpeg 8.1.2) went with 0.13.0.
+# In the released images from 0.13.0 to 0.15.1 (opencv-python-headless 5.1.0.95, the newest wheel on 2026-12-25, with
+# FFmpeg 9.0.2). Since then the parser image is built without FFmpeg (src/parser/scripts/remove_ffmpeg.py), but the scan
+# reads the last release's images: all of these lines go at the first release after 0.15.1, and are not renewed.
 CVE-2026-135706 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135709 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135722 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
@@ -27,15 +25,4 @@ CVE-2026-135739 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreac
 CVE-2026-135740 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135742 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135743 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
-
-# CVE-2026-136270: libc6 in Microsoft's aspnet noble-chiseled-extra base of the five .NET images (aspnet 10.0.16 had
-# 2.39-0ubuntu8.12; Ubuntu's fix is 8.13). A DELIBERATE DEPARTURE from this file's rule above: glibc is a base-image
-# package the services reach. A chiseled image has no apt, so no build of ours could take the fix before Microsoft
-# rebuilt the tag (the user's decision, #1453, 2026-12-11). Microsoft rebuilt it with 8.13 and main is re-pinned to it
-# (sha256:d423e62c…, #1629), but the scan reads the last release's images, built on the old base: the lines stay to
-# 2027-01-31 (user, 2026-12-21) and go at the first release built on the new digest.
-CVE-2026-136270 admin libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
-CVE-2026-136270 api libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
-CVE-2026-136270 mcp-kommun libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
-CVE-2026-136270 migrations libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
-CVE-2026-136270 worker libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
+CVE-2026-154752 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.0.3

@@ -31,6 +31,10 @@ RUN SP=/opt/venv/lib/python3.12/site-packages \
 COPY ume_parser/model_manifest.json ume_parser/
 COPY scripts/download_models.py scripts/
 RUN python scripts/download_models.py --out /opt/models
+# OpenCV without FFmpeg (parser design §12): the wheel bundles it for video, which the parser never reads, and carries
+# the fixes of its vulnerabilities months late.
+COPY scripts/remove_ffmpeg.py scripts/
+RUN python scripts/remove_ffmpeg.py /opt/venv/lib/python3.12/site-packages
 
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 # Debian packages from a dated snapshot at least 7 days old, the only apt source (the base's debian.sources is removed).
@@ -88,6 +92,7 @@ LABEL org.opencontainers.image.source="https://github.com/thekim1/kalla" \
       org.opencontainers.image.title="kalla/parser"
 
 # No runtime downloads (parser design §11): Hugging Face offline, caches on the tmpfs, models from /opt/models.
+# OPENCV_VIDEOIO_PRIORITY_FFMPEG=0: cv2 does not call the FFmpeg that scripts/remove_ffmpeg.py took out.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -97,6 +102,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     HF_DATASETS_OFFLINE=1 \
     HF_HOME=/tmp/cache/huggingface \
     TORCH_HOME=/tmp/cache/torch \
+    OPENCV_VIDEOIO_PRIORITY_FFMPEG=0 \
     XDG_CACHE_HOME=/tmp/cache \
     TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata \
     PARSER_MODELS_DIR=/opt/models \
