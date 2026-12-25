@@ -397,6 +397,10 @@ MCP clients can't search the knowledge base until a platform administrator allow
 *Platform administrator* and *Department administrator* roles can choose it
 ([closed_manage_only](../reference/error-codes.md#closed_manage_only)); an *Editor* adds open websites as before.
 
+Such a website isn't checked, previewed or fetched from the drawer: *Save* adds the source, and it waits until a platform
+administrator approves it on the source's page. An address on a website that is approved for another source can't be added
+as an open one ([host_reserved](../reference/error-codes.md#host_reserved)).
+
 ### Who can read these pages today?
 
 *Who can read these pages today?*, in the *Add source* drawer, is asked about a website that isn't open to everyone. Only

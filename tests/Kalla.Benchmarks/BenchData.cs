@@ -57,6 +57,7 @@ public static class BenchData
         var demote = DemoteAdjuster.Compile("""[{"pattern":"www.umea.se/**/arkiv/**","factor":0.5},{"pattern":"www.umea.se/nyheter/**","factor":0.8}]""");
         return new SearchScope(profile, Dimensions, [new CollectionInScope(collection, settings)], ["public", "internal"], RetrievalPlatformSettings.Default)
         {
+            Withheld = [],
             Demote = new Dictionary<Guid, IReadOnlyList<DemotePattern>> { [source] = demote },
         };
     }

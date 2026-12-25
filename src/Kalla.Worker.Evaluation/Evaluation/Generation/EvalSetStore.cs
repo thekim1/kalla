@@ -95,6 +95,7 @@ internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, TimePr
         WHERE c."CollectionId" = $1 AND c."DeletedAt" IS NULL AND c."Kind" = 'child' AND c."TokenCount" >= $2 AND NOT c."LargeTable"
           AND cs."State" = 'live' AND NOT cs."PiiFlagged" AND d."DeletedAt" IS NULL
           AND (d."Language" IS NULL OR d."Language" = 'sv')
+          AND d."SourceId" <> ALL($3) -- what is out of the answers is asked no questions about
         """;
 
     private const string ChunkColumns = """
@@ -221,8 +222,9 @@ internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, TimePr
     /// </summary>
     public async Task<IReadOnlyList<SampleChunk>> EligibleAsync(Guid collectionId, int minTokens, CancellationToken cancellationToken)
     {
+        var withheld = await WithheldSources.OfAsync(database, collectionId, time.GetUtcNow(), cancellationToken);
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(EligibleSql, connection) { Parameters = { Db.P(collectionId), Db.P(minTokens) } };
+        await using var command = new NpgsqlCommand(EligibleSql, connection) { Parameters = { Db.P(collectionId), Db.P(minTokens), Db.P(withheld.ToArray()) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var chunks = new List<SampleChunk>();
         while (await reader.ReadAsync(cancellationToken))

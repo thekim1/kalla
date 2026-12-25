@@ -176,7 +176,7 @@ public sealed class CrawlHttpGapsTests : IAsyncLifetime
     {
         var context = Context(Guid.NewGuid());
         var events = new List<ListingEvent<CrawlCheckpoint>>();
-        await foreach (var e in rig.Connector.ListAsync(new ListingContext(context.Run.SourceId, "public", context.Run.RunId, context.Settings), new CrawlCheckpoint(), Ct))
+        await foreach (var e in rig.Connector.ListAsync(new ListingContext(context.Run.SourceId, context.For, "public", context.Run.RunId, context.Settings), new CrawlCheckpoint(), Ct))
         {
             events.Add(e);
         }
@@ -185,7 +185,7 @@ public sealed class CrawlHttpGapsTests : IAsyncLifetime
     }
 
     private CrawlRunContext Context(Guid sourceId) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100 }), Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;

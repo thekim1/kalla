@@ -27,6 +27,23 @@ public sealed record SourceContext(
     Guid? PublishedVersionId,
     Guid? GatewayKeyId)
 {
+    /// <summary>Its website isn't open to everyone; then <see cref="Approval"/> is its approval as the row has it, else null.</summary>
+    public bool Closed => Approval is not null;
+
+    public SourceApproval? Approval { get; init; }
+
+    /// <summary>Who can read the pages of a closed source.</summary>
+    public string? Readers { get; init; }
+
+    /// <summary>When a platform admin last approved it.</summary>
+    public DateTimeOffset? ApprovedAt { get; init; }
+
+    /// <summary>The source as who asks for its pages.</summary>
+    public Asker Asker => Asker.Source(SourceId, Closed);
+
+    /// <summary>Whether it may fetch at <paramref name="now"/>: an open source, or a closed one with an approval in force.</summary>
+    public bool MayFetch(DateTimeOffset now) => Approval is null || Approval.InForce(Settings.GetRawText(), Readers, now);
+
     /// <summary>The source's <c>piiMode</c>: what a personal-data flag does in a <c>public</c> collection (settings that do not bind hold).</summary>
     public PiiMode PiiMode => SourceSettings.PiiModeOf(Type, Settings);
 
@@ -81,7 +98,9 @@ public sealed class SourceContexts(JobDatabase database, ILoggerFactory loggers)
 {
     private const string SourceSql = """
         SELECT s."Id", s."Type", s."Classification", s."Settings"::text, s."State" = 'active' AND s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL,
-               c."Id", c."Classification", c."DepartmentId", c."EmbeddingProfileId", p."Id", p."PublishedVersionId", c."GatewayKeyId"
+               c."Id", c."Classification", c."DepartmentId", c."EmbeddingProfileId", p."Id", p."PublishedVersionId", c."GatewayKeyId",
+               s."Closed", s."Readers", s."ApprovedAt", s."ApprovedHosts", s."ApprovedMethod", s."ApprovedReaders", s."ApprovedUntil",
+               s."ClosedAt", s."WithheldAt"
         FROM config."Sources" s
         JOIN config."Collections" c ON c."Id" = s."CollectionId"
         JOIN config."Pipelines" p ON p."Id" = s."PipelineId"
@@ -109,7 +128,15 @@ public sealed class SourceContexts(JobDatabase database, ILoggerFactory loggers)
         using var settings = JsonDocument.Parse(reader.GetString(3));
         return new SourceContext(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), settings.RootElement.Clone(), reader.GetBoolean(4),
             reader.GetGuid(5), reader.GetString(6), Db.Nullable<Guid>(reader, 7), reader.GetGuid(8), reader.GetGuid(9), Db.Nullable<Guid>(reader, 10),
-            Db.Nullable<Guid>(reader, 11));
+            Db.Nullable<Guid>(reader, 11))
+        {
+            Readers = Db.String(reader, 13),
+            ApprovedAt = Db.Nullable<DateTimeOffset>(reader, 14),
+            Approval = reader.GetBoolean(12)
+                ? new SourceApproval(reader.GetFieldValue<string[]>(15), Db.String(reader, 16), Db.String(reader, 17), Db.Nullable<DateTimeOffset>(reader, 18),
+                    Db.Nullable<DateTimeOffset>(reader, 19), Db.Nullable<DateTimeOffset>(reader, 20))
+                : null,
+        };
     }
 
     /// <summary>The version by id, validated against the template catalogue; a refused version throws <see cref="PipelineRefusedException"/>.</summary>

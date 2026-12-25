@@ -98,7 +98,7 @@ public sealed class KeywordStopListTests
         };
         using var cache = new ScopeSizeCache(index, new FakeTimeProvider());
         var topical = new SearchScope(Profile, 3, [new CollectionInScope(CollectionA, RetrievalSettings.Default) { Topics = ["avfall"] }], ["public"],
-            RetrievalPlatformSettings.Default);
+            RetrievalPlatformSettings.Default) { Withheld = [] };
 
         (await cache.SizeAsync(topical, Ct)).ScopeChunks.ShouldBe(1_500);
         (await cache.StopLexemesAsync(topical, Ct)).ShouldBe(["kommun"]);

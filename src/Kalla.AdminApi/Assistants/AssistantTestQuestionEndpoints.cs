@@ -7,6 +7,7 @@ using Kalla.ServiceDefaults;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.Assistants;
 
@@ -157,15 +158,23 @@ public static class AssistantTestQuestionEndpoints
                 var questions = await admin.Db.AssistantTestQuestions.AsNoTracking().Where(q => q.AssistantId == id).ToDictionaryAsync(q => q.Id, ct);
                 var linked = await LinkedCollectionsAsync(admin, assistant, ct);
                 var documents = await DocumentsAsync(admin, questions.Values.Select(q => q.ExpectedDocumentId).OfType<Guid>(), ct);
+                var withheld = await WithheldSinceAsync(admin, run, ct);
                 var order = questions.Values.OrderBy(q => q.Ordinal).Select((q, i) => (q.Id, i)).ToDictionary(x => x.Id, x => x.i);
                 return new TestRunReport(TestRunSummary.Of(run, compared),
                     [.. results.OrderBy(r => order.GetValueOrDefault(r.QuestionId, int.MaxValue)).Select(r => TestResultDto.Of(r, questions.GetValueOrDefault(r.QuestionId),
-                        previous.GetValueOrDefault(r.QuestionId), documents, linked))]);
+                        previous.GetValueOrDefault(r.QuestionId), documents, linked, withheld))]);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetAssistantTestRun").WithSummary("One run's report: each question's answer, checks and the judge's note");
 
         return api;
     }
+
+    /// <summary>
+    /// Whether the run answered while a source answered that is out of the answers now, in a knowledge base the tested version linked then. Which
+    /// documents an answer was made from is not stored, so none of the run's answers is shown until the source is approved again.
+    /// </summary>
+    private static async Task<bool> WithheldSinceAsync(AdminContext admin, EvaluationRun run, CancellationToken ct) =>
+        (await SourceApprovals.WithheldAsync(admin.Db, run.LinkedCollectionIds, admin.Now, ct)).Values.Any(from => run.StartedAt <= from);
 
     private static ApiFaultException Invalid(string rule) => AdminFaults.Of(AdminErrorCodes.TestQuestionInvalid, new Dictionary<string, string> { ["rule"] = rule });
 
@@ -320,22 +329,30 @@ public sealed record TestRunSummary(
 /// <summary>
 /// One question in a run: the answer, the deterministic checks (<c>Checks</c>: the expected document cited and the expected
 /// phrase present, where the question had them; null when it had neither), the judge, and the change against the compared run.
+/// <see cref="Withheld"/>: the answer and the judge's note are left out, since the run could use content that is out of the
+/// answers now, or was a closed source's that has been deleted.
 /// </summary>
 public sealed record TestResultDto(
     Guid QuestionId, string Question, string? Answer, bool? Checks, string? Verdict, string? JudgeNote, bool AsExpected, string? Change,
     ExpectedDocumentDto? ExpectedDocument, string? ExpectedPhrase, string? ExpectedBehaviour)
 {
+    public bool Withheld { get; init; }
+
     public const string Better = "better";
     public const string Worse = "worse";
 
     internal static TestResultDto Of(EvaluationResult r, AssistantTestQuestion? q, EvaluationResult? before, IReadOnlyDictionary<Guid, (string Title, Guid CollectionId)> documents,
-        IReadOnlySet<Guid> linked)
+        IReadOnlySet<Guid> linked, bool withheld)
     {
         var asExpected = AssistantTestChecks.AsExpected(r.Hit, null, r.Verdict);
         var was = before is null ? (bool?)null : AssistantTestChecks.AsExpected(before.Hit, null, before.Verdict);
-        return new(r.QuestionId, r.Question ?? q?.Question ?? "", r.Answer, r.Hit, r.Verdict, r.JudgeNote, asExpected,
+        return new(r.QuestionId, r.Question ?? q?.Question ?? "", withheld ? null : r.Answer, r.Hit, r.Verdict, withheld ? null : r.JudgeNote, asExpected,
             was is null || was == asExpected ? null : asExpected ? Better : Worse, q is null ? null : TestQuestionDto.Expected(q.ExpectedDocumentId, documents, linked),
-            q?.ExpectedPhrase, q?.ExpectedBehaviour);
+            q?.ExpectedPhrase, q?.ExpectedBehaviour)
+        {
+            // Neither an answer nor a note: they went with a deleted closed source (config.rag_clear_closed_answers).
+            Withheld = withheld || (r.Answer is null && r.JudgeNote is null),
+        };
     }
 }
 

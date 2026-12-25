@@ -100,6 +100,6 @@ public sealed class MovedPageLookTests : IAsyncLifetime
         results[_site.Url("/p").AbsoluteUri].ShouldBeOfType<CrawlFetchResult.Done>().Outcome;
 
     private CrawlRunContext Context(Guid source) =>
-        new(new CrawlRunKey(source, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(source, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri] }), Revalidate: false, Incremental: false);
 }

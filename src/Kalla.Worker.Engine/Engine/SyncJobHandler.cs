@@ -23,7 +23,7 @@ namespace Kalla.Worker.Engine;
 /// the connector's listing (<c>sync</c>), the failed identities (<c>retry-failed</c>), the live documents
 /// (<c>reprocess</c>) or the rows a crawl run left (<c>continue</c>, crawl only; <see cref="SourceReruns"/>); <c>fetch</c> tops the run's fetches up again; <c>reconcile</c> (enqueued
 /// by the <see cref="RunFinalizer"/> or a crawl's fetch phase) applies deletions through the guard, for a crawl after its
-/// completeness and with its report. A paused or deleted source cancels the run. A <c>reprocess</c> with <c>force</c>
+/// completeness and with its report. A paused or deleted source cancels the run, and so does a closed one without an approval in force (<see cref="ApprovalGate"/>). A <c>reprocess</c> with <c>force</c>
 /// bypasses the output cache from <c>fromStage</c> on (default <c>parse</c>; engine design §8, <see cref="StageBypass"/>);
 /// <c>fromStage</c> <c>fetch</c> is refused, since a reprocess never fetches.
 /// </summary>
@@ -44,6 +44,7 @@ internal sealed partial class SyncJobHandler(
     JobDatabase database,
     ConfigVersionState config,
     LeftLevelSweep leftLevels,
+    ApprovalGate approvals,
     TimeProvider time,
     ILogger<SyncJobHandler> logger) : IJobHandler
 {
@@ -96,6 +97,12 @@ internal sealed partial class SyncJobHandler(
         {
             await runs.CancelAsync(runId, cancellationToken);
             return new JobResult.Success("""{"cancelled":"source.paused"}""");
+        }
+
+        // A reprocess fetches nothing: what a closed source has goes on being kept in order without an approval.
+        if (payload.Kind != SyncKind.Reprocess && await approvals.StopAsync(source, runId, cancellationToken) is { } stopped)
+        {
+            return stopped;
         }
 
         var bypassFrom = payload.Kind == SyncKind.Reprocess && payload.Force ? payload.FromStage ?? StageNames.Parse : null;
@@ -242,7 +249,7 @@ internal sealed partial class SyncJobHandler(
         }
         else
         {
-            var context = new ListingContext(source.SourceId, source.Classification, run.Id, source.Settings);
+            var context = new ListingContext(source.SourceId, source.Asker, source.Classification, run.Id, source.Settings);
             var listed = new HashSet<string>(StringComparer.Ordinal);
             var identities = source.Type == SourceTypes.UrlList
                 ? urlListConnector.ListIdentitiesAsync(context, cancellationToken)
@@ -254,7 +261,8 @@ internal sealed partial class SyncJobHandler(
 
             // A file is gone when an administrator deleted it, and for no other reason: what its fetches met says nothing of that.
             candidates = source.Type == SourceTypes.UrlList
-                ? [.. DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now)]
+                // Kept here too: a page that isn't a failure for its host's sake can still be one its admin took off the list.
+                ? [.. approvals.Kept(source, all, DeletionCandidates.FromTraversal(run.Id, all, new TraversalVerdict(false, [], null, null), explicitGone, new HashSet<Guid>(), now), now)]
                 : [];
             var unlisted = source.Type == SourceTypes.UrlList
                 ? SettingsCandidates.UrlList(all, listed, UrlListConnector.Settings(source.Settings).Canonicalizer(),
@@ -264,6 +272,7 @@ internal sealed partial class SyncJobHandler(
             emptyListing = listed.Count == 0;
         }
 
+        candidates = [.. approvals.Kept(source, all, candidates, now)];
         var decision = DeletionGuard.Evaluate(candidates, DeletionCandidates.Live(all), emptyListing, values.Guard);
 
         if (await proposals.WaitingRunAsync(source.SourceId, cancellationToken) is { } waiting && waiting != run.Id)
@@ -317,6 +326,7 @@ internal sealed partial class SyncJobHandler(
             await RunStore.AddReportAsync(run.Id, crawlReport, commit.Transaction, cancellationToken);
         }
 
+        await approvals.ReportAsync(run.Id, commit.Transaction, cancellationToken);
         await DeletionReport.WriteAsync(run.Id, outcome.Proposals, commit.Transaction, cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Done, commit.Transaction, cancellationToken);
         if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))

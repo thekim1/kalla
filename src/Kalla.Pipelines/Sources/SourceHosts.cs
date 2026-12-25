@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Kalla.Pipelines.Sources;
@@ -28,6 +29,32 @@ public static class SourceHosts
         return [.. addresses.Concat(Texts("extraHosts").Select(Canonical)).Concat(patterns).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>The hosts of <paramref name="addresses"/>, read as a source's start addresses are.</summary>
+    public static IReadOnlyList<string> OfAddresses(IEnumerable<string> addresses)
+    {
+        ArgumentNullException.ThrowIfNull(addresses);
+        return [.. addresses.Select(HostOfAddress).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The host of <paramref name="url"/> as <see cref="Of(string)"/> writes it.</summary>
+    public static string HostOf(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        // IdnHost leaves out an IPv6 address's brackets.
+        return Canonical(url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost);
+    }
+
+    /// <summary>
+    /// What a host is reserved under: a host and its <c>www.</c> name are one site, so the reservation of either holds for both. Any other
+    /// name, a sub-domain among them, is a host of its own.
+    /// </summary>
+    public static string ReservationKey(string host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var name = Canonical(host);
+        return name.StartsWith("www.", StringComparison.Ordinal) && name.IndexOf('.', 4) > 0 ? name[4..] : name;
+    }
+
     private static string HostOfAddress(string address)
     {
         var text = address.Trim();
@@ -39,6 +66,7 @@ public static class SourceHosts
 
         var authority = text[(start + 3)..];
         authority = authority.IndexOfAny(['/', '?', '#']) is var end and >= 0 ? authority[..end] : authority;
+        authority = authority[(authority.LastIndexOf('@') + 1)..]; // a user name in the address is no part of its host
         var port = authority.LastIndexOf(':');
         return Canonical(port > authority.LastIndexOf(']') ? authority[..port] : authority);
     }
@@ -46,14 +74,16 @@ public static class SourceHosts
     private static string Canonical(string host)
     {
         var text = host.TrimEnd('.');
-        if (text.Length > 0 && char.IsAsciiDigit(text[0]) && IPAddress.TryParse(text, out var address))
+        if (text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] == '[') && IPAddress.TryParse(text, out var address))
         {
-            return address.ToString();
+            address = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+            return address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
         }
 
         try
         {
-            return new IdnMapping { UseStd3AsciiRules = true }.GetAscii(text.ToLowerInvariant()).ToLowerInvariant();
+            // As a request writes it (Uri.IdnHost), which takes an underscore in a name too.
+            return new IdnMapping().GetAscii(text.ToLowerInvariant()).ToLowerInvariant();
         }
         catch (ArgumentException)
         {

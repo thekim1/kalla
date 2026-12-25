@@ -350,7 +350,10 @@ public sealed partial class HnswIndexHealth(NpgsqlDataSource dataSource, string 
         {
             Topics = [.. scope.TopicLinks.Where(l => l.CollectionId == id).Select(l => l.Tag)],
         })],
-        Domain.Classification.All, platform);
+        Domain.Classification.All, platform)
+    {
+        Withheld = [], // the size counts every searchable chunk
+    };
 
     /// <summary>The approximate results that are in the exact top <see cref="K"/>, or tie its last distance.</summary>
     public static int Hits(IReadOnlyList<(Guid Id, double Distance)> exact, IReadOnlyList<(Guid Id, double Distance)> approximate)

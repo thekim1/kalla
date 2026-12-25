@@ -125,6 +125,8 @@ import type {
   UploadedFile,
   UploadFile,
   UploadSummary,
+  SourceApprovalReview,
+  SourceApprove,
   SourceImpact,
   SourceUpdate,
   SourceListItem,
@@ -231,6 +233,13 @@ export const api = {
     sync: (id: string) => http.post<SyncStarted>(`/api/sources/${id}/sync`),
     /** Mark its website as not open to everyone; it can't be taken back. */
     close: (id: string, body: { closed: ClosedAnswers; version: string }) => http.post<Source>(`/api/sources/${id}/close`, body),
+    /** What an approval of its website would cover, and the sources that would stop fetching it (platform administrators). */
+    approval: (id: string) => http.get<SourceApprovalReview>(`/api/sources/${id}/approval`),
+    approve: (id: string, body: SourceApprove) => http.post<Source>(`/api/sources/${id}/approval`, body),
+    /** The approval ends now: the fetching stops, and the pages leave the answers after 90 days or, with `withhold`, at once. */
+    endApproval: (id: string, version: string, withhold: boolean) => http.post<Source>(`/api/sources/${id}/approval/end`, { version, withhold }),
+    /** The pages leave the answers now, for a source without an approval in force; a new approval brings them back. */
+    withhold: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/approval/withhold`, { version }),
     /** Stop scheduled runs (admin design §5.5.3); the source as saved. */
     pause: (id: string, version: string) => http.post<Source>(`/api/sources/${id}/pause`, { version }),
     /** Run on schedule again. */
@@ -251,7 +260,7 @@ export const api = {
     restoreFiles: (id: string, uploadIds: string[]) =>
       http.post<{ batchId: string; jobId: string; entries: number }>(`/api/sources/${id}/files/restore`, { uploadIds }),
     piiReport: (id: string, notReviewed = false) => http.get<PiiReport>(`/api/sources/${id}/pii-report${notReviewed ? '?notReviewed=true' : ''}`),
-    preflight: (body: { collectionId: string; type: string; settings: Record<string, unknown> }) =>
+    preflight: (body: { collectionId: string; sourceId?: string; type: string; settings: Record<string, unknown> }) =>
       http.post<{ jobId: string }>('/api/sources/preflight', body),
   },
   uploads: {

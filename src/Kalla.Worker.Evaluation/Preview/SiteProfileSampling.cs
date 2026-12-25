@@ -67,12 +67,12 @@ internal sealed partial class SiteProfileSampling(
 
     /// <summary>
     /// Samples <paramref name="host"/> from <paramref name="url"/>, a page of it, and <paramref name="sitemaps"/> within
-    /// <paramref name="limit"/>. <paramref name="jobId"/> is the preview job the listing runs as.
+    /// <paramref name="limit"/>. <paramref name="jobId"/> is the preview job the listing runs as, <paramref name="asker"/> the source it is for.
     /// </summary>
-    public async Task<SiteProfileSampled> RunAsync(Guid jobId, string level, string host, string url, IReadOnlyList<string> sitemaps, SamplingLimit limit,
+    public async Task<SiteProfileSampled> RunAsync(Guid jobId, Asker asker, string level, string host, string url, IReadOnlyList<string> sitemaps, SamplingLimit limit,
         CancellationToken cancellationToken)
     {
-        var run = new Run(host);
+        var run = new Run(host, asker);
         await UntilAsync(limit, token => ListAsync(run, jobId, level, url, sitemaps, token), cancellationToken);
         await UntilAsync(limit, token => FetchSampleAsync(run, limit, token), cancellationToken);
         if (run.Pages.Count < SiteProfileLearner.MinPages)
@@ -112,7 +112,7 @@ internal sealed partial class SiteProfileSampling(
 
             run.Fetched++;
             // Listed URLs that redirect to one page (a login, a moved section) are one page of the sample.
-            if (await FetchHtmlAsync(run.Host, url, cancellationToken) is { } page && sampled.Add(page.Identity))
+            if (await FetchHtmlAsync(run, url, cancellationToken) is { } page && sampled.Add(page.Identity))
             {
                 run.Pages.Add(new SiteProfileSampleInput(page.Url, SiteProfileLearner.Section(url), page.Html, lastmod));
             }
@@ -124,7 +124,7 @@ internal sealed partial class SiteProfileSampling(
     {
         var connector = new CrawlConnector(fetcher, pages, robots, new PreviewBlobs(blobs.ForLevel(level), jobId), time);
         var settings = ContractJson.ToElement(new CrawlSettings { StartUrls = [url], Sitemaps = sitemaps, MaxPages = ListingCap, Exclude = [] });
-        await foreach (var item in connector.ListAsync(new ListingContext(jobId, level, jobId, settings), new CrawlCheckpoint(), cancellationToken))
+        await foreach (var item in connector.ListAsync(new ListingContext(jobId, run.For, level, jobId, settings), new CrawlCheckpoint(), cancellationToken))
         {
             switch (item)
             {
@@ -141,10 +141,10 @@ internal sealed partial class SiteProfileSampling(
 
     /// <summary>
     /// One GET after the host's slot; the final URL, its canonical form and the body when the answer is HTML and no sign-in page, else null. A
-    /// redirect is followed only while it stays on <paramref name="host"/>, on any scheme and port (<see cref="SiteProfileHost"/>):
+    /// redirect is followed only while it stays on the sampled host, on any scheme and port (<see cref="SiteProfileHost"/>):
     /// another host's page, <c>www.</c> and the bare domain among them, has a profile of its own and is not requested.
     /// </summary>
-    private async Task<(Uri Url, string Identity, byte[] Html)?> FetchHtmlAsync(string host, Uri url, CancellationToken cancellationToken)
+    private async Task<(Uri Url, string Identity, byte[] Html)?> FetchHtmlAsync(Run run, Uri url, CancellationToken cancellationToken)
     {
         var (lease, _) = await PreviewHosts.SlotAsync(budget, url.Authority, time, cancellationToken);
         if (lease is null)
@@ -156,8 +156,8 @@ internal sealed partial class SiteProfileSampling(
         using (lease)
         {
             var fetchStarted = time.GetTimestamp();
-            result = await fetcher.FetchAsync(new HttpFetchRequest(url, EgressPurpose.Preview, null, MediaTypes.DocumentFormats, new CanonicalizerOptions(), robots.CheckAsync,
-                    InScope: target => SiteProfileHost.Of(target) == host),
+            result = await fetcher.FetchAsync(new HttpFetchRequest(url, run.For, EgressPurpose.Preview, null, MediaTypes.DocumentFormats, new CanonicalizerOptions(), robots.For(run.For),
+                    InScope: target => SiteProfileHost.Of(target) == run.Host),
                 cancellationToken);
             var outcome = result is HttpFetchResult.Ok ? null : FetchOutcomes.From(result);
             await lease.CompleteAsync(outcome is null
@@ -211,7 +211,7 @@ internal sealed partial class SiteProfileSampling(
             }
 
             tries++;
-            if (await FetchHtmlAsync(run.Host, new UriBuilder(page.Url) { Path = path, Query = string.Empty }.Uri, cancellationToken) is { } idOnly)
+            if (await FetchHtmlAsync(run, new UriBuilder(page.Url) { Path = path, Query = string.Empty }.Uri, cancellationToken) is { } idOnly)
             {
                 answered++;
                 matched += learner.SameOutput(run.Host, page.Html, idOnly.Html, learned.Profile) ? 1 : 0;
@@ -237,7 +237,7 @@ internal sealed partial class SiteProfileSampling(
                 break;
             }
 
-            if (await FetchHtmlAsync(run.Host, page.Url, cancellationToken) is { } again)
+            if (await FetchHtmlAsync(run, page.Url, cancellationToken) is { } again)
             {
                 noisy.UnionWith(SiteProfileLearner.NoisyParameters(page.Url, page.Html, again.Html));
             }
@@ -247,9 +247,11 @@ internal sealed partial class SiteProfileSampling(
     }
 
     /// <summary>The sampling so far.</summary>
-    private sealed class Run(string host)
+    private sealed class Run(string host, Asker asker)
     {
         public string Host => host;
+
+        public Asker For => asker;
 
         public List<(Uri Url, DateTimeOffset? LastMod)> Listed { get; } = [];
 

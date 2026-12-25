@@ -38,7 +38,7 @@ internal static class Make
         Scope(RetrievalPlatformSettings.Default, collections);
 
     public static SearchScope Scope(RetrievalPlatformSettings platform, params (Guid Collection, RetrievalSettings Settings)[] collections) =>
-        new(Profile, 3, [.. collections.Select(c => new CollectionInScope(c.Collection, c.Settings))], ["public"], platform);
+        new(Profile, 3, [.. collections.Select(c => new CollectionInScope(c.Collection, c.Settings))], ["public"], platform) { Withheld = [] };
 
     public static SearchScope OneCollection(RetrievalSettings? settings = null) => Scope((CollectionA, settings ?? RetrievalSettings.Default));
 }

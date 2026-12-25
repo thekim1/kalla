@@ -466,6 +466,46 @@ public sealed class Source
     public string? OwnerAgreedBy { get; set; }
 
     public DateOnly? OwnerAgreedOn { get; set; }
+
+    /// <summary>
+    /// A platform admin's approval of the connection: when, by whom, until when (an approval that was ended ends then), and what it covers:
+    /// the hosts, the method and who can read the pages. The settings and <see cref="Readers"/> are compared with it each time
+    /// (<c>Kalla.Pipelines.Sources.SourceApproval</c>), so it stops holding when they become others.
+    /// </summary>
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    public string? ApprovedBy { get; set; }
+
+    public DateTimeOffset? ApprovedUntil { get; set; }
+
+    public string[] ApprovedHosts { get; set; } = [];
+
+    public string? ApprovedMethod { get; set; }
+
+    public string? ApprovedReaders { get; set; }
+
+    /// <summary>When and by which platform admin the approval was ended before its time; null: it was not.</summary>
+    public DateTimeOffset? ApprovalEndedAt { get; set; }
+
+    public string? ApprovalEndedBy { get; set; }
+
+    /// <summary>
+    /// When and by which platform admin the content was taken out of the answers at once; null: it leaves them by its date
+    /// (<see cref="WithheldFrom"/>). Only a new approval takes it back (<c>config.rag_withheld_guard</c>).
+    /// </summary>
+    public DateTimeOffset? WithheldAt { get; set; }
+
+    public string? WithheldBy { get; set; }
+
+    /// <summary>When the content leaves the answers (<see cref="SourceApprovalTerms.WithheldFrom"/>); null: an open source, which has no such day.</summary>
+    public DateTimeOffset? WithheldFrom => SourceApprovalTerms.WithheldFrom(ClosedAt, ApprovedUntil, WithheldAt);
+
+    /// <summary>
+    /// The hosts no other source may fetch: every host it was approved for, until neither an approval covers it nor a page of it is left
+    /// (<c>config.rag_release_reserved_hosts</c>). They go with the row, which stays until the last document is purged.
+    /// </summary>
+    public string[] ReservedHosts { get; set; } = [];
+
     public string State { get; set; } = SourceStates.Active;
     public DateTimeOffset? DeletedAt { get; set; }
 
@@ -475,6 +515,29 @@ public sealed class Source
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
     public uint Version { get; set; }
+}
+
+/// <summary>How long a platform admin's approval of a closed source lasts, and when its content leaves the answers.</summary>
+public static class SourceApprovalTerms
+{
+    public const int Months = 12;
+
+    /// <summary>How long before the end the admins are reminded.</summary>
+    public static readonly TimeSpan RemindBefore = TimeSpan.FromDays(30);
+
+    /// <summary>How long the content goes on answering after the end, or after the mark while nobody has approved the source.</summary>
+    public static readonly TimeSpan AnswersAfter = TimeSpan.FromDays(90);
+
+    /// <summary>The end of an approval given at <paramref name="at"/>.</summary>
+    public static DateTimeOffset EndOf(DateTimeOffset at) => at.AddMonths(Months);
+
+    /// <summary>
+    /// The one rule of when a source's content leaves the answers, until a new approval: the moment a platform admin took it out
+    /// (<paramref name="withheldAt"/>), else <see cref="AnswersAfter"/> after the approval's end (<paramref name="until"/>), else, never approved,
+    /// after it was marked closed (<paramref name="closedAt"/>). Null for an open source.
+    /// </summary>
+    public static DateTimeOffset? WithheldFrom(DateTimeOffset? closedAt, DateTimeOffset? until, DateTimeOffset? withheldAt) =>
+        withheldAt ?? (until ?? closedAt) + AnswersAfter;
 }
 
 /// <summary>

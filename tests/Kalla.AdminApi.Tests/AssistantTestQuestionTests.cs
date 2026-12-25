@@ -204,6 +204,18 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
         var (other, otherVersion) = await AssistantAsync(10);
         (await runner.StartAsync(db, other, otherVersion, "annan-" + code + "@umea.se", Ct, onDemand: true)).ShouldNotBeNull();
 
+        // What the answers of a run could be made from is kept with it: the links when it was queued, and those of the draft it then answers with.
+        var (edited, draft) = await AssistantAsync(11);
+        var (before, after) = (Guid.NewGuid(), Guid.NewGuid());
+        draft.CollectionLinks = [CollectionLink.Whole(before)];
+        await db.SaveChangesAsync(Ct);
+        var queued = (await runner.StartAsync(db, edited, draft, "utkast-" + code + "@umea.se", Ct)).ShouldNotBeNull();
+        await db.AssistantVersions.Where(v => v.Id == draft.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.CollectionLinks, [CollectionLink.Whole(after)]), Ct);
+        async Task<Guid[]?> LinkedAsync() => await db.EvaluationRuns.AsNoTracking().Where(r => r.Id == queued.Id).Select(r => r.LinkedCollectionIds).SingleAsync(Ct);
+        (await LinkedAsync()).ShouldBe([before]);
+        await runner.RunAsync(queued.Id, "test", Ct);
+        (await LinkedAsync()).ShouldBe([before, after]);
+
         // Parallel requests can't beat the cap: the slot is reserved before the run is written. Each start has its own context.
         var racer = "parallell-" + code + "@umea.se";
         var racing = new List<(Assistant, AssistantVersion)>();

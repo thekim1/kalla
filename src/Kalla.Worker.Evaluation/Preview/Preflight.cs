@@ -54,6 +54,7 @@ namespace Kalla.Worker.Preview;
 /// </summary>
 internal sealed partial class Preflight(
     PreviewConfig config,
+    SourceContexts sources,
     HttpFetcher fetcher,
     PageFetcher pages,
     RobotsCache robots,
@@ -115,8 +116,19 @@ internal sealed partial class Preflight(
             return new JobResult.FatalError(StagePreview.CollectionUnknown);
         }
 
+        var asker = Asker.NoSource;
+        if (payload.SourceId is { } sourceId)
+        {
+            if (await sources.GetAsync(sourceId, cancellationToken) is not { } source || source.CollectionId != payload.CollectionId)
+            {
+                return new JobResult.FatalError(StagePreview.SourceUnknown);
+            }
+
+            asker = source.Asker;
+        }
+
         var checks = new List<PreflightCheckResult>();
-        var found = new Findings();
+        var found = new Findings(asker);
         var started = time.GetTimestamp();
         using var deadline = new CancellationTokenSource(StagePreview.Deadline, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -190,7 +202,7 @@ internal sealed partial class Preflight(
 
         foreach (var origin in origins)
         {
-            checks.Add(await RobotsAsync(origin, unreachable: PreflightState.Warn, cancellationToken));
+            checks.Add(await RobotsAsync(origin, found.For, unreachable: PreflightState.Warn, cancellationToken));
         }
     }
 
@@ -233,14 +245,14 @@ internal sealed partial class Preflight(
 
         foreach (var origin in origins)
         {
-            checks.Add(await RobotsAsync(origin, unreachable: PreflightState.Fail, cancellationToken));
+            checks.Add(await RobotsAsync(origin, found.For, unreachable: PreflightState.Fail, cancellationToken));
         }
 
         // The crawl's own listing: start URLs, then every sitemap's URLs in scope (index depth ≤ 2), up to the estimate cap.
         var connector = new CrawlConnector(fetcher, pages, robots, new PreviewBlobs(blobs.ForLevel(level), jobId), time);
         var estimate = ContractJson.ToElement(settings with { MaxPages = EstimateCap });
         var listed = 0;
-        await foreach (var listing in connector.ListAsync(new ListingContext(jobId, level, jobId, estimate), new CrawlCheckpoint(), cancellationToken))
+        await foreach (var listing in connector.ListAsync(new ListingContext(jobId, found.For, level, jobId, estimate), new CrawlCheckpoint(), cancellationToken))
         {
             switch (listing)
             {
@@ -252,7 +264,7 @@ internal sealed partial class Preflight(
                     checks.Add(Check(Sitemaps, PreflightState.Warn, reason, identity));
                     break;
                 case ListingEvent<CrawlCheckpoint>.Failure { Reason: var reason, Identity: var identity }
-                    when reason != CrawlConnector.RobotsUnreachable && reason != CrawlConnector.LimitPages:
+                    when reason != CrawlConnector.RobotsUnreachable && reason != CrawlConnector.LimitPages && !HostRefusals.Is(reason):
                     checks.Add(Check(Reachability, PreflightState.Warn, reason, identity));
                     break;
             }
@@ -284,7 +296,7 @@ internal sealed partial class Preflight(
         }
 
         var target = canonical.ToUri();
-        var request = new HttpFetchRequest(target, EgressPurpose.Preflight, null, MediaTypes.DocumentFormats, canonicalizer, robots.CheckAsync);
+        var request = new HttpFetchRequest(target, found.For, EgressPurpose.Preflight, null, MediaTypes.DocumentFormats, canonicalizer, robots.For(found.For));
         HttpFetchResult result;
         var (lease, refusal) = await PreviewHosts.SlotAsync(budget, target.Authority, time, cancellationToken);
         if (lease is null)
@@ -330,6 +342,8 @@ internal sealed partial class Preflight(
                 }
 
                 return (null, null, target, null);
+            case HttpFetchResult.Skipped skipped when HostRefusals.Is(skipped.Reason):
+                return (Egress, skipped.Reason, null, null);
             case HttpFetchResult.Skipped skipped:
                 return (Robots, skipped.Reason, target, null);
             case HttpFetchResult.Refused refused when refused.Reason.StartsWith("egress.", StringComparison.Ordinal):
@@ -427,8 +441,8 @@ internal sealed partial class Preflight(
             PageResult page;
             using (lease)
             {
-                var request = new HttpFetchRequest(sample.Url, EgressPurpose.Preflight, null, MediaTypes.DocumentFormats, plan.Canonicalizer, robots.CheckAsync);
-                var context = new FetchContext(Guid.Empty, level, jobId, plan.Settings, Revalidate: true);
+                var request = new HttpFetchRequest(sample.Url, found.For, EgressPurpose.Preflight, null, MediaTypes.DocumentFormats, plan.Canonicalizer, robots.For(found.For));
+                var context = new FetchContext(Guid.Empty, found.For, level, jobId, plan.Settings, Revalidate: true);
                 var fetchStarted = time.GetTimestamp();
                 page = await pages.FetchAsync(new PageRequest(context, request, store, plan.Browser), cancellationToken);
                 await lease.CompleteAsync(PreviewHosts.Response(page.Outcome, PageLatency.Of(page.Outcome, time.GetElapsedTime(fetchStarted))), cancellationToken);
@@ -537,9 +551,9 @@ internal sealed partial class Preflight(
     }
 
     /// <summary>The robots.txt status of <paramref name="origin"/>'s host (the entry the fetches above cached).</summary>
-    private async Task<PreflightCheckResult> RobotsAsync(Uri origin, PreflightState unreachable, CancellationToken cancellationToken)
+    private async Task<PreflightCheckResult> RobotsAsync(Uri origin, Asker asker, PreflightState unreachable, CancellationToken cancellationToken)
     {
-        var entry = await robots.GetAsync(origin, cancellationToken);
+        var entry = await robots.GetAsync(origin, asker, cancellationToken);
         var target = origin.GetLeftPart(UriPartial.Authority);
         return entry switch
         {
@@ -574,8 +588,11 @@ internal sealed partial class Preflight(
     }
 
     /// <summary>What the checks learned on the way: the CMS of the first recognised HTML page and the page estimate.</summary>
-    private sealed class Findings
+    private sealed class Findings(Asker asker)
     {
+        /// <summary>The source the addresses are asked for.</summary>
+        public Asker For => asker;
+
         public string? Cms { get; set; }
 
         public string? CmsHost { get; set; }

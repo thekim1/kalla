@@ -137,6 +137,7 @@ public static class DocumentEndpoints
         documents.MapGet("/{id:guid}/chunks", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
                 var document = await ReadableAsync(admin, id, ct);
+                await SourceApprovals.RequireAnsweringAsync(admin, document.SourceId, ct);
                 if (document.LiveChunkSetId is not { } set)
                 {
                     return new DocumentChunks(id, null, [], false);

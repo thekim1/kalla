@@ -131,7 +131,7 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
         var settings = ContractJson.ToElement(new UrlListSettings { Urls = [_site.Url("/").AbsoluteUri], FetchMode = FetchMode.Browser });
         var url = _site.Url("/");
 
-        var outcome = await path.Connector.FetchAsync(new FetchContext(Guid.NewGuid(), "public", Guid.NewGuid(), settings, Revalidate: false),
+        var outcome = await path.Connector.FetchAsync(new FetchContext(Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), settings, Revalidate: false),
             new WorkItem(IdentityKind.Url, url.AbsoluteUri, url, 0, WorkHints.None), Ct);
 
         var content = outcome.ShouldBeOfType<FetchOutcome.Content>();
@@ -158,7 +158,7 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
         await using var playwright = new PlaywrightRenderer(Options.Create(options), TimeProvider.System, NullLogger<PlaywrightRenderer>.Instance);
         await using var path = _site.Fetch(renderer: playwright, render: options);
         var settings = ContractJson.ToElement(new UrlListSettings { Urls = [_site.Url("/spa/1").AbsoluteUri], FetchMode = FetchMode.Browser });
-        var context = new FetchContext(Guid.NewGuid(), "public", Guid.NewGuid(), settings, Revalidate: false);
+        var context = new FetchContext(Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), settings, Revalidate: false);
         var times = new List<TimeSpan>();
 
         foreach (var page in new[] { "/spa/1", "/spa/2" })

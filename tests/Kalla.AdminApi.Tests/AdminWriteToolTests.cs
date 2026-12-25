@@ -20,8 +20,10 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Pipelines.Jobs;
+using Kalla.Pipelines.Sources;
 using Kalla.TestKit;
 using FakeGatewayProgram = fakegateway::Program;
+using SourceTypes = Kalla.Domain.Entities.SourceTypes;
 using Kalla.AdminApi.AdminAssistant;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Auditing;
@@ -212,10 +214,19 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
             .SetProperty(s => s.OwnerAgreedOn, new DateOnly(2026, 12, 1)), Ct);
         var before = await db.Sources.AsNoTracking().SingleAsync(s => s.Id == seed.Source, Ct);
 
-        foreach (var tool in new[] { "pause_source", "resume_source", "sync_source" })
+        foreach (var tool in new[] { "pause_source", "resume_source" })
         {
             await ApplyAsync(client, await ProposeAsync(client, tool, seed.Source, seed), AuditEntityTypes.Source, seed.Source);
         }
+
+        // Fetched from here as from its page: only while a platform admin's approval is in force.
+        var refused = await ChatAsync(client, $"fake-tools:propose sync_source {seed.Source} {seed.Code}");
+        (refused.Outcome, refused.Card).ShouldBe((AdminAssistantOutcomes.Answered, null), refused.Body);
+        var hosts = SourceHosts.Of(before.Settings).ToArray();
+        await db.Sources.Where(s => s.Id == seed.Source).ExecuteUpdateAsync(u => u.SetProperty(s => s.ApprovedAt, DateTimeOffset.UtcNow).SetProperty(s => s.ApprovedBy, "platform")
+            .SetProperty(s => s.ApprovedUntil, DateTimeOffset.UtcNow.AddDays(1)).SetProperty(s => s.ApprovedMethod, SourceMethods.ServerAddress).SetProperty(s => s.ApprovedReaders, SourceReaders.Everyone)
+            .SetProperty(s => s.ApprovedHosts, hosts).SetProperty(s => s.ReservedHosts, hosts), Ct);
+        await ApplyAsync(client, await ProposeAsync(client, "sync_source", seed.Source, seed), AuditEntityTypes.Source, seed.Source);
 
         var after = await db.Sources.AsNoTracking().SingleAsync(s => s.Id == seed.Source, Ct);
         (after.Closed, after.Readers, after.ClosedAt, after.ClosedBy, after.OwnerAgreedBy, after.OwnerAgreedOn, after.Classification)

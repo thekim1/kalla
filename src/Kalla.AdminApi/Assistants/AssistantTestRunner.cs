@@ -217,7 +217,7 @@ public sealed partial class AssistantTestRunner(
             {
                 SetId = null, Classification = assistant.Classification, Kind = EvaluationRunKinds.AssistantTests, SubjectId = assistant.Id,
                 SubjectVersion = version.Number, ComparedRunId = await ComparedRunAsync(db, assistant, version, token), QuestionCount = questions,
-                PromptVersion = AssistantTestJudge.PromptVersion, StartedAt = now,
+                PromptVersion = AssistantTestJudge.PromptVersion, StartedAt = now, LinkedCollectionIds = [.. version.LinkedCollectionIds().Distinct()],
             };
             db.EvaluationRuns.Add(started);
             await db.SaveChangesAsync(token);
@@ -314,6 +314,9 @@ public sealed partial class AssistantTestRunner(
         var losses = 0;
         if (assistant is not null && version is not null)
         {
+            // Saved before the first answer: a draft can have got other links since the run was queued.
+            run.LinkedCollectionIds = run.LinkedCollectionIds?.Union(version.LinkedCollectionIds()).ToArray();
+            await db.SaveChangesAsync(ct);
             foreach (var question in questions)
             {
                 var result = await AnswerAsync(db, actor, assistant, version, question, judgeModel, ct);

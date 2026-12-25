@@ -155,7 +155,13 @@ public sealed partial class SkillEndpointsTests
                 .ShouldBe((5, model, 2));
             estimate.GetProperty("estimatedUsd").GetDecimal().ShouldBeGreaterThan(0m);
             var next = await OkJson(await PublishAsync(editor, id, "1.1.0"));
+            var answering = (await SkillGateRunner.AssistantsAsync(db, id, Ct)).Select(a => a.Published.Id).ToList();
+            answering.ShouldNotBeEmpty();
+            var linked = Guid.NewGuid();
+            await db.AssistantVersions.Where(v => answering.Contains(v.Id)).ExecuteUpdateAsync(s => s.SetProperty(v => v.CollectionLinks, [CollectionLink.Whole(linked)]), Ct);
             await factory.Services.GetRequiredService<SkillGateRunner>().RunAsync(next.GetProperty("gateRunId").GetGuid(), Ct);
+            // Which knowledge bases its stored answers could use: the answering assistants'.
+            (await db.EvaluationRuns.AsNoTracking().SingleAsync(r => r.Id == next.GetProperty("gateRunId").GetGuid(), Ct)).LinkedCollectionIds.ShouldBe([linked]);
 
             var report = await editor.GetFromJsonAsync<JsonElement>($"/api/skills/{id}/versions/1.1.0/gate", Ct);
             report.GetProperty("state").GetString().ShouldBe("finished");

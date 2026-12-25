@@ -419,18 +419,18 @@ public sealed class RenderTests : IAsyncLifetime
     }
 
     private RenderFetcher Page(FetchPath path, int maxRequests = 50) =>
-        path.RenderFetchers.For(new RenderPage(new Uri(Url("/")), "public", Guid.Parse("0196f4a2-0000-7000-8000-000000000001"), path.Robots.CheckAsync,
+        path.RenderFetchers.For(new RenderPage(new Uri(Url("/")), Asker.NoSource, "public", Guid.Parse("0196f4a2-0000-7000-8000-000000000001"), path.Robots.For(Asker.NoSource),
             new RenderLimits(maxRequests, 1024 * 1024, TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(100))));
 
     private RenderSubrequest Get(string pathAndQuery, string resourceType, params (string Name, string Value)[] headers) =>
         new("GET", new Uri(Url(pathAndQuery)), [.. headers.Select(h => KeyValuePair.Create(h.Name, h.Value))], null, resourceType);
 
     private CrawlRunContext Context(Guid sourceId, FetchMode mode) =>
-        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = mode }), Revalidate: false);
 
     private FetchContext UrlListContext(FetchMode mode, string? readySelector = null) =>
-        new(Guid.NewGuid(), "public", Guid.NewGuid(), ContractJson.ToElement(new UrlListSettings { Urls = [Url("/")], FetchMode = mode, ReadySelector = readySelector }),
+        new(Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), ContractJson.ToElement(new UrlListSettings { Urls = [Url("/")], FetchMode = mode, ReadySelector = readySelector }),
             Revalidate: false);
 
     private WorkItem Item(string pathAndQuery) => new(IdentityKind.Url, Url(pathAndQuery), new Uri(Url(pathAndQuery)), 0, WorkHints.None);

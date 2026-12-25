@@ -96,6 +96,33 @@ public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, Fak
         back.Keys.ShouldContain(generated);
     }
 
+    [Fact]
+    public async Task What_is_out_of_the_answers_since_an_approval_ended_is_left_out_too_and_comes_back_with_a_renewal()
+    {
+        var fixture = await EvalKit.SeedAsync(database);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
+        var before = await OnDemandAsync(fixture);
+        before.DocumentGone.ShouldBe(0);
+        await ClosedKit.MarkAsync(database, fixture.Seed);
+        await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"], DateTimeOffset.UtcNow.AddDays(-400), DateTimeOffset.UtcNow.AddDays(-89));
+        (await OnDemandAsync(fixture)).ShouldSatisfyAllConditions(r => r.QuestionCount.ShouldBe(before.QuestionCount), r => r.Found.ShouldBe(before.Found), r => r.DocumentGone.ShouldBe(0));
+
+        await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"], DateTimeOffset.UtcNow.AddDays(-400), DateTimeOffset.UtcNow.AddDays(-90));
+        var withheld = await OnDemandAsync(fixture);
+        (withheld.Found, withheld.DocumentGone).ShouldBe((0, before.QuestionCount));
+
+        // Taken out by a platform admin: at once.
+        await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"]);
+        (await OnDemandAsync(fixture)).Found.ShouldBe(before.Found);
+        await ClosedKit.EndAsync(database, fixture.Seed);
+        (await OnDemandAsync(fixture)).Found.ShouldBe(before.Found);
+        await ClosedKit.WithholdAsync(database, fixture.Seed);
+        (await OnDemandAsync(fixture)).ShouldSatisfyAllConditions(r => r.Found.ShouldBe(0), r => r.DocumentGone.ShouldBe(before.QuestionCount));
+
+        await ClosedKit.ApproveAsync(database, fixture.Seed, ["site.test"]);
+        (await OnDemandAsync(fixture)).ShouldSatisfyAllConditions(r => r.QuestionCount.ShouldBe(before.QuestionCount), r => r.Found.ShouldBe(before.Found), r => r.DocumentGone.ShouldBe(0));
+    }
+
     /// <summary>A hybrid <c>on-demand</c> run of the fixture's collection; its one run.</summary>
     private async Task<EvaluationRunRef> OnDemandAsync(EvalFixture fixture) =>
         EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture,

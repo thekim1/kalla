@@ -59,6 +59,10 @@ public static class AdminErrorCodes
     /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
+    /// <summary>The content taken out of the answers while an approval is in force: ending it is where that is chosen.</summary>
+    public static AdminErrorCode ClosedApprovalInForce { get; } = new("closed_approval_in_force", 409,
+        "The website is approved. End the approval, and choose there to take the pages out of the answers at once.");
+
     /// <summary>
     /// A source with something stored, or on its way, at a lower level than it would be marked at can't be marked as a website that isn't
     /// open to everyone. Raising its level brings its pages over; a deleted one is left until it is purged.
@@ -87,12 +91,23 @@ public static class AdminErrorCodes
     public static AdminErrorCode ClosedNeverPublic { get; } = new("closed_never_public", 400,
         "This website isn't open to everyone, so its content can't be public. Choose Internal or higher for the source and its knowledge base.");
 
+    /// <summary>
+    /// Something that would fetch from a closed source's website, or end its approval, while no approval of a platform admin is in force: never given,
+    /// ended, or given for other hosts than the source has now.
+    /// </summary>
+    public static AdminErrorCode ClosedNotApproved { get; } = new("closed_not_approved", 409,
+        "This website isn't open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform admin approves it.");
+
     /// <summary>One of the two confirmations of a website that isn't open to everyone is not given.</summary>
     public static AdminErrorCode ClosedNotConfirmed { get; } = new("closed_not_confirmed", 400, "Confirm this first.");
 
     /// <summary>A <c>closed</c> member in a change of a source's settings, which neither marks a source nor takes a mark away.</summary>
     public static AdminErrorCode ClosedNotInUpdate { get; } = new("closed_not_in_update", 400,
         "A source is not marked by changing its settings, and the mark can't be taken back. Use the source's own action for it.");
+
+    /// <summary>A check or a preview of a website that isn't open to everyone, or what an earlier one stored, for someone without <c>Manage</c> in its department.</summary>
+    public static AdminErrorCode ClosedPreviewManageOnly { get; } = new("closed_preview_manage_only", 403,
+        "This website isn't open to everyone. Only an administrator of its department can check or preview it.");
 
     /// <summary>The readers differ from page to page, or are not known.</summary>
     public static AdminErrorCode ClosedReadersMixed { get; } = new("closed_readers_mixed", 400,
@@ -101,6 +116,10 @@ public static class AdminErrorCodes
     /// <summary>Only some departments or groups can read the pages.</summary>
     public static AdminErrorCode ClosedReadersSome { get; } = new("closed_readers_some", 400,
         "Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.");
+
+    /// <summary>The text of a closed source's content that is out of the answers, or something made from it; also taking it out once more.</summary>
+    public static AdminErrorCode ClosedWithheld { get; } = new("closed_withheld", 409,
+        "The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.");
 
     /// <summary>
     /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the
@@ -213,6 +232,14 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode GeneralKnowledgePublicUnconfirmed { get; } = new("general_knowledge_public_unconfirmed", 409,
         "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.");
+
+    /// <summary>Approving a closed source's hosts would stop other sources from fetching <c>{host}</c>, and that was not confirmed as it is now.</summary>
+    public static AdminErrorCode HostInUse { get; } = new("host_in_use", 409,
+        "Other sources fetch {host} and would stop. See which ones, and confirm it.");
+
+    /// <summary>A host that belongs to a website that isn't open to everyone, in a source or a check that isn't approved for it.</summary>
+    public static AdminErrorCode HostReserved { get; } = new("host_reserved", 409,
+        "{host} belongs to a website that isn't open to everyone, so only the sources that are approved for it can fetch it. Ask a platform admin.");
 
     /// <summary>V25: a scope or identity change was saved without the token from the impact check.</summary>
     public static AdminErrorCode ImpactNotConfirmed { get; } = new("impact_not_confirmed", 409, "The change affects which documents the source holds. Check its impact and confirm.");
@@ -476,6 +503,10 @@ public static class AdminErrorCodes
     public static AdminErrorCode SourceAlreadyClosed { get; } = new("source_already_closed", 409,
         "This source is already marked as a website that isn't open to everyone.");
 
+    /// <summary>An approval of a source whose website is open to everyone: there is nothing to approve.</summary>
+    public static AdminErrorCode SourceNotClosed { get; } = new("source_not_closed", 409,
+        "This website is open to everyone, so it needs no approval.");
+
     /// <summary>
     /// Pause on an upload source: it has no schedule, and a paused upload source would take a batch its sync job then drops
     /// (admin design §4.5, #1007).
@@ -630,16 +661,20 @@ public static class AdminErrorCodes
         AudienceAboveCeiling,
         ClientManagedByDeployment,
         ClientStoresHistory,
+        ClosedApprovalInForce,
         ClosedFetchedLower,
         ClosedFetchingAgain,
         ClosedHostManageOnly,
         ClosedLevelLowered,
         ClosedManageOnly,
         ClosedNeverPublic,
+        ClosedNotApproved,
         ClosedNotConfirmed,
         ClosedNotInUpdate,
+        ClosedPreviewManageOnly,
         ClosedReadersMixed,
         ClosedReadersSome,
+        ClosedWithheld,
         CollectionBuiltIn,
         CollectionInUse,
         CollectionLevelConflict,
@@ -668,6 +703,8 @@ public static class AdminErrorCodes
         GatewayKeySystemPrompt,
         GatewayUnavailable,
         GeneralKnowledgePublicUnconfirmed,
+        HostInUse,
+        HostReserved,
         ImpactNotConfirmed,
         InUse,
         InvalidValue,
@@ -741,6 +778,7 @@ public static class AdminErrorCodes
         SlugTaken,
         SourceAboveCollection,
         SourceAlreadyClosed,
+        SourceNotClosed,
         SourceNotPausable,
         SourceNotWebsite,
         SourcePaused,

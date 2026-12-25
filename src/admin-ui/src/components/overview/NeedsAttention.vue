@@ -28,6 +28,7 @@ const canEdit = computed(() => auth.can('edit'))
 function readable(item: AttentionItem): Record<string, string> {
   const d = item.details
   if (item.kind === 'assistant_unused' && d.lastUsed) return { ...d, lastUsed: formatDate(d.lastUsed) }
+  if (d.until || d.withheldFrom) return { ...d, ...(d.until ? { until: formatDate(d.until) } : {}), ...(d.withheldFrom ? { withheldFrom: formatDate(d.withheldFrom) } : {}) }
   if (d.statusAt || d.newestAt) {
     return {
       ...d,

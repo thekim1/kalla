@@ -106,6 +106,9 @@ public sealed record PreflightPayload : JobPayload
     [Description("The collection the source would be in.")]
     public required Guid CollectionId { get; init; }
 
+    [Description("The saved source whose settings are checked; absent for a new one. The addresses are asked for it: the hosts of a website that isn't open to everyone are asked only for a source that is approved for them.")]
+    public Guid? SourceId { get; init; }
+
     [SchemaKeyword("enum", "[\"url-list\", \"crawl\"]")]
     public required string SourceType { get; init; }
 

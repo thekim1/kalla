@@ -191,6 +191,10 @@ public sealed class CrawlTraversal(
                 case ListingEvent<CrawlCheckpoint>.Failure { Reason: CrawlConnector.RobotsUnreachable, Identity: var robotsUrl }:
                     await runs.PauseHostAsync(context.Run.RunId, new Uri(robotsUrl).Authority, CrawlConnector.RobotsUnreachable, null, cancellationToken);
                     break;
+                case ListingEvent<CrawlCheckpoint>.Failure { Reason: var refusal, Identity: var robotsUrl } when HostRefusals.Is(refusal):
+                    // What the host's sitemaps list is not known, so nothing the run doesn't reach is taken as removed.
+                    await runs.PauseHostAsync(context.Run.RunId, new Uri(robotsUrl).Authority, refusal, null, cancellationToken);
+                    break;
                 case ListingEvent<CrawlCheckpoint>.Failure { Reason: var reason, Identity: var identity } when reason.StartsWith(CrawlConnector.SitemapReasonPrefix, StringComparison.Ordinal):
                     var host = new Uri(identity).Authority;
                     if ((await runs.GetAsync(context.Run.RunId, cancellationToken))?.PausedHosts.ContainsKey(host) != true)
@@ -255,7 +259,13 @@ public sealed class CrawlTraversal(
         }
 
         var url = new Uri(row.RequestUrl);
-        var robotsEntry = await robots.GetAsync(url, cancellationToken);
+        if (connector.Reserved(context.FetchContext, url) is { } reserved)
+        {
+            // Before anything answers for the page: neither a request, nor robots.txt, nor what another source's fetch of it stored.
+            return await FinishAsync(context, row, new CrawlPage(new FetchOutcome.Skipped(reserved), null), [], requested: false, null, cancellationToken);
+        }
+
+        var robotsEntry = await robots.GetAsync(url, context.For, cancellationToken);
         await budget.RecordRobotsAsync(row.Host, robotsEntry, cancellationToken);
         if (robotsEntry.Status == RobotsStatus.Unreachable && !robotsEntry.Ignored)
         {
@@ -447,7 +457,7 @@ public sealed class CrawlTraversal(
             200 or 304 => await StoredContentAsync(context, row, cancellationToken),
             _ => null,
         };
-        if (page is null || await robots.CheckAsync(url, cancellationToken) is not null)
+        if (page is null || await robots.CheckAsync(url, context.For, cancellationToken) is not null)
         {
             return null;
         }
@@ -489,7 +499,7 @@ public sealed class CrawlTraversal(
         // A redirect is followed only into this source's scope (§3.2): its own request would answer one out of scope as gone.
         // The target is the other source's identity: served only when this source's rules name it the same (its document's identity).
         if (row.RedirectTo is { } target && (!string.Equals(UrlCanonicalizer.Canonicalize(target, source.Canonicalizer).Value, target, StringComparison.Ordinal)
-            || !source.Scope.CheckIdentity(target, source.Canonicalizer).Admitted || await robots.CheckAsync(new Uri(target), cancellationToken) is not null))
+            || !source.Scope.CheckIdentity(target, source.Canonicalizer).Admitted || await robots.CheckAsync(new Uri(target), context.For, cancellationToken) is not null))
         {
             return null;
         }
@@ -555,7 +565,7 @@ public sealed class CrawlTraversal(
         if (context.Revalidate || row.RemovalCheck || !row.FactsAreTheSources || row.SitemapLastMod is not { } sitemapLastMod || row.LastFetchedAt is not { } fetchedAt
             || sitemapLastMod > fetchedAt || row.ContentHash is not { } hash
             || !await lastmod.IsReliableAsync(context.Run.Classification, row.Host, cancellationToken)
-            || await robots.CheckAsync(url, cancellationToken) is not null)
+            || await robots.CheckAsync(url, context.For, cancellationToken) is not null)
         {
             return null;
         }
@@ -672,7 +682,7 @@ public sealed class CrawlTraversal(
                 // The pages below a page that failed to render are neither missed nor proposed for deletion.
                 await AdmitAsync(context, row, lastGood, lastHash, runFacts, cancellationToken);
             }
-            else if (page.Elsewhere > TimeSpan.Zero && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (links, hash))
+            else if (page.Elsewhere > TimeSpan.Zero && !context.Incremental && await LastGoodLinksAsync(run, row, own: false, cancellationToken) is var (links, hash))
             {
                 // Nor those below a page whose redirect could not be looked at, should its attempts run out.
                 await AdmitAsync(context, row, links, hash, runFacts, cancellationToken);
@@ -722,7 +732,7 @@ public sealed class CrawlTraversal(
             // A permanent render failure (a readySelector refused or never found) keeps the pages below too, as a transient one does.
             admitted = await AdmitAsync(context, row, kept, keptHash, runFacts, cancellationToken);
         }
-        else if (walled && !context.Incremental && await LastGoodLinksAsync(run, row, cancellationToken) is var (goodLinks, goodHash))
+        else if (walled && !context.Incremental && await LastGoodLinksAsync(run, row, own: outcome is FetchOutcome.Skipped { Reason: var why } && HostRefusals.Is(why), cancellationToken) is var (goodLinks, goodHash))
         {
             admitted = await AdmitAsync(context, row, goodLinks, goodHash, runFacts, cancellationToken);
         }
@@ -754,10 +764,14 @@ public sealed class CrawlTraversal(
         return new CrawlFetchResult.Done(outcome, fold, admitted, runFacts, new FrontierDone(row, requested && !walled ? facts : null, seedFailed, sharedRunId));
     }
 
-    /// <summary>The links stored with the content the source's own document holds, else with the frontier's last good answer; null when neither is stored.</summary>
-    private async Task<(PageLinks Links, string ContentHash)?> LastGoodLinksAsync(CrawlRunKey run, FrontierRow row, CancellationToken cancellationToken)
+    /// <summary>
+    /// The links stored with the content the source's own document holds, else, unless only its <paramref name="own"/> count, with the
+    /// frontier's last good answer; null when neither is stored.
+    /// </summary>
+    private async Task<(PageLinks Links, string ContentHash)?> LastGoodLinksAsync(CrawlRunKey run, FrontierRow row, bool own, CancellationToken cancellationToken)
     {
-        foreach (var hash in new[] { row.SourceContentHash, row.ContentHash }.OfType<string>().Distinct(StringComparer.Ordinal))
+        // A reserved host's last answer is the closed source's: its links name pages that only that source may know of.
+        foreach (var hash in new[] { row.SourceContentHash, own ? null : row.ContentHash }.OfType<string>().Distinct(StringComparer.Ordinal))
         {
             if (await PageLinks.LoadAsync(blobs, run.Classification, hash, cancellationToken) is { } links)
             {

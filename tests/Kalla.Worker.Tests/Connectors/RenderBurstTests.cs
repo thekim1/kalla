@@ -224,7 +224,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // The host's row exists, so the fetch records the robots.txt Crawl-delay on it before it takes the slot.
         await HostsAsync(Own);
         var source = Guid.NewGuid();
-        var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
+        var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid()), Asker.Source(source, false), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = FetchMode.Browser }), Revalidate: false));
         _renderer.Render = async (_, fetcher) =>
         {
@@ -301,7 +301,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         }
 
         // robots.txt is cached, so the request is waiting (for the connection or the slot) when the render returns.
-        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Ct)).ShouldBeNull();
+        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Asker.NoSource, Ct)).ShouldBeNull();
         var before = _hosts[Cdn].NextAllowedAt;
         IRenderFetcher? page = null;
         Task<RenderResponse>? waiting = null;
@@ -332,7 +332,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // A Crawl-delay host: an interval of 30 s, which a subrequest must not sleep away while it waits for a connection.
         _hosts[Cdn] = _hosts[Cdn] with { CrawlDelaySeconds = 30 };
         var held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
-        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Ct)).ShouldBeNull();
+        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Asker.NoSource, Ct)).ShouldBeNull();
         _renderer.Render = async (_, fetcher) =>
         {
             var queued = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
@@ -471,7 +471,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         new("GET", new Uri($"http://{authority}{path}"), [], null, resourceType);
 
     private FetchContext UrlListContext() =>
-        new(Guid.NewGuid(), "public", Guid.NewGuid(), ContractJson.ToElement(new UrlListSettings { Urls = [Url("/")], FetchMode = FetchMode.Browser }), Revalidate: false);
+        new(Guid.NewGuid(), Asker.NoSource, "public", Guid.NewGuid(), ContractJson.ToElement(new UrlListSettings { Urls = [Url("/")], FetchMode = FetchMode.Browser }), Revalidate: false);
 
     private WorkItem Item(string pathAndQuery) => new(IdentityKind.Url, Url(pathAndQuery), new Uri(Url(pathAndQuery)), 0, WorkHints.None);
 

@@ -171,6 +171,7 @@ public sealed class AnswerEvaluationTests(AdminDatabaseFixture database)
             (first.SetId, first.SubjectVersion, first.QuestionCount, first.Found, first.ComparedRunId, first.PromptVersion)
                 .ShouldBe((null, 1, 5, 5, null, AnswerJudge.PromptVersion));
             first.FinishedAt.ShouldNotBeNull();
+            first.LinkedCollectionIds.ShouldBe([withQuestions.Id]);
             (first.Faithfulness, first.CitationPrecision).ShouldBe((1m, 1m));
             var results = await db.EvaluationResults.AsNoTracking().Where(r => r.RunId == first.Id).ToListAsync(Ct);
             results.Count.ShouldBe(5);

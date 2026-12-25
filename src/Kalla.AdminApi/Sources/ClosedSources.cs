@@ -251,14 +251,20 @@ public static class ClosedSources
             throw AdminFaults.Field("closed.ownerAgreed", AdminErrorCodes.ClosedNotConfirmed);
         }
 
-        if (string.IsNullOrWhiteSpace(answers.OwnerAgreedBy))
+        CheckOwner("closed.", answers.OwnerAgreedBy, answers.OwnerAgreedOn, today);
+    }
+
+    /// <summary>Who agreed for the site's owner, and a day that has been; the fields are named after <paramref name="prefix"/>.</summary>
+    internal static void CheckOwner(string prefix, string? agreedBy, DateOnly? agreedOn, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(agreedBy))
         {
-            throw AdminFaults.Field("closed.ownerAgreedBy", AdminErrorCodes.InvalidValue);
+            throw AdminFaults.Field(prefix + "ownerAgreedBy", AdminErrorCodes.InvalidValue);
         }
 
-        if (answers.OwnerAgreedOn is not { } day || day > today)
+        if (agreedOn is not { } day || day > today)
         {
-            throw AdminFaults.Field("closed.ownerAgreedOn", AdminErrorCodes.InvalidValue);
+            throw AdminFaults.Field(prefix + "ownerAgreedOn", AdminErrorCodes.InvalidValue);
         }
     }
 }
@@ -305,6 +311,9 @@ public sealed record CollectionMcpRequest : AdminRequest
 public sealed record ClosedSourceDto(string Readers, DateTimeOffset ClosedAt, string ClosedBy, string OwnerAgreedBy, DateOnly OwnerAgreedOn)
 {
     public string? ClosedByName { get; init; }
+
+    /// <summary>A platform admin's approval of its connection, without which nothing is fetched.</summary>
+    public required SourceApprovalDto Approval { get; init; }
 }
 
 /// <summary>

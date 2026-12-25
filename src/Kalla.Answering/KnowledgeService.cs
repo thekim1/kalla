@@ -49,6 +49,7 @@ public sealed partial class KnowledgeService(
     RetrievalCounter counter,
     NpgsqlDataSource dataSource,
     IDownloadLinks links,
+    TimeProvider time,
     ILogger<KnowledgeService> logger,
     int neighbourRadius = SectionAssembler.DefaultNeighbourRadius)
 {
@@ -79,6 +80,7 @@ public sealed partial class KnowledgeService(
 
         var snapshot = snapshots.Current;
         var confirmed = snapshots.IsConfirmed;
+        var now = time.GetUtcNow();
         var action = ActionOf(request.Purpose);
         var (collections, effectiveLevel) = request.AssistantId is { } assistantId
             ? AssistantCollections(who, assistantId, request.CollectionIds, action, snapshot, confirmed)
@@ -136,8 +138,10 @@ public sealed partial class KnowledgeService(
             [.. collections.Select(c => new CollectionInScope(c.Id, settings.GetValueOrDefault(c.Id, platform.Defaults)) { Topics = topics.GetValueOrDefault(c.Id, []) })],
             allowedLevels, platform)
         {
+            // Left out of the candidates, so they take no other hit's place and are sent to no reranker.
+            Withheld = [.. collections.SelectMany(c => snapshot.WithheldOf(c.Id, now))],
             // §6.5: the demote patterns of the searched collections' sources.
-            Demote = collections.SelectMany(c => snapshot.SourcesByCollection.GetValueOrDefault(c.Id, []))
+            Demote = collections.SelectMany(c => snapshot.SourcesOf(c.Id, now))
                 .Where(demote.ContainsKey).ToDictionary(s => s, s => demote[s]),
         };
         var policyMs = Ms(started);
@@ -182,7 +186,7 @@ public sealed partial class KnowledgeService(
         }
 
         var hydrateStarted = Stopwatch.GetTimestamp();
-        var (results, sections) = await HydrateAsync(who, request, snapshot, collections, allowedLevels, search.Hits, settings,
+        var (results, sections) = await HydrateAsync(who, request, snapshot, now, collections, allowedLevels, search.Hits, settings,
             platform.ExpandTotalMaxTokens, ct);
         counter.Retrieved(results);
         var timings = new RetrievalTimings(policyMs, search.Timings.KeywordMs, search.Timings.EmbeddingMs, search.Timings.VectorMs,
@@ -268,9 +272,9 @@ public sealed partial class KnowledgeService(
     /// <summary>§3.4: the document has a live chunk set in a collection <paramref name="who"/> may search; else 404.</summary>
     private async Task<(DocumentRow, CollectionEntry)> VisibleAsync(RagPrincipal who, Guid documentId, CancellationToken ct)
     {
-        var snapshot = snapshots.Current;
+        var (snapshot, now) = (snapshots.Current, time.GetUtcNow());
         var visible = Searchable(who, RagAction.ReadDocument, snapshot, snapshots.IsConfirmed).ToList();
-        var sources = visible.SelectMany(c => snapshot.SourcesByCollection.GetValueOrDefault(c.Id, [])).ToArray();
+        var sources = visible.SelectMany(c => snapshot.SourcesOf(c.Id, now)).ToArray();
         if (sources.Length == 0 || await DocumentAsync(documentId, Levels.UpTo(who.Client.Ceiling), sources, ct) is not { Document.Visible: true } row)
         {
             throw new RetrievalDeniedException(404, KnowledgeCodes.NotFound)
@@ -279,7 +283,7 @@ public sealed partial class KnowledgeService(
             };
         }
 
-        return (row, visible.First(c => snapshot.SourcesByCollection.GetValueOrDefault(c.Id, []).Contains(row.Document.SourceId)));
+        return (row, visible.First(c => snapshot.SourcesOf(c.Id, now).Contains(row.Document.SourceId)));
     }
 
     /// <summary>
@@ -308,7 +312,7 @@ public sealed partial class KnowledgeService(
         if (reason is null)
         {
             collection = snapshot.Collections[grant.CollectionId];
-            row = await DocumentAsync(documentId, Levels.UpTo(collection.Classification), [.. snapshot.SourcesByCollection.GetValueOrDefault(collection.Id, [])], ct);
+            row = await DocumentAsync(documentId, Levels.UpTo(collection.Classification), [.. snapshot.SourcesOf(collection.Id, time.GetUtcNow())], ct);
             reason = row is { Document.Visible: true } ? null : DenyReasons.NotFound;
         }
 
@@ -562,7 +566,7 @@ public sealed partial class KnowledgeService(
     /// Statement H+D, then the results in rank order (stale hits dropped) and, for <see cref="ExpandMode.Section"/>, the
     /// sections (§9) with each result's <c>SectionRef</c>.
     /// </summary>
-    private async Task<(List<RetrievedChunk>, IReadOnlyList<SectionText>)> HydrateAsync(RagPrincipal who, RetrievalRequest request, PolicySnapshot snapshot,
+    private async Task<(List<RetrievedChunk>, IReadOnlyList<SectionText>)> HydrateAsync(RagPrincipal who, RetrievalRequest request, PolicySnapshot snapshot, DateTimeOffset now,
         List<CollectionEntry> collections, IReadOnlyList<string> levels, IReadOnlyList<SearchHit> hits, Dictionary<Guid, RetrievalSettings> settings,
         int totalMaxTokens, CancellationToken ct)
     {
@@ -574,7 +578,7 @@ public sealed partial class KnowledgeService(
         var expand = request.Expand == ExpandMode.Section;
         var hydration = await hydrator.HydrateAsync(new HydrationRequest(
             [.. hits.Select(h => h.Candidate.ChunkId)], [.. hits.Select(h => h.Candidate.DocumentId).Distinct()], levels,
-            [.. collections.Select(c => c.Id)], [.. collections.SelectMany(c => snapshot.SourcesByCollection.GetValueOrDefault(c.Id, []))],
+            [.. collections.Select(c => c.Id)], [.. collections.SelectMany(c => snapshot.SourcesOf(c.Id, now))],
             expand ? neighbourRadius : 0), ct);
         var chunks = hydration.Chunks.Where(c => c.ChunkId == c.HitId).ToDictionary(c => c.HitId);
         var documents = hydration.Documents.Where(d => d.Visible).ToDictionary(d => d.Id);

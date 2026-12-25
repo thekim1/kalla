@@ -133,7 +133,7 @@ public sealed partial class AdminTestPanel(
         var source = new FixedSnapshot(view);
         var policy = new PanelPolicy(id);
         var knowledge = new KnowledgeService(source, policy, retrieval.Engine, retrieval.Hydrator, retrieval.Embedder, _counter, dataSource, new NoDownloadLinks(),
-            loggers.CreateLogger<KnowledgeService>());
+            time, loggers.CreateLogger<KnowledgeService>());
         // §4.9 (P2): a version that uses tools answers through the agent loop, its server tools through the admin's own hub as admin-console.
         var chat = new ChatService(source, policy, knowledge, gateway, chatOptions, serviceCeiling, time, loggers.CreateLogger<ChatService>(), agentTools: agentTools);
         // §4.9 (#726): an asked level tightens the version's as a chat request's kalla.general_knowledge does (chat §3.8).

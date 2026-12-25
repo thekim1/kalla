@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { Collection, Role, Source } from '@/api/types'
-import { collection as collectionFixture } from '@/test/fixtures'
+import { closedFixture, collection as collectionFixture } from '@/test/fixtures'
 import { signedInAs } from '@/test/helpers'
 import { ERROR_MESSAGES } from '@/utils/messages'
 import SourceCloseDrawer from './SourceCloseDrawer.vue'
@@ -35,14 +35,14 @@ async function click(selector: string): Promise<void> {
 
 async function add(collection: Collection = internal, role: Role = 'rag-department-admin') {
   signedInAs(role)
-  vi.spyOn(api.sources, 'sync').mockResolvedValue({ jobId: 'j', runId: null, alreadyRunning: false, kind: 'sync' })
+  const sync = vi.spyOn(api.sources, 'sync').mockResolvedValue({ jobId: 'j', runId: null, alreadyRunning: false, kind: 'sync' })
   const create = vi.spyOn(api.collections, 'addSource').mockResolvedValue(saved)
   const wrapper = mount(SourceDrawer, { props: { open: false, collection }, attachTo: document.body })
   await wrapper.setProps({ open: true })
   await flushPromises()
   input('#source-name', 'Intranet')
   input('#source-urls', 'https://intra.example/')
-  return { wrapper, create }
+  return { wrapper, create, sync }
 }
 
 afterEach(() => {
@@ -52,13 +52,31 @@ afterEach(() => {
 
 describe('Add source: a website that is not open to everyone', () => {
   it('is open unless the form says otherwise, and then nothing more is asked or sent', async () => {
-    const { wrapper, create } = await add()
+    const { wrapper, create, sync } = await add()
     expect(text()).toContain('Is the website open to everyone?')
     expect(find<HTMLInputElement>('[data-test=website-open] input')!.checked).toBe(true)
     expect(find('[data-test=closed-fields]')).toBeNull()
     await click('[data-test=save]')
     expect(create).toHaveBeenCalledOnce()
     expect(create.mock.calls[0]![1]).not.toHaveProperty('closed')
+    expect(sync).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('is not checked, previewed or fetched before its approval, and says so', async () => {
+    const { wrapper, create, sync } = await add()
+    expect([find('[data-test=check]'), find('[data-test=preview]')].every(Boolean)).toBe(true)
+    await click('[data-test=website-closed] input')
+    expect([find('[data-test=check]'), find('[data-test=preview]')]).toEqual([null, null])
+    expect(find('[data-test=closed-later]')!.textContent).toBe('The website is not checked or fetched yet. A platform administrator approves it first. After that you can preview it on the source’s page.')
+    await click('#source-readers-everyone')
+    await click('#source-everyone-gets')
+    await click('#source-owner-agreed')
+    input('#source-agreed-by', 'Web team')
+    input('#source-agreed-on', today)
+    await click('[data-test=save]')
+    expect(create).toHaveBeenCalledOnce()
+    expect(sync).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -214,7 +232,7 @@ describe('A marked source in Edit', () => {
       status: 400, title: 'x', errors: { classification: ['x'] }, errorCodes: { classification: [{ code: 'closed_never_public' }] },
     }))
     const marked: Source = {
-      ...source, closed: { readers: 'everyone', ownerAgreedBy: 'Web team', ownerAgreedOn: today, closedAt: '2026-12-20T10:00:00Z', closedBy: 'a', closedByName: null },
+      ...source, closed: closedFixture(),
     }
     const wrapper = mount(SourceEditDrawer, { props: { open: false, source: marked, collection: collectionFixture({ classification: 'sensitive' }) }, attachTo: document.body })
     await wrapper.setProps({ open: true })

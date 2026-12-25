@@ -835,7 +835,7 @@ internal sealed class CrawlRig : IAsyncDisposable
         var ct = TestContext.Current.CancellationToken;
         context = await Traversal.StartAsync(context, ct);
         var batch = new List<ListingEvent<CrawlCheckpoint>>();
-        var listing = new ListingContext(context.Run.SourceId, context.Run.Classification, context.Run.RunId, context.Settings);
+        var listing = new ListingContext(context.Run.SourceId, context.For, context.Run.Classification, context.Run.RunId, context.Settings);
         await foreach (var e in Connector.ListAsync(listing, new CrawlCheckpoint(), ct))
         {
             batch.Add(e);

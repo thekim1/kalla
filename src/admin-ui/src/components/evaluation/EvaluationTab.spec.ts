@@ -119,6 +119,27 @@ describe('Test questions and quality (admin design §7.1, §7.2)', () => {
     vi.useRealTimers()
   })
 
+  it('shows nothing made from a document that is out of the answers, and says why; a person’s own question stays, without a change', async () => {
+    signIn(['rag-editor'])
+    vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: true, questions: [], latestRuns: [run({})] })
+    vi.spyOn(api.evaluation, 'results').mockResolvedValue([{ ...result('q1', 'generated', 1), question: null }])
+    const row = { state: 'stale', expectedAnswer: null, expectedDocumentIds: ['d1'], origin: null, createdBy: 'anna', retiredAt: null, withheld: true }
+    vi.spyOn(api.evaluation, 'questions').mockResolvedValue({
+      items: [{ ...row, id: 'q1', layer: 'generated', state: 'active', question: null }, { ...row, id: 'q2', layer: 'human', question: 'Egen fråga?' }], next: null,
+    })
+    const wrapper = mount(EvaluationTab, { props: { collectionId: 'c1', canEdit: true }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=question-withheld]').text()).toBe('Not shown: its document is out of the answers, or has been deleted.')
+    expect(wrapper.text()).toContain('Egen fråga?')
+    expect(wrapper.get('[data-test=answer-withheld]').text()).toBe('The expected answer is not shown, and the question can’t be changed: its document is out of the answers.')
+    expect(wrapper.find('[data-test=edit-question]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=document-deleted]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test=retire-question]')).toHaveLength(1)
+    await wrapper.get('[data-test=toggle-results]').trigger('click')
+    expect(wrapper.findAll('[data-test=question-withheld]').length + wrapper.text().split('Not shown: its document').length - 1).toBeGreaterThanOrEqual(2)
+    wrapper.unmount()
+  })
+
   it('adds a human question with an expected document picked by title, and retires one', async () => {
     vi.useFakeTimers()
     signIn(['rag-editor'])
@@ -199,8 +220,8 @@ describe('Test questions and quality (admin design §7.1, §7.2)', () => {
     const wrapper = mount(EvaluationTab, { props: { collectionId: 'c1', canEdit: true }, attachTo: document.body })
     await flushPromises()
 
-    expect(wrapper.get('[data-test=document-gone]').text()).toBe('2 questions left out: their documents were deleted')
-    expect(wrapper.get('[data-test=deleted-notice]').text()).toContain('1 question expects a document that was deleted.')
+    expect(wrapper.get('[data-test=document-gone]').text()).toBe('2 questions left out: their documents were deleted or are out of the answers')
+    expect(wrapper.get('[data-test=deleted-notice]').text()).toContain('1 question expects a document that was deleted or is out of the answers.')
     await wrapper.get('[data-test=show-deleted]').trigger('click')
     await flushPromises()
     expect(questions).toHaveBeenLastCalledWith('c1', expect.objectContaining({ layer: 'human', state: 'stale' }))

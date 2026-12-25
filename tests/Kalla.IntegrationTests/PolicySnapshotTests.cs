@@ -47,7 +47,7 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
         snapshot.Collections[seeded.CollectionId].IsLive.ShouldBeTrue();
         snapshot.Collections[seeded.UnpublishedCollectionId].IsLive.ShouldBeFalse();
         snapshot.CollectionsBySlug[snapshot.Collections[seeded.CollectionId].Slug].Id.ShouldBe(seeded.CollectionId);
-        snapshot.SourcesByCollection[seeded.CollectionId].ShouldBe([seeded.SourceId]);
+        snapshot.SourcesByCollection[seeded.CollectionId].ShouldBe([new SourceEntry(seeded.SourceId)]);
         snapshot.DemoteRules[seeded.SourceId].ShouldContain("www.umea.se/arkiv/**"); // Sources.DemoteRules, read with the api's column grant
         snapshot.EmbeddingProfiles[seeded.ProfileId].MaxResidency.ShouldBe(Residency.Eu);
         Classification.All.ShouldBeSubsetOf(snapshot.LevelPolicies.Keys);

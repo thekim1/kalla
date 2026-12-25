@@ -7,7 +7,7 @@ namespace Kalla.Retrieval.Postgres;
 
 /// <summary>
 /// Which optional filter fragments a statement carries (knowledge design §6.2: appended only when present). <see cref="Topics"/>
-/// comes from the scope's collection links, the others from the request's filters.
+/// comes from the scope's collection links, <see cref="Withheld"/> from its sources, the others from the request's filters.
 /// </summary>
 [Flags]
 public enum FilterFragments
@@ -17,7 +17,8 @@ public enum FilterFragments
     DocumentTypes = 2,
     ModifiedAfter = 4,
     Topics = 8,
-    All = Tags | DocumentTypes | ModifiedAfter | Topics,
+    Withheld = 16,
+    All = Tags | DocumentTypes | ModifiedAfter | Topics | Withheld,
 }
 
 /// <summary>
@@ -34,10 +35,10 @@ public enum KeywordVector
 
 /// <summary>
 /// The texts of statements K and V (knowledge design §6.2; data-model §3.3), one per variant: K or V × exact or
-/// approximate × 2⁴ filter combinations, per profile and candidate depth. Parameters: <c>$1</c> the query search text (K) or the query
+/// approximate × 2⁵ filter combinations, per profile and candidate depth. Parameters: <c>$1</c> the query search text (K) or the query
 /// vector (V), <c>$2 uuid[]</c> the scope, <c>$3 text[]</c> the allowed levels, for K <c>$4 text[]</c> the stop lexemes, then
 /// only the filters present (from <c>$4</c> in V, <c>$5</c> in K) in the order tags, document types, modified after, topic
-/// links (two parallel arrays, collection ids and tags). The profile id, the dimensions and the candidate depth (<c>LIMIT</c>) are inlined literals from config (a
+/// links (two parallel arrays, collection ids and tags), withheld sources. The profile id, the dimensions and the candidate depth (<c>LIMIT</c>) are inlined literals from config (a
 /// <see cref="Guid"/> and an <see cref="int"/>, never user input), so a generic plan still matches the per-profile
 /// partial indexes; the vector is always a parameter. Texts are cached per variant, so each distinct text is one
 /// auto-prepared statement per connection.
@@ -52,7 +53,8 @@ public static class RetrievalStatements
         return (filters?.HasTags == true ? FilterFragments.Tags : 0)
             | (filters?.HasDocumentTypes == true ? FilterFragments.DocumentTypes : 0)
             | (filters?.HasModifiedAfter == true ? FilterFragments.ModifiedAfter : 0)
-            | (scope.TopicLinks.Count > 0 ? FilterFragments.Topics : 0);
+            | (scope.TopicLinks.Count > 0 ? FilterFragments.Topics : 0)
+            | (scope.Withheld.Count > 0 ? FilterFragments.Withheld : 0);
     }
 
     /// <summary>
@@ -251,8 +253,9 @@ public static class RetrievalStatements
 
     /// <summary>
     /// The optional predicates, numbered from <paramref name="first"/> in the order tags, document types, modified after,
-    /// topic links. The topic predicate keeps every chunk of a collection linked without topics (its id is in no pair) and,
-    /// of a collection linked with topics, the chunks carrying one of its tags; the scope (<c>$2</c>) is unchanged.
+    /// topic links, withheld sources. The topic predicate keeps every chunk of a collection linked without topics (its id is in no pair) and,
+    /// of a collection linked with topics, the chunks carrying one of its tags; the scope (<c>$2</c>) is unchanged. The withheld predicate
+    /// leaves out the chunks of the documents of those sources, a primary-key lookup per chunk, and only in a scope that has such a source.
     /// </summary>
     private static string Filters(FilterFragments filters, int first)
     {
@@ -275,9 +278,15 @@ public static class RetrievalStatements
 
         if (filters.HasFlag(FilterFragments.Topics))
         {
-            var (ids, tags) = (next, next + 1);
+            var (ids, tags) = (next++, next++);
             sql.Append(CultureInfo.InvariantCulture,
                 $"\n      AND (c.\"CollectionId\" <> ALL (${ids}::uuid[]) OR EXISTS (SELECT 1 FROM unnest(${ids}::uuid[], ${tags}::text[]) AS l(cid, tag) WHERE l.cid = c.\"CollectionId\" AND l.tag = ANY (c.\"Tags\")))");
+        }
+
+        if (filters.HasFlag(FilterFragments.Withheld))
+        {
+            sql.Append(CultureInfo.InvariantCulture,
+                $"\n      AND NOT EXISTS (SELECT 1 FROM content.\"Documents\" w WHERE w.\"Id\" = c.\"DocumentId\" AND w.\"SourceId\" = ANY (${next}::uuid[]))");
         }
 
         return sql.ToString();

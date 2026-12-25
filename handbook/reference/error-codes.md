@@ -75,6 +75,10 @@ The error code `client_stores_history` comes with HTTP status 409. The admin UI 
 
 The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sensitive-assistants-only-for-clients-without-history).
 
+## closed_approval_in_force
+
+The error code `closed_approval_in_force` comes with HTTP status 409. The admin UI shows “The website is approved. End the approval, and choose there to take the pages out of the answers at once.” The admin API's own text is “The website is approved. End the approval, and choose there to take the pages out of the answers at once.”
+
 ## closed_fetched_lower
 
 The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “Pages of this source are still stored with a lower information class, such as Public. If the source is Public, raise its information class first: its pages are then fetched again, and it can be marked when none is left with the old class. Deleted pages are left for 14 days.” The admin API's own text is “Pages of this source are still stored at a lower level, such as Public. Raise the source's level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days.”
@@ -111,6 +115,10 @@ The error code `closed_never_public` comes with HTTP status 400. The admin UI sh
 
 The cross-rules that answer with `closed_never_public`: [V40](v-rules.md#v40-the-level-of-a-closed-source).
 
+## closed_not_approved
+
+The error code `closed_not_approved` comes with HTTP status 409. The admin UI shows “This website isn’t open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform administrator approves it.” The admin API's own text is “This website isn't open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform admin approves it.”
+
 ## closed_not_confirmed
 
 The error code `closed_not_confirmed` comes with HTTP status 400. The admin UI shows “Tick the box to confirm.” The admin API's own text is “Confirm this first.”
@@ -120,6 +128,10 @@ The cross-rules that answer with `closed_not_confirmed`: [V41](v-rules.md#v41-th
 ## closed_not_in_update
 
 The error code `closed_not_in_update` comes with HTTP status 400. The admin UI shows “A source isn’t marked by changing its settings, and the mark can’t be taken back. Use Not open to everyone… in the source’s ⋯ menu.” The admin API's own text is “A source is not marked by changing its settings, and the mark can't be taken back. Use the source's own action for it.”
+
+## closed_preview_manage_only
+
+The error code `closed_preview_manage_only` comes with HTTP status 403. The admin UI shows “This website isn’t open to everyone. Only an administrator of its department can check or preview it.” The admin API's own text is “This website isn't open to everyone. Only an administrator of its department can check or preview it.”
 
 ## closed_readers_mixed
 
@@ -132,6 +144,10 @@ The cross-rules that answer with `closed_readers_mixed`: [V41](v-rules.md#v41-th
 The error code `closed_readers_some` comes with HTTP status 400. The admin UI shows “Källa can’t limit an assistant to some departments yet, so it can’t use these pages. Choose pages that everyone who works here can read.” The admin API's own text is “Källa can't limit an assistant to some departments yet, so it can't use these pages. Choose pages that everyone who works here can read.”
 
 The cross-rules that answer with `closed_readers_some`: [V41](v-rules.md#v41-the-answers-that-mark-a-source-closed).
+
+## closed_withheld
+
+The error code `closed_withheld` comes with HTTP status 409. The admin UI shows “The pages of this website are out of the answers, so their text isn’t shown here either. It is shown again when a platform administrator approves the website.” The admin API's own text is “The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.”
 
 ## collection_built_in
 
@@ -278,6 +294,14 @@ The cross-rules that answer with `gateway_unavailable`: [V8](v-rules.md#v8-resid
 The error code `general_knowledge_public_unconfirmed` comes with HTTP status 409. The admin UI shows “General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.” The admin API's own text is “General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.”
 
 The cross-rules that answer with `general_knowledge_public_unconfirmed`: [V36](v-rules.md#v36-general-knowledge-on-a-public-assistant).
+
+## host_in_use
+
+The error code `host_in_use` comes with HTTP status 409. The admin UI shows “Other sources fetch {host} and would stop. Read which ones, and confirm.” The admin API's own text is “Other sources fetch {host} and would stop. See which ones, and confirm it.”
+
+## host_reserved
+
+The error code `host_reserved` comes with HTTP status 409. The admin UI shows “{host} belongs to a website that isn’t open to everyone, so only the sources approved for it can fetch it. Ask a platform administrator.” The admin API's own text is “{host} belongs to a website that isn't open to everyone, so only the sources that are approved for it can fetch it. Ask a platform admin.”
 
 ## impact_not_confirmed
 
@@ -620,6 +644,10 @@ The cross-rules that answer with `source_above_collection`: [V1](v-rules.md#v1-s
 ## source_already_closed
 
 The error code `source_already_closed` comes with HTTP status 409. The admin UI shows “This source is already marked as a website that isn’t open to everyone.” The admin API's own text is “This source is already marked as a website that isn't open to everyone.”
+
+## source_not_closed
+
+The error code `source_not_closed` comes with HTTP status 409. The admin UI shows “This website is open to everyone, so it needs no approval.” The admin API's own text is “This website is open to everyone, so it needs no approval.”
 
 ## source_not_pausable
 

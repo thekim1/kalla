@@ -6,7 +6,7 @@ import type { PiiReport, RunSummary, Source } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { useUiStore } from '@/stores/ui'
 import { PII_DECISION, SOURCE_EDIT, SOURCE_PAGE } from '@/utils/labels'
-import { bffUser } from '@/test/fixtures'
+import { bffUser, closedFixture } from '@/test/fixtures'
 import SourceView from './SourceView.vue'
 import { openMenu, signedInAs } from '@/test/helpers'
 
@@ -756,7 +756,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
 })
 
 describe('A source whose website isn’t open to everyone', () => {
-  const answers = { readers: 'everyone' as const, ownerAgreedBy: 'Web team', ownerAgreedOn: '2026-12-01', closedAt: '2026-12-20T10:00:00Z', closedBy: 'a1', closedByName: 'Kim Admin' }
+  const answers = closedFixture()
 
   async function view(role: string, overrides: Partial<Source> = {}) {
     signedInAs(role)
@@ -777,6 +777,26 @@ describe('A source whose website isn’t open to everyone', () => {
     expect(wrapper.get('[data-test=closed-by]').text()).toContain('Kim Admin, ')
     await wrapper.get('[data-test=menu-button]').trigger('click')
     expect(openMenu().text()).not.toContain('Not open to everyone')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['waiting', false], ['changed', false], ['approved', true], ['ended', false], ['withheld', false],
+  ] as const)('offers Fetch now only while it is approved: %s', async (state, offered) => {
+    const wrapper = await view('rag-editor', { closed: closedFixture({ state }) })
+    expect(wrapper.find('[data-test=sync]').exists()).toBe(offered)
+    expect(wrapper.find('[data-test=pause]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(offered ? SOURCE_PAGE.noRuns : SOURCE_PAGE.noRunsApproval)
+    // Whatever the API says of the schedule.
+    expect(wrapper.get('[data-test=next-run]').text()).toBe(offered ? '28 Nov 2099, 01:44' : 'None: the website isn’t approved')
+    expect(wrapper.find('[data-test=approval]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('says to an open source which of its websites it no longer fetches', async () => {
+    const wrapper = await view('rag-editor', { skippedHosts: ['staff.example'] })
+    expect(wrapper.get('[data-test=skipped-hosts]').text()).toContain('staff.example belongs to a website that isn’t open to everyone, so this source no longer fetches it. The pages it already has stay')
+    expect(wrapper.find('[data-test=approval]').exists()).toBe(false)
     wrapper.unmount()
   })
 

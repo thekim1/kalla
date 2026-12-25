@@ -132,7 +132,7 @@ public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) 
         var settings = RetrievalSettingsResolver.Collection(platform, await Sql.ScalarAsync<string>(database.Connection(null),
             """SELECT "RetrievalSettings"::text FROM config."Collections" WHERE "Id" = $1""", corpus.Seed.CollectionId));
         var scope = new SearchScope(EngineKit.ProfileId, EngineKit.Dimensions, [new CollectionInScope(corpus.Seed.CollectionId, settings)], Classification.All,
-            platform);
+            platform) { Withheld = [] };
         await using var api = RetrievalDataSource.Create(database.Connection(RagDatabase.Api));
         var index = new PostgresSearchIndex(api);
         using var sizes = new ScopeSizeCache(index, TimeProvider.System);

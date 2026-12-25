@@ -103,7 +103,7 @@ public sealed class PostgresSearchIndex(NpgsqlDataSource dataSource, PostgresSea
 
     /// <summary>
     /// The parameters <c>$2</c>, <c>$3</c>, then <paramref name="afterLevels"/> (K's stop list), the present filters and
-    /// the topic links, after <paramref name="first"/>.
+    /// the topic links and the withheld sources, after <paramref name="first"/>.
     /// </summary>
     internal static List<NpgsqlParameter> Parameters(
         NpgsqlParameter first, SearchScope scope, RetrievalFilters? filters, FilterFragments fragments, NpgsqlParameter? afterLevels = null)
@@ -138,6 +138,11 @@ public sealed class PostgresSearchIndex(NpgsqlDataSource dataSource, PostgresSea
         {
             parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid, Value = scope.TopicLinks.Select(l => l.CollectionId).ToArray() });
             parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = scope.TopicLinks.Select(l => l.Tag).ToArray() });
+        }
+
+        if (fragments.HasFlag(FilterFragments.Withheld))
+        {
+            parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid, Value = scope.Withheld.ToArray() });
         }
 
         return parameters;

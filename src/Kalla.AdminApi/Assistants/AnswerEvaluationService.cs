@@ -9,6 +9,7 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Persistence;
 using Kalla.ServiceDefaults;
 using Kalla.AdminApi.Settings;
+using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.Assistants;
 
@@ -244,7 +245,7 @@ public sealed partial class AnswerEvaluationService(
             return null;
         }
 
-        var questions = await QuestionsAsync(db, version, max, ct);
+        var questions = await QuestionsAsync(db, version, max, time.GetUtcNow(), ct);
         if (questions.Count == 0)
         {
             return null;
@@ -295,9 +296,10 @@ public sealed partial class AnswerEvaluationService(
 
     /// <summary>
     /// At most <paramref name="max"/> active questions of the evaluation sets of the version's knowledge bases: the
-    /// <c>human</c> layer first, then the newest generated ones (their ids are time-ordered).
+    /// <c>human</c> layer first, then the newest generated ones (their ids are time-ordered). None whose document is out of the answers: it
+    /// can't be found, and a generated question was made from it.
     /// </summary>
-    private static async Task<List<EvaluationQuestion>> QuestionsAsync(RagDbContext db, AssistantVersion version, int max, CancellationToken ct)
+    public static async Task<List<EvaluationQuestion>> QuestionsAsync(RagDbContext db, AssistantVersion version, int max, DateTimeOffset now, CancellationToken ct)
     {
         var collections = version.LinkedCollectionIds().ToList();
         if (collections.Count == 0)
@@ -305,9 +307,11 @@ public sealed partial class AnswerEvaluationService(
             return [];
         }
 
+        Guid[] withheld = [.. (await SourceApprovals.WithheldAsync(db, collections, now, ct)).Keys];
         var sets = db.EvaluationSets.Where(s => collections.Contains(s.CollectionId)).Select(s => s.Id);
         return await db.EvaluationQuestions.AsNoTracking()
-            .Where(q => sets.Contains(q.SetId) && q.State == EvaluationQuestionStates.Active && q.RetiredAt == null)
+            .Where(q => sets.Contains(q.SetId) && q.State == EvaluationQuestionStates.Active && q.RetiredAt == null
+                && !db.Documents.Any(d => q.ExpectedDocumentIds.Contains(d.Id) && withheld.Contains(d.SourceId)))
             .OrderBy(q => q.Layer == EvaluationLayers.Human ? 0 : 1).ThenByDescending(q => q.Id)
             .Take(max).ToListAsync(ct);
     }
@@ -335,6 +339,7 @@ public sealed partial class AnswerEvaluationService(
             var run = new EvaluationRun
             {
                 SetId = null, Classification = assistant.Classification, Kind = EvaluationRunKinds.Answers, SubjectId = assistant.Id, SubjectVersion = version.Number,
+                LinkedCollectionIds = [.. version.LinkedCollectionIds().Distinct()],
                 ComparedRunId = compared, QuestionCount = questions, PromptVersion = AnswerJudge.PromptVersion, StartedAt = time.GetUtcNow(),
             };
             db.EvaluationRuns.Add(run);

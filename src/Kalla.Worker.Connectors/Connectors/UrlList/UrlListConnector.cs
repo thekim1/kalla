@@ -138,8 +138,8 @@ public sealed class UrlListConnector(PageFetcher pages, RobotsCache robots, IBlo
         var url = item.Url ?? throw new ArgumentException("A url-list item has a URL.", nameof(item));
         var settings = Settings(context.Settings);
         var validators = settings.ConditionalGet && !context.Revalidate ? item.Hints.Stored : null;
-        var request = new HttpFetchRequest(url, EgressPurpose.Fetch, validators, MediaTypes.DocumentFormats, settings.Canonicalizer(),
-            robots.CheckAsync);
+        var request = new HttpFetchRequest(url, context.For, EgressPurpose.Fetch, validators, MediaTypes.DocumentFormats, settings.Canonicalizer(),
+            robots.For(context.For));
         return (await pages.FetchAsync(new PageRequest(context, request, blobs, settings.Pages()), cancellationToken)).Outcome;
     }
 

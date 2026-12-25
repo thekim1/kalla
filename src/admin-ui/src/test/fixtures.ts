@@ -1,5 +1,5 @@
 import type {
-  AdminAssistantConfirmationEvent, AssistantSummary, BffUser, Collection, CollectionSummary, CollectionUser, Department, OidcWizardValues, OpenWebUiSignIn, OpenWebUiTest, OpenWebUiWizardValues, SetupOpenWebUiState, SetupState, SetupTest, SignInSettings,
+  AdminAssistantConfirmationEvent, AssistantSummary, BffUser, ClosedSource, Collection, CollectionSummary, CollectionUser, Department, OidcWizardValues, OpenWebUiSignIn, OpenWebUiTest, OpenWebUiWizardValues, SetupOpenWebUiState, SetupState, SetupTest, SignInSettings, SourceApproval,
 } from '@/api/types'
 
 /** A signed-in user of `/bff/user`; override what the test cares about. */
@@ -176,5 +176,22 @@ export function confirmationEvent(overrides: Partial<AdminAssistantConfirmationE
     warnings: [],
     expiresAt: new Date(now + 5 * 60_000).toISOString(),
     ...overrides,
+  }
+}
+
+/** A closed source's approval; by default the state of a new one: nobody has approved it yet. */
+export function approvalFixture(overrides: Partial<SourceApproval> = {}): SourceApproval {
+  return {
+    state: 'waiting', hosts: ['staff.example'], newHosts: overrides.state && overrides.state !== 'waiting' ? [] : ['staff.example'], method: 'server-address',
+    approvedAt: null, approvedBy: null, approvedByName: null, until: null, withheldFrom: '2027-03-20T10:00:00Z', endedAt: null, endedBy: null, endedByName: null, withheldAt: null, withheldBy: null, withheldByName: null, own: false,
+    ...overrides,
+  }
+}
+
+/** The answers of a source whose website isn't open to everyone, and its approval. */
+export function closedFixture(approval: Partial<SourceApproval> = {}): ClosedSource {
+  return {
+    readers: 'everyone', ownerAgreedBy: 'Web team', ownerAgreedOn: '2026-12-01', closedAt: '2026-12-20T10:00:00Z', closedBy: 'a1', closedByName: 'Kim Admin',
+    approval: approvalFixture(approval),
   }
 }

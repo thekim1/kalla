@@ -6,6 +6,7 @@ import type { Collection, PiiReport, RunSummary, Source } from '@/api/types'
 import CancelRunButton from '@/components/runs/CancelRunButton.vue'
 import ContinueRunButton from '@/components/runs/ContinueRunButton.vue'
 import FilesPanel from '@/components/files/FilesPanel.vue'
+import SourceApprovalCard from '@/components/sources/SourceApprovalCard.vue'
 import SourceCloseDrawer from '@/components/sources/SourceCloseDrawer.vue'
 import SourceEditDrawer from '@/components/sources/SourceEditDrawer.vue'
 import { describeSchedule } from '@/components/sources/schedule'
@@ -69,11 +70,17 @@ function select(key: string): void {
   if (key === 'delete') void openDelete()
   else closing.value = true
 }
+function approvalSaved(updated: Source): void {
+  source.data.value = updated
+  void loadContinuable()
+}
 function marked(updated: Source): void {
   source.data.value = updated
   collection.value = null // its own mark and version have moved
   ui.notify(CLOSED.marked)
 }
+/** A website that isn't open to everyone is fetched only while its approval holds: the API refuses a fetch before and after. */
+const fetchable = computed(() => !source.data.value?.closed || source.data.value.closed.approval.state === 'approved')
 const documentCount = ref<number | null>(null)
 async function openDelete(): Promise<void> {
   const current = source.data.value!
@@ -170,6 +177,7 @@ const nextRunText = computed(() => {
   const current = source.data.value
   if (!current) return null
   if (current.state === 'paused') return SOURCE_PAGE.nextRunPaused
+  if (!fetchable.value) return SOURCE_PAGE.nextRunApproval
   if (!current.nextRunAt) return null
   return new Date(current.nextRunAt).getTime() <= Date.now() ? SOURCE_PAGE.nextRunDue : formatDateTime(current.nextRunAt)
 })
@@ -317,22 +325,24 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
              list, beside Pause; Upload files for an upload source, which has neither, beside Edit (it has no Settings card to
              hold it). Delete is in the ⋯ menu. -->
         <template v-if="canEdit && !paused">
-          <UiButton v-if="pausable" variant="primary" icon="sync" :loading="syncing" data-test="sync" @click="syncNow">{{ SOURCE_PAGE.syncNow }}</UiButton>
-          <UiButton v-else variant="primary" icon="upload_file" data-test="upload-files" @click="filesPanel?.upload()">{{ SOURCE_PAGE.uploadFiles }}</UiButton>
+          <UiButton v-if="pausable && fetchable" variant="primary" icon="sync" :loading="syncing" data-test="sync" @click="syncNow">{{ SOURCE_PAGE.syncNow }}</UiButton>
+          <UiButton v-if="!pausable" variant="primary" icon="upload_file" data-test="upload-files" @click="filesPanel?.upload()">{{ SOURCE_PAGE.uploadFiles }}</UiButton>
           <UiButton v-if="pausable" :loading="pausing" data-test="pause" @click="togglePause">{{ SOURCE_PAGE.pause }}</UiButton>
           <UiButton v-else icon="edit" data-test="edit-source" @click="edit">{{ SOURCE_EDIT.edit }}</UiButton>
         </template>
-        <ContinueRunButton v-if="continuable && !activeRun && !paused && !builtIn" :run-id="continuable" can-continue @started="loadRuns()" />
+        <ContinueRunButton v-if="continuable && fetchable && !activeRun && !paused && !builtIn" :run-id="continuable" can-continue @started="loadRuns()" />
         <CancelRunButton v-if="activeRun && !builtIn" :run-id="activeRun.id" :state="activeRun.state" @cancelled="loadRuns()" />
       </PageHeader>
       <p v-if="builtIn" class="mb-4 text-fg-2" data-test="built-in-note">{{ SOURCE.builtInNote }}</p>
       <p v-if="paused" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="paused-banner">{{ SOURCE_PAGE.paused }}</p>
       <p v-if="oldLevelText" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="old-level">{{ oldLevelText }}</p>
+      <p v-if="source.data.value.skippedHosts?.length" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="skipped-hosts">{{ SOURCE_PAGE.skippedHosts(CLOSED.hosts(source.data.value.skippedHosts)) }}</p>
       <InlineError v-if="syncError" :message="problemMessage(syncError)" class="mb-4" />
       <p v-if="activeProgress && activeRun" class="mb-4 tabular" aria-live="polite" data-test="run-progress">
         <RouterLink :to="runTo(activeRun)" class="text-accent-ink underline">{{ activeProgress }}</RouterLink>
       </p>
 
+      <SourceApprovalCard v-if="source.data.value.closed" :source="source.data.value" :built-in="builtIn" class="mb-6" @saved="approvalSaved" @conflict="refreshSource" />
       <UiCard v-if="source.data.value.type !== 'upload'" :title="SOURCE_PAGE.settings" class="mb-6">
         <dl class="m-0">
           <DetailRow :label="source.data.value.type === 'crawl' ? SOURCE_PAGE.startAddresses : SOURCE_PAGE.addresses">
@@ -376,7 +386,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
 
       <!-- Section titles inside their cards (admin design §5.12, Every page). -->
       <UiCard :title="SOURCE_PAGE.runs" class="mb-6" data-test="runs">
-      <AsyncState :loading="runs.loading.value && runs.items.value.length === 0" :error="runs.error.value" :empty="runs.items.value.length === 0" :empty-text="SOURCE_PAGE.noRuns" @retry="loadRuns()">
+      <AsyncState :loading="runs.loading.value && runs.items.value.length === 0" :error="runs.error.value" :empty="runs.items.value.length === 0" :empty-text="fetchable ? SOURCE_PAGE.noRuns : SOURCE_PAGE.noRunsApproval" @retry="loadRuns()">
         <DataTable :columns="runColumns" :rows="runs.items.value" :row-key="(r) => r.id" :caption="SOURCE_PAGE.runs" :row-to="runTo">
           <template #cell-started="{ row }"><span class="tabular">{{ formatDateTime(row.startedAt) }}</span></template>
           <template #cell-state="{ row }"><UiBadge :tone="runStateTone(row.state)" :label="RUN_STATE_LABEL[row.state] ?? row.state" /></template>

@@ -281,6 +281,14 @@ the run waits for a decision). A permanent redirect (301, 308) out of the source
 there is an ordinary one has the page moved, and is removed. The remedy is with the website's owner: let the crawler's
 address or User-Agent in, or keep the closed pages out of the source (*Skip*).
 
+**`host.reserved` and `host.not_approved` are not failures.** The address belongs to a website that isn't open to everyone
+([how it works](how-it-works.md)), and is approved for another source, or not for this one. The crawler sends nothing to
+it. The page's document stays as it is, however many runs skip it, and the source's page and *Home* say which host it is.
+A website source with such a host among its own has incomplete runs from then on, so its pages on the *other* hosts that
+disappear aren't removed either (a page that answers 404 or 410 is). That lasts until the host is taken out of the source.
+A platform admin approves the source for the host, or its department takes the host out of the source, which removes the
+pages.
+
 **`robots.unreachable` is different.** robots.txt could not be read (5xx, 429, no answer), or a sign-in page or another
 website's page came in its place. The whole host waits: none of its pages is visited, no failure is counted, and nothing
 on it is updated or removed until robots.txt answers. In a website source with several hosts, one such host also stops

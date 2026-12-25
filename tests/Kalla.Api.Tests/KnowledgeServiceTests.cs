@@ -233,7 +233,7 @@ public sealed class KnowledgeFixture(ApiPostgres container) : RagDatabase(contai
             [MailCollection] = new(MailCollection, "c-" + MailCollection.ToString("N"), "Post", Guid.Empty, Classification.Public, ProfileId, "{}",
                 DateTimeOffset.UnixEpoch, false),
         };
-        var sources = new Dictionary<Guid, IReadOnlyList<Guid>>(snapshot.SourcesByCollection) { [MailCollection] = [MailSource] };
+        var sources = new Dictionary<Guid, IReadOnlyList<SourceEntry>>(snapshot.SourcesByCollection) { [MailCollection] = [new(MailSource)] };
         return snapshot with { Collections = collections, SourcesByCollection = sources };
     }
 
@@ -335,10 +335,10 @@ public sealed class KnowledgeFixture(ApiPostgres container) : RagDatabase(contai
             Clients = clients,
             Assistants = new Dictionary<Guid, AssistantEntry> { [AssistantId] = assistant },
             Collections = collections,
-            SourcesByCollection = new Dictionary<Guid, IReadOnlyList<Guid>>
+            SourcesByCollection = new Dictionary<Guid, IReadOnlyList<SourceEntry>>
             {
-                [PublicCollection] = [PublicSource], [UnpublishedCollection] = [UnpublishedSource], [SensitiveCollection] = [SensitiveSource],
-                [SectionCollection] = [SectionSource], [DeptACollection] = [DeptASource], [DeptBCollection] = [DeptBSource],
+                [PublicCollection] = [new(PublicSource)], [UnpublishedCollection] = [new(UnpublishedSource)], [SensitiveCollection] = [new(SensitiveSource)],
+                [SectionCollection] = [new(SectionSource)], [DeptACollection] = [new(DeptASource)], [DeptBCollection] = [new(DeptBSource)],
             },
             EmbeddingProfiles = new Dictionary<Guid, EmbeddingProfileEntry>
             {
@@ -367,7 +367,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private (KnowledgeService Service, RetrievalCounter Counter, IHost Host) Build(PolicySnapshot snapshot, bool confirmed = true, HttpMessageHandler? gateway = null,
-        IDownloadLinks? links = null, IReranker? reranker = null, RetrievalEngineOptions? options = null)
+        IDownloadLinks? links = null, IReranker? reranker = null, RetrievalEngineOptions? options = null, TimeProvider? time = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
@@ -389,7 +389,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
         var service = new KnowledgeService(new KnowledgeFixture.FixedSnapshot(snapshot, confirmed), new AccessPolicy(AccessPolicy.DefaultKnowledgeClientKinds),
             new RetrievalEngine(index, new ScopeSizeCache(index, TimeProvider.System), options, reranker, new PostgresHydrator(dataSource)), new PostgresHydrator(dataSource),
             embedder, counter, dataSource,
-            links ?? NoDownloadLinks.Instance, NullLogger<KnowledgeService>.Instance);
+            links ?? NoDownloadLinks.Instance, time ?? TimeProvider.System, NullLogger<KnowledgeService>.Instance);
         return (service, counter, host);
     }
 

@@ -6,6 +6,7 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Sources;
+using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
 
 namespace Kalla.Worker.Engine;
@@ -23,6 +24,7 @@ internal sealed record ScheduledSource(Guid SourceId, string Type, string Classi
 /// (dedup <c>sync:{sourceId}</c>), so missed occurrences after an outage collapse into one run. DST gaps run once at the
 /// next valid time, overlaps once (Cronos). In the same pass a run whose source has another level now ends (engine design §15), and an idle source whose settings changed in scope, identity or level
 /// since its newest <c>sync</c> run gets a <c>config-change</c> sync now (connectors design §12.4, <see cref="SettingsEffects"/>).
+/// A closed source whose approval is not in force gets neither, and its run that is going ends (<see cref="ApprovalGate"/>).
 /// </summary>
 internal sealed partial class SyncScheduler(
     JobDatabase database,
@@ -76,6 +78,8 @@ internal sealed partial class SyncScheduler(
         }
 
         await SettingsEffects.EndStaleRunsAsync(transaction, runs, logger, cancellationToken);
+        var reservations = await HostReservationSource.ReadAsync(connection, transaction, cancellationToken);
+        await ApprovalGate.EndRunsAsync(transaction, runs, reservations, now, logger, cancellationToken);
         var sources = new List<ScheduledSource>();
         await using (var command = new NpgsqlCommand(SourcesSql, connection, transaction))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -88,8 +92,9 @@ internal sealed partial class SyncScheduler(
         }
 
         var jobs = new List<JobRequest>();
-        var scheduled = new HashSet<Guid>();
-        foreach (var source in sources)
+        // A closed source without an approval in force gets no sync: neither its schedule's nor one for changed settings.
+        var scheduled = sources.Select(s => s.SourceId).Where(id => !reservations.MayFetch(id, now)).ToHashSet();
+        foreach (var source in sources.Where(s => !scheduled.Contains(s.SourceId)).ToList())
         {
             if (Due(source, values, now) is not { } due)
             {

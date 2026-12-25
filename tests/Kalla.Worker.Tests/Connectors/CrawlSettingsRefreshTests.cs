@@ -9,6 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Jobs;
 using Kalla.TestKit;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Persistence;
@@ -54,9 +55,9 @@ public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : Dat
         var guard = worker.Services.GetRequiredService<IEgressGuard>();
 
         await SetCrawlAsync($$"""{ "allowedPorts": [{{_site.Port}}] }""");
-        await RefreshUntilAsync(() => Allows(guard, _site.Url("/webbplats/")));
+        await RefreshUntilAsync(() => AllowsAsync(guard, _site.Url("/webbplats/")));
 
-        Allows(guard, new Uri($"http://{TestSite.Host}:{SentinelPort}/")).ShouldBeFalse();
+        (await AllowsAsync(guard, new Uri($"http://{TestSite.Host}:{SentinelPort}/"))).ShouldBeFalse();
         _logs.Logged(typeof(PlatformCrawlSettingsSource).FullName!, "could not be read").ShouldBeFalse(_logs.Text);
     }
 
@@ -70,19 +71,19 @@ public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : Dat
         var page = _site.Url("/webbplats/");
 
         // A crawl preflight's listing asks for robots.txt of every start host, whether the guard allows the start URL or not.
-        var refused = await robots.GetAsync(page, Ct);
+        var refused = await robots.GetAsync(page, Asker.NoSource, Ct);
         (refused.Status, refused.EgressRefusal).ShouldBe((RobotsStatus.Unreachable, "egress." + EgressGuard.Port));
 
         await SetCrawlAsync($$"""{ "allowedPorts": [{{_site.Port}}] }""");
-        await RefreshUntilAsync(() => Allows(guard, page));
+        await RefreshUntilAsync(() => AllowsAsync(guard, page));
 
         // The next preflight's probe of the start URL, as Preflight sends it.
         var result = await fetcher.FetchAsync(
-            new HttpFetchRequest(page, EgressPurpose.Preflight, null, null, CanonicalizerOptions.Default, robots.CheckAsync), Ct);
+            new HttpFetchRequest(page, Asker.NoSource, EgressPurpose.Preflight, null, null, CanonicalizerOptions.Default, robots.For(Asker.NoSource)), Ct);
 
         var ok = result.ShouldBeOfType<HttpFetchResult.Ok>(result.ToString());
         await ok.Body.DisposeAsync();
-        (await robots.GetAsync(page, Ct)).Status.ShouldBe(RobotsStatus.Ok);
+        (await robots.GetAsync(page, Asker.NoSource, Ct)).Status.ShouldBe(RobotsStatus.Ok);
     }
 
     /// <summary>
@@ -99,19 +100,19 @@ public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : Dat
                 sp.GetRequiredService<IOptions<CrawlOptions>>(), _clock, sp.GetRequiredService<ILogger<PlatformCrawlSettingsSource>>())));
         }, new Dictionary<string, string?> { ["Crawl:AllowedPrivateRanges"] = "127.0.0.1/32", ["Crawl:LearnSiteProfiles"] = "false" }, _logs, engine: true);
         var guard = worker.Services.GetRequiredService<IEgressGuard>();
-        await Commands.WaitUntilAsync(() => Task.FromResult(Allows(guard, new Uri($"http://{TestSite.Host}:{SentinelPort}/"))), TimeSpan.FromSeconds(60));
+        await Commands.WaitUntilAsync(() => AllowsAsync(guard, new Uri($"http://{TestSite.Host}:{SentinelPort}/")), TimeSpan.FromSeconds(60));
         return worker;
     }
 
     /// <summary>Moves the settings source's clock on by one refresh interval at a time until <paramref name="condition"/> holds.</summary>
-    private Task RefreshUntilAsync(Func<bool> condition) =>
+    private Task RefreshUntilAsync(Func<Task<bool>> condition) =>
         Commands.WaitUntilAsync(() =>
         {
             _clock.Advance(PlatformCrawlSettingsSource.RefreshInterval);
-            return Task.FromResult(condition());
+            return condition();
         }, TimeSpan.FromSeconds(60));
 
-    private static bool Allows(IEgressGuard guard, Uri url) => guard.CheckUrl(url, EgressPurpose.Fetch).IsAllowed;
+    private static async Task<bool> AllowsAsync(IEgressGuard guard, Uri url) => (await guard.CheckAsync(url, EgressPurpose.Fetch, Asker.NoSource, Ct)).IsAllowed;
 
     private async Task SetCrawlAsync(string crawl)
     {

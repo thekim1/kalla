@@ -168,7 +168,7 @@ public sealed class CrawlPathScopeTests : IAsyncLifetime
         Done(results, path).Outcome.ShouldBeOfType<FetchOutcome.Content>();
 
     private static CrawlRunContext Context(System.Text.Json.JsonElement settings) =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
 
     /// <summary>A rig whose test host has a verified Sitevision identity rule (the umea.se profile's).</summary>
     private CrawlRig Rig(InMemoryCrawlHostStore? hosts = null)

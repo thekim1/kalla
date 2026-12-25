@@ -419,6 +419,75 @@ export interface ClosedSource {
   closedBy: string
   /** The name the audit log recorded; null when it has none. */
   closedByName: string | null
+  approval: SourceApproval
+}
+
+/**
+ * Where a platform administrator's approval of a website that isn't open to everyone stands: `waiting` for the first one, `changed`: for a
+ * new one, since the source is another than the approved one, `approved`, `ended`, or `withheld`: the pages are out of the answers.
+ */
+export type SourceApprovalState = 'waiting' | 'changed' | 'approved' | 'ended' | 'withheld'
+
+export interface SourceApproval {
+  state: SourceApprovalState
+  /** The source's websites now, and those of them that no approval covers. */
+  hosts: string[]
+  newHosts: string[]
+  method: string
+  approvedAt: IsoDateTime | null
+  approvedBy: string | null
+  approvedByName: string | null
+  until: IsoDateTime | null
+  /** When the pages leave, or left, the answers: 90 days after the end, or after the mark while nobody has approved it, or when they were taken out. */
+  withheldFrom: IsoDateTime | null
+  /** Set when a platform administrator took the pages out of the answers. */
+  withheldAt: IsoDateTime | null
+  withheldBy: string | null
+  withheldByName: string | null
+  /** Set when a platform administrator ended it before its time. */
+  endedAt: IsoDateTime | null
+  endedBy: string | null
+  endedByName: string | null
+  /** Given by whoever marked the source. */
+  own: boolean
+}
+
+/** A source that would stop fetching a website that is approved for another. */
+export interface ReservedHostConflict {
+  host: string
+  sourceId: string
+  sourceName: string
+  collectionId: string
+  collectionName: string
+  departmentName: string
+  pages: number
+  /** Its pages of the website are public already. */
+  public: boolean
+}
+
+/** `GET /api/sources/{id}/approval`: what a platform administrator would approve now. */
+export interface SourceApprovalReview {
+  sourceId: string
+  version: string
+  hosts: string[]
+  newHosts: string[]
+  method: string
+  readers: SourceReaders
+  ownerAgreedBy: string
+  ownerAgreedOn: string
+  until: IsoDateTime
+  own: boolean
+  conflicts: ReservedHostConflict[]
+  /** Sent back to confirm exactly these conflicts; null without any. */
+  conflictToken: string | null
+}
+
+export interface SourceApprove {
+  version: string
+  checked: boolean
+  ownerAgreedBy: string
+  ownerAgreedOn: string
+  conflictToken: string | null
 }
 
 /** A knowledge base with a website that isn't open to everyone. */
@@ -678,6 +747,8 @@ export interface Source extends SourceSummary {
   closed?: ClosedSource | null
   /** Documents still stored with the information class the source had before; absent or 0: none. */
   documentsAtOldLevel?: number
+  /** Its websites that belong to another source because they aren't open to everyone: they are no longer fetched for this one. */
+  skippedHosts?: string[]
 }
 
 /**
@@ -987,7 +1058,8 @@ export interface CoverageProposal {
 /** `GET /api/evaluation-runs/{id}/results`: one question's rank in the run and in the compared run. */
 export interface EvaluationResult {
   questionId: string
-  question: string
+  /** Null: generated from a document that is out of the answers. */
+  question: string | null
   layer: 'generated' | 'human' | string
   rank: number | null
   previousRank: number | null
@@ -1002,12 +1074,15 @@ export interface EvaluationQuestion {
   id: string
   layer: 'generated' | 'human' | string
   state: 'active' | 'stale' | 'retired' | string
-  question: string
+  /** Null for a generated question that is `withheld`: it was made from the document. */
+  question: string | null
   expectedAnswer: string | null
   expectedDocumentIds: string[]
   origin: string | null
   createdBy: string | null
   retiredAt: IsoDateTime | null
+  /** Its document is out of the answers: the expected answer is left out. */
+  withheld?: boolean
 }
 
 export interface EvaluationQuestionInput {
@@ -1645,6 +1720,8 @@ export interface TestResult {
   expectedDocument: ExpectedDocument | null
   expectedPhrase: string | null
   expectedBehaviour: string | null
+  /** The run could use pages that are out of the answers now, or have been deleted: its answers are left out. */
+  withheld?: boolean
 }
 
 export interface TestRunReport {

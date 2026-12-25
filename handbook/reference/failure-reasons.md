@@ -353,6 +353,14 @@ The failure reason `gateway.unavailable` is shown as “The AI gateway is busy r
 
 The failure reason `gateway.unreachable` is shown as “The AI gateway could not be reached. It is tried again later.”
 
+## host.not_approved
+
+The failure reason `host.not_approved` is shown as “The website isn’t open to everyone, and no approval in force covers the address for this source, so it was not fetched.”
+
+## host.reserved
+
+The failure reason `host.reserved` is shown as “The address belongs to a website that isn’t open to everyone and that is approved for another source, so it was skipped. What was fetched from it earlier is kept.”
+
 ## http.200
 
 The failure reason `http.200` is shown as “The address answers.”
@@ -785,6 +793,14 @@ The failure reason `sitemap.truncated` is shown as “The sitemap was too long; 
 
 The failure reason `sitemap.unavailable` is shown as “The sitemap could not be fetched; pages are found through links. Check its address under Sitemaps.”
 
+## source.approval_unread
+
+The failure reason `source.approval_unread` is shown as “The website has just been approved. The fetching starts in a moment.”
+
+## source.not_approved
+
+The failure reason `source.not_approved` is shown as “The website isn’t open to everyone, and no approval of it is in force. Nothing is fetched until a platform administrator approves it.”
+
 ## source.paused
 
 The failure reason `source.paused` is shown as “The source is paused. Resume it first.”
@@ -796,6 +812,10 @@ The failure reason `source.reclassified` is shown as “The source has got anoth
 ## source.unknown
 
 The failure reason `source.unknown` is shown as “The source does not exist.”
+
+## source.withheld
+
+The failure reason `source.withheld` is shown as “The pages of the website are out of the answers, so no preview is made of them until a platform administrator approves the website.”
 
 ## sync.invalid_payload
 

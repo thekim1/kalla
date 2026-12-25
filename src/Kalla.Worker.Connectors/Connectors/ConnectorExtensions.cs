@@ -55,6 +55,10 @@ public static class ConnectorExtensions
         builder.Services.TryAddSingleton<IConnectorCheckpointStore, PostgresConnectorCheckpointStore>();
         builder.Services.TryAddSingleton<ISiteProfileReader, PostgresSiteProfileReader>();
         builder.Services.TryAddSingleton<LastmodReliability>();
+        // The closed sources' hosts, read with the config version before it is confirmed.
+        builder.Services.TryAddSingleton<HostReservationSource>();
+        builder.Services.TryAddSingleton<IHostReservationSource>(sp => sp.GetRequiredService<HostReservationSource>());
+        builder.Services.AddSingleton<Infrastructure.Config.IConfigChangeHandler>(sp => sp.GetRequiredService<HostReservationSource>());
         builder.Services.TryAddSingleton<IEgressGuard, EgressGuard>();
         builder.Services.TryAddSingleton(sp => new CrawlHttpClient(sp.GetRequiredService<IEgressGuard>()));
         // HttpFetcher and RenderFetchers take the internal egress types, so their constructors are internal and they are built here.

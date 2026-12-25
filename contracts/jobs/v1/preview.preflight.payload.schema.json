@@ -13,6 +13,14 @@
       "format": "uuid",
       "description": "The collection the source would be in."
     },
+    "sourceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The saved source whose settings are checked; absent for a new one. The addresses are asked for it: the hosts of a website that isn't open to everyone are asked only for a source that is approved for them."
+    },
     "sourceType": {
       "type": "string",
       "enum": [

@@ -109,7 +109,8 @@ public static class KnowledgeExtensions
         services.AddSingleton<IDocumentContentReader, EnvelopeContentReader>(); // needs IBlobEnvelope (AddRagBlobStore + AddRagBlobEnvelope)
         services.AddSingleton(sp => new KnowledgeService(sp.GetRequiredService<IPolicySnapshotSource>(), sp.GetRequiredService<IAccessPolicy>(),
             sp.GetRequiredService<RetrievalEngine>(), sp.GetRequiredService<PostgresHydrator>(), sp.GetRequiredService<GatewayQueryEmbedder>(),
-            sp.GetRequiredService<RetrievalCounter>(), Pool(sp), sp.GetRequiredService<IDownloadLinks>(), sp.GetRequiredService<ILogger<KnowledgeService>>(),
+            sp.GetRequiredService<RetrievalCounter>(), Pool(sp), sp.GetRequiredService<IDownloadLinks>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<KnowledgeService>>(),
             neighbourRadius));
         return builder;
     }

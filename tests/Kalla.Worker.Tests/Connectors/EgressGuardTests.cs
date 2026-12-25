@@ -1,4 +1,5 @@
 using System.Net;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Urls;
 
@@ -167,12 +168,12 @@ public sealed class EgressGuardTests : IDisposable
     [InlineData("http://[::ffff:169.254.169.254]/", EgressGuard.PrivateAddress)]
     [InlineData("https://blocked.example/", EgressGuard.BlockedHost)]
     [InlineData("https://www.Blocked.Example/", EgressGuard.BlockedHost)]
-    public void Checks_urls_before_any_lookup(string url, string reason)
+    public async Task Checks_urls_before_any_lookup(string url, string reason)
     {
         var policy = new FixedEgressPolicy();
         policy.Blocked.Add("blocked.example");
 
-        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, policy).CheckUrl(new Uri(url), EgressPurpose.Fetch).Reason.ShouldBe(reason);
+        (await ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, policy).CheckAsync(new Uri(url), EgressPurpose.Fetch, Asker.NoSource, TestContext.Current.CancellationToken)).Reason.ShouldBe(reason);
     }
 
     [Theory]
@@ -183,20 +184,20 @@ public sealed class EgressGuardTests : IDisposable
     [InlineData("http://0x7f.0.0.1/")]
     [InlineData("http://0251.0376.0251.0376/")]
     [InlineData("http://2852039166/")]
-    public void Integer_ip_spellings_are_blocked(string url)
+    public async Task Integer_ip_spellings_are_blocked(string url)
     {
         var canonical = UrlCanonicalizer.Canonicalize(url).ToUri();
 
-        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckUrl(canonical, EgressPurpose.Fetch).Reason.ShouldBe(EgressGuard.PrivateAddress);
+        (await ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckAsync(canonical, EgressPurpose.Fetch, Asker.NoSource, TestContext.Current.CancellationToken)).Reason.ShouldBe(EgressGuard.PrivateAddress);
     }
 
     [Fact]
-    public void An_extra_port_from_the_policy_is_allowed() =>
-        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, new FixedEgressPolicy(8443))
-            .CheckUrl(new Uri("https://example.org:8443/"), EgressPurpose.Fetch).IsAllowed.ShouldBeTrue();
+    public async Task An_extra_port_from_the_policy_is_allowed() =>
+        (await ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, new FixedEgressPolicy(8443))
+            .CheckAsync(new Uri("https://example.org:8443/"), EgressPurpose.Fetch, Asker.NoSource, TestContext.Current.CancellationToken)).IsAllowed.ShouldBeTrue();
 
     [Fact]
-    public void Idn_homographs_are_judged_in_their_own_a_label()
+    public async Task Idn_homographs_are_judged_in_their_own_a_label()
     {
         // "umeа.se" with a Cyrillic а is another host; a block on umea.se does not cover it, nor does the homograph unblock it.
         var policy = new FixedEgressPolicy();
@@ -205,7 +206,7 @@ public sealed class EgressGuardTests : IDisposable
         var homograph = UrlCanonicalizer.Canonicalize("https://umeа.se/").ToUri();
 
         homograph.Host.ShouldBe("xn--ume-8cd.se");
-        guard.CheckUrl(homograph, EgressPurpose.Fetch).Reason.ShouldBe(EgressGuard.BlockedHost);
-        guard.CheckUrl(new Uri("https://umea.se/"), EgressPurpose.Fetch).IsAllowed.ShouldBeTrue();
+        (await guard.CheckAsync(homograph, EgressPurpose.Fetch, Asker.NoSource, TestContext.Current.CancellationToken)).Reason.ShouldBe(EgressGuard.BlockedHost);
+        (await guard.CheckAsync(new Uri("https://umea.se/"), EgressPurpose.Fetch, Asker.NoSource, TestContext.Current.CancellationToken)).IsAllowed.ShouldBeTrue();
     }
 }

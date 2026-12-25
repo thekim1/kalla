@@ -998,7 +998,7 @@ test('the tool server pages pass axe in the three themes and at three widths, an
   }
 })
 
-test('a website that isn’t open to everyone: added with its answers, refused as Public, and MCP allowed by a platform admin, with axe', async ({ page, browser }) => {
+test('a website that isn’t open to everyone: added with its answers, refused as Public, approved and ended by a platform admin, and MCP allowed, with axe', async ({ page, browser }) => {
   await login(page, 'rag-department-admin')
   const departments = await getJson(page, '/api/organisation/departments')
   const name = `Personalsidor ${Date.now()}`
@@ -1006,21 +1006,30 @@ test('a website that isn’t open to everyone: added with its answers, refused a
   const noOverflow = async (label: string) =>
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), `${label}: sideways scrolling`).toBe(false)
 
+  // A host of its own that no address leads to: once it is approved, no other source can fetch it.
+  const host = `personal-${Date.now()}.example`
+  const other = await (await post(page, '/api/collections', { name: `Webben ${Date.now()}`, departmentId: (departments.items ?? departments)[0].id, classification: 'public' })).json()
+  const list = (urls: string[]) => ({ type: 'url-list', name: 'Webbsidor', classification: 'public', settings: { urls } })
+  const web = await (await post(page, `/api/collections/${other.id}/sources`, list([`${fixtureSiteUrl}/webbplats/`, `https://www.${host}/gammal`]))).json()
+
   await ready(page, `/collections/${created.id}?tab=content`)
   await page.getByRole('main').getByRole('button', { name: 'Add source' }).click()
   const drawer = page.getByRole('dialog', { name: 'Add source' })
   await drawer.getByRole('radio', { name: /^Address list/ }).check()
   await drawer.getByRole('textbox', { name: 'Name of the source' }).fill('Personalsidor')
-  await drawer.getByRole('textbox', { name: 'Addresses' }).fill(`${fixtureSiteUrl}/webbplats/`)
+  await drawer.getByRole('textbox', { name: 'Addresses' }).fill(`https://${host}/`)
+  await expect(drawer.getByTestId('check')).toBeVisible()
   await drawer.getByRole('radio', { name: /^No, not everyone can open it/ }).check()
+  await expect(drawer.getByTestId('closed-later')).toBeVisible()
+  await expect(drawer.getByTestId('check'), 'nothing is fetched before the approval').toHaveCount(0)
   for (const answer of [/^Some departments or groups/, /^It differs from page to page/]) {
     await drawer.getByRole('radio', { name: answer }).check()
     await expect(drawer.getByTestId('readers-refused')).toBeVisible()
-    await expect(drawer.getByRole('button', { name: 'Save and fetch' })).toHaveAttribute('aria-disabled', 'true')
+    await expect(drawer.getByRole('button', { name: 'Save', exact: true })).toHaveAttribute('aria-disabled', 'true')
   }
   await scan(page, 'add source: a refused answer')
   await drawer.getByRole('radio', { name: 'Everyone who works here' }).check()
-  await drawer.getByRole('button', { name: 'Save and fetch' }).click()
+  await drawer.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(drawer.getByText('Tick the box to confirm.')).toHaveCount(2)
   for (const theme of themes) {
     await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
@@ -1037,11 +1046,18 @@ test('a website that isn’t open to everyone: added with its answers, refused a
   await drawer.getByRole('textbox', { name: 'Agreed by' }).fill('Webbredaktionen')
   await drawer.getByLabel('Date').fill('2026-12-01')
   await expect(drawer.getByText(/Tick the box|Enter who agreed|Enter the date/), 'an answer given has no error left').toHaveCount(0)
-  await drawer.getByRole('button', { name: 'Save and fetch' }).press('Enter')
+  await drawer.getByRole('button', { name: 'Save', exact: true }).press('Enter')
   await expect(drawer).toBeHidden()
   await expect(page.locator('#page-title')).toHaveText('Personalsidor')
   await expect(page.getByRole('main').getByText('Webbredaktionen, 1 Dec 2026')).toBeVisible()
-  await scan(page, 'a source that isn’t open to everyone')
+  await expect(page.getByTestId('approval-state')).toContainText('Waits for approval')
+  await expect(page.getByTestId('approval-ask')).toBeVisible()
+  await expect(page.getByTestId('sync')).toHaveCount(0)
+  await scan(page, 'a source that waits for its approval')
+  const sourceUrl = new URL(page.url()).pathname
+  const id = sourceUrl.split('/').pop()!
+  const early = await post(page, `/api/sources/${id}/sync`, {})
+  expect([early.status(), (await early.json()).code]).toEqual([409, 'closed_not_approved'])
 
   // Neither the page nor the API lowers it.
   const now = await getJson(page, `/api/collections/${created.id}`)
@@ -1065,6 +1081,76 @@ test('a website that isn’t open to everyone: added with its answers, refused a
     await dialog.getByRole('button', { name: 'Allow MCP clients' }).click()
     await expect(platform.getByRole('button', { name: 'Stop MCP clients' })).toBeVisible()
     await scan(platform, 'MCP clients allowed')
+
+    // Home says that it waits; the approval names the source that would stop, and takes its confirmation by keyboard.
+    await ready(platform, '/')
+    await expect(platform.getByText(/Waits for a platform administrator’s approval.*Personalsidor/)).toBeVisible()
+    await ready(platform, sourceUrl)
+    await platform.getByTestId('approve').press('Enter')
+    const approve = platform.getByRole('dialog', { name: 'Approve the website' })
+    await expect(approve.getByTestId('conflicts')).toContainText(new RegExp(`Webbsidor in Webben .*: ${host}`))
+    await approve.getByTestId('save-approval').press('Enter')
+    await expect(approve.getByText('Tick the box to confirm.')).toHaveCount(2)
+    for (const theme of themes) {
+      await platform.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
+      for (const width of [1280, 320]) {
+        await platform.setViewportSize({ width, height: 900 })
+        await scan(platform, `approve the website, ${theme} ${width}px`)
+        expect.soft(await platform.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), `approve, ${theme} ${width}px: sideways scrolling`).toBe(false)
+      }
+    }
+    await platform.setViewportSize({ width: 1280, height: 900 })
+    await approve.getByRole('checkbox', { name: 'These sources stop fetching the website.' }).press('Space')
+    await approve.getByRole('checkbox', { name: /^I have checked the websites/ }).press('Space')
+    await approve.getByTestId('save-approval').press('Enter')
+    await expect(approve).toBeHidden()
+    await expect(platform.getByTestId('approval-state')).toContainText('Approved')
+    await scan(platform, 'an approved website')
+
+    // The other source says what it no longer fetches, on its page and on Home, and nobody adds the website as an open one.
+    await ready(page, `/sources/${web.id}`)
+    await expect(page.getByTestId('skipped-hosts')).toContainText(`www.${host}`)
+    await scan(page, 'a source that skips a reserved website')
+    await ready(page, '/')
+    await expect(page.getByText(new RegExp(`No longer fetches www\\.${host}`))).toBeVisible()
+    const taken = await post(page, `/api/collections/${other.id}/sources`, list([`https://${host}/ny`]))
+    expect([taken.status(), (await taken.json()).code]).toEqual([409, 'host_reserved'])
+
+    // Its department's administrator previews it; the address leads nowhere here, and the drawer says so.
+    await ready(page, sourceUrl)
+    await expect(page.getByTestId('approve')).toHaveCount(0)
+    await page.getByTestId('check-website').press('Enter')
+    const preview = page.getByRole('dialog', { name: 'Preview pages' })
+    await scan(page, 'preview pages of an approved website')
+    await preview.getByTestId('run-check').press('Enter')
+    await expect(preview.getByRole('region', { name: 'Result of the preview' })).not.toBeEmpty({ timeout: 60_000 })
+    await page.keyboard.press('Escape')
+
+    await platform.getByTestId('end-approval').press('Enter')
+    const end = platform.getByRole('dialog', { name: 'End the approval of this website?' })
+    const atOnce = end.getByRole('checkbox', { name: /^Take the pages out of the answers at once/ })
+    await expect(atOnce).not.toBeChecked()
+    await atOnce.press('Space')
+    await expect(end).toContainText('and the pages leave every answer')
+    await scan(platform, 'end the approval, and the answers at once')
+    await atOnce.press('Space')
+    await end.getByRole('button', { name: 'End the approval' }).press('Enter')
+    await expect(platform.getByTestId('approval-state')).toContainText('Approval ended')
+    await expect(platform.getByTestId('approval-lead')).toContainText('so nothing is fetched')
+    await expect(platform.getByTestId('next-run')).toHaveText('None: the website isn’t approved')
+    await scan(platform, 'an approval that has ended')
+
+    // Taken out afterwards, by keyboard: Home and the page say it, and only a new approval brings the pages back.
+    await platform.getByTestId('withhold').press('Enter')
+    const withhold = platform.getByRole('dialog', { name: 'Take the pages of this website out of the answers?' })
+    await scan(platform, 'take the pages out of the answers')
+    await withhold.getByRole('button', { name: 'Take the pages out' }).press('Enter')
+    await expect(platform.getByTestId('approval-state')).toContainText('Out of the answers')
+    await expect(platform.getByTestId('withheld-by')).toBeVisible()
+    await expect(platform.getByTestId('withhold')).toHaveCount(0)
+    await scan(platform, 'pages out of the answers')
+    await ready(page, '/')
+    await expect(page.getByText(/and the pages left the answers on .*Personalsidor/)).toBeVisible()
   } finally {
     await context.close()
   }

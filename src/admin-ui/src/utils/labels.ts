@@ -1,4 +1,4 @@
-import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceReaders, SourceType } from '@/api/types'
+import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceApprovalState, SourceReaders, SourceType } from '@/api/types'
 import { formatDecimal, formatNumber } from './format'
 
 /**
@@ -421,6 +421,24 @@ export const ATTENTION = {
     source_failing: (d: Record<string, string>, name: string) => `The last ${d.failed ?? '3'} fetches failed: ${name} in ${d.collectionName ?? ''}`,
     source_incomplete: (d: Record<string, string>, name: string) =>
       `The last ${d.runs ?? '3'} crawls did not reach the whole site, so nothing is removed: ${name} in ${d.collectionName ?? ''}`,
+    /** The approval of a website that isn't open to everyone; `until` and `withheldFrom` arrive formatted for reading (NeedsAttention). */
+    closed_waiting: (d: Record<string, string>, name: string) =>
+      d.state === 'changed'
+        ? `Waits for a new approval, and is not fetched until then: ${name} in ${d.collectionName ?? ''}`
+        : d.state === 'withheld'
+          ? `Waits for a platform administrator’s approval. Its pages left the answers on ${d.withheldFrom ?? '?'}: ${name} in ${d.collectionName ?? ''}`
+          : `Waits for a platform administrator’s approval, and is not fetched until then. The pages it has leave the answers on ${d.withheldFrom ?? '?'}: ${name} in ${d.collectionName ?? ''}`,
+    closed_ending: (d: Record<string, string>, name: string) =>
+      `The approval ends on ${d.until ?? '?'}, and the fetching with it: ${name} in ${d.collectionName ?? ''}`,
+    closed_ended: (d: Record<string, string>, name: string) =>
+      d.state === 'withheld'
+        ? `The approval ended on ${d.until ?? '?'}, and the pages left the answers on ${d.withheldFrom ?? '?'}: ${name} in ${d.collectionName ?? ''}`
+        : `The approval ended on ${d.until ?? '?'}, so nothing is fetched. The pages leave the answers on ${d.withheldFrom ?? '?'}: ${name} in ${d.collectionName ?? ''}`,
+    /** A source whose addresses, or some of them, belong to such a website of another source. */
+    host_reserved: (d: Record<string, string>, name: string) =>
+      d.hosts
+        ? `No longer fetches ${d.hosts}, which belongs to a website that isn’t open to everyone: ${name} in ${d.collectionName ?? ''}`
+        : `Skipped ${d.pages === '1' ? '1 address' : `${d.pages ?? '?'} addresses`} of a website that isn’t open to everyone: ${name} in ${d.collectionName ?? ''}`,
     feedback_import_failing: (d: Record<string, string>, name: string) => `Feedback import has failed ${d.failed ?? '4'} times in a row: ${name}`,
     sync_failing: (d: Record<string, string>, name: string) =>
       `The ${name === 'models' ? 'model' : 'organisation'} sync with the AI gateway has failed ${d.failures ?? '3'} times in a row`,
@@ -747,6 +765,7 @@ export const CLOSED = {
     `${app} doesn’t tell Källa who is asking. Everyone who can open ${app} can get answers from ${hosts}, which isn’t open to everyone.`,
   /** The badge on the source, its knowledge base and the lists. */
   badge: 'Not open to everyone',
+  checkLater: 'The website is not checked or fetched yet. A platform administrator approves it first. After that you can preview it on the source’s page.',
   confirmRequired: 'Tick the box to confirm.',
   confirmTitle: 'Confirm, once',
   confirmed: 'Confirmed by',
@@ -757,7 +776,7 @@ export const CLOSED = {
   levelStays: 'Some of the content comes from a website that isn’t open to everyone, so the information class can only be raised.',
   manageOnly: 'Only a department administrator can add a website that isn’t open to everyone.',
   mark: 'Mark as not open to everyone',
-  markLead: 'Use this when the website needs a sign-in, or lets in only some networks or servers.',
+  markLead: 'Use this when the website needs a sign-in, or lets in only some networks or servers. The source is then not fetched until a platform administrator approves the website. If nobody has within 90 days, its pages leave the answers.',
   markTitle: 'The website isn’t open to everyone',
   marked: 'The source is marked as not open to everyone.',
   mcpAllow: 'Allow MCP clients',
@@ -789,11 +808,77 @@ export const CLOSED = {
   readersRequired: 'Choose who can read the pages.',
   readersTitle: 'Who can read the pages',
   removing: 'The source is deleted. The rules for a website that isn’t open to everyone hold until its pages have been removed, about two weeks after the delete.',
+  save: 'Save',
+  savedWaiting: (name: string) => `${name} has been added. It is fetched when a platform administrator has approved the website.`,
   sharedAll: (hosts: string) => `Shared with the whole organisation. Some of the pages come from ${hosts}, which isn’t open to everyone.`,
   sharedSelected: (hosts: string) => `Shared with other departments. Some of the pages come from ${hosts}, which isn’t open to everyone.`,
   stays: 'This can’t be taken back. The source and its knowledge base can’t be public, and MCP clients can’t search the knowledge base until a platform administrator allows it.',
   yes: 'Yes, anyone can open it',
   yesHint: 'Also people who don’t work here, without signing in.',
+} as const
+
+/** The approval of a website that isn't open to everyone: its card on the source, and the drawer where a platform administrator gives it. */
+export const APPROVAL = {
+  approve: 'Approve…',
+  approveAction: 'Approve for 12 months',
+  approveLead: (until: string) => `Källa may then fetch the pages of these websites until ${until}. No other source can fetch them.`,
+  approveTitle: 'Approve the website',
+  approved: (until: string) => `Källa may fetch this website until ${until}.`,
+  approvedBy: 'Approved by',
+  approvedNotice: 'The website is approved.',
+  ask: 'Ask a platform administrator to approve it.',
+  changed: (hosts: string, leaves: string) => `${hosts} has been added since the website was approved. Nothing is fetched for this source until a platform administrator approves it again. The pages it already has go on answering until ${leaves}.`,
+  check: 'Preview pages',
+  checkAddresses: 'Addresses to preview',
+  checkHint: 'One per line, at most 5.',
+  checkInvalid: 'Enter one to five addresses that start with http:// or https://.',
+  checkLead: 'See what Källa reads on the website. Previews of a website that isn’t open to everyone are for administrators of the department, and each is written to the audit log.',
+  checked: 'I have checked the websites, who can read the pages, and that the owner agrees.',
+  conflict: (host: string, source: string, collection: string, department: string) => `${source} in ${collection}, ${department}: ${host}`,
+  conflictsConfirm: 'These sources stop fetching the website.',
+  conflictsHint: 'The pages they already have stay and go on answering. Their administrators see it on Home and decide what to do with the pages.',
+  conflictsTitle: 'Other sources fetch the website today',
+  end: 'End the approval',
+  endConsequence: 'The fetching stops at once, also a run that is going. The pages go on answering for 90 days. After that they answer again only when a platform administrator has approved the website again.',
+  endConsequenceNow: 'The fetching stops at once, also a run that is going, and the pages leave every answer. They answer again only when a platform administrator has approved the website again.',
+  endTitle: 'End the approval of this website?',
+  ended: (on: string, leaves: string) => `The approval ended on ${on}, so nothing is fetched. The pages go on answering until ${leaves}. After that they answer again only when a platform administrator has approved the website again.`,
+  endedBy: 'Ended by',
+  endedNotice: 'The approval has ended.',
+  ending: (until: string) => `The approval ends on ${until}. The fetching then stops, unless a platform administrator renews it before.`,
+  endingBadge: 'Ends soon',
+  hosts: 'Websites',
+  method: 'How Källa gets in',
+  methods: { 'server-address': 'The website lets in the address of Källa’s server' } as Record<string, string>,
+  newHosts: 'Not approved before',
+  own: 'By the same person who marked the source.',
+  ownHint: 'You marked this source yourself. The source’s page and the audit log will say that the approval is your own.',
+  publicConflict: (host: string, collection: string, department: string, pages: string, n: number) =>
+    `${collection}, ${department}, has ${pages} ${n === 1 ? 'page' : 'pages'} from ${host}.`,
+  publicHint: 'Anyone can already get answers from them. Approving the website doesn’t change that. Ask the department to remove the pages.',
+  publicTitle: 'Pages from the website are already public',
+  renew: 'Renew the approval…',
+  reserved: 'No other source can fetch these websites. Another source can again when this source has been deleted, or the website taken out of it, and the last page has been removed, about two weeks later.',
+  states: {
+    waiting: 'Waits for approval',
+    changed: 'Waits for a new approval',
+    approved: 'Approved',
+    ended: 'Approval ended',
+    withheld: 'Out of the answers',
+  } as Record<SourceApprovalState, string>,
+  title: 'Approval',
+  waiting: (leaves: string) => `Nothing is fetched from this website until a platform administrator approves it. Pages that the source already has go on answering until ${leaves}. After that they answer again only when the website has been approved.`,
+  withheld: (on: string, left: string) => `The approval ended on ${on}, and the pages left every answer on ${left}. They are kept: when a platform administrator approves the website again they answer at once, without being fetched again.`,
+  withheldBy: 'Taken out of the answers by',
+  withheldNever: (left: string) => `Nobody approved the website within 90 days, so its pages left every answer on ${left}. They are kept: when a platform administrator approves the website they answer at once, without being fetched again.`,
+  withheldNow: (left: string) => `A platform administrator took the pages out of every answer on ${left}. They are kept: when a platform administrator approves the website again they answer at once, without being fetched again.`,
+  withhold: 'Take the pages out of the answers…',
+  withholdAction: 'Take the pages out',
+  withholdConsequence: 'No search, assistant, MCP client or link gives the pages any more. They are kept, and answer again only when a platform administrator approves the website.',
+  withholdHint: 'For example when the website’s owner no longer agrees. Only a new approval takes it back.',
+  withholdNotice: 'The pages are out of the answers.',
+  withholdNow: 'Take the pages out of the answers at once',
+  withholdTitle: 'Take the pages of this website out of the answers?',
 } as const
 
 /** Sharing levels in plain words (admin design §3.2, §5.5.2). */
@@ -1344,7 +1429,7 @@ export const PII_DECISION = {
 /** Edit source (admin design §5.5.3, V25). */
 export const SOURCE_EDIT = {
   archived: 'archived',
-  closedHosts: 'The source gets another website, and it isn’t open to everyone. Make sure that everyone who works here can read it and that its owner has agreed. MCP clients can’t search the knowledge base until a platform administrator allows it again.',
+  closedHosts: 'The source gets another website, and it isn’t open to everyone. Make sure that everyone who works here can read it and that its owner has agreed. Nothing is fetched for the source until a platform administrator has approved it again. MCP clients can’t search the knowledge base until a platform administrator allows it again.',
   demote: 'Demote',
   demoteHint: 'One pattern per line, for example www.example.org/building/**/archive/**, and after a space a factor between 0 and 1 (without a factor: 0,5). Results from those pages rank lower.',
   demoteInvalid: 'Enter one pattern per line, optionally followed by a factor between 0 and 1, for example 0,5.',
@@ -2209,9 +2294,11 @@ export const SOURCE_PAGE = {
   maxPages: 'Maximum number of pages',
   more: 'Show more',
   nextRun: 'Next scheduled fetch',
+  nextRunApproval: 'None: the website isn’t approved',
   nextRunDue: 'Due now',
   nextRunPaused: 'None: the source is paused',
   noRuns: 'No run yet. Choose Fetch now.',
+  noRunsApproval: 'No run yet. The website is fetched when it has been approved.',
   /** Documents the source's new information class has not reached yet; the count goes down as they are fetched or processed again. */
   oldLevel: (n: number, level: string) =>
     `${formatNumber(n)} ${n === 1 ? 'document is' : 'documents are'} still stored with the information class the source had before. ${n === 1 ? 'It is' : 'They are'} fetched again and stored as ${level}. A page that the website no longer has is removed instead.`,
@@ -2254,6 +2341,8 @@ export const SOURCE_PAGE = {
   scheduleDefault: (schedule: string) => `${schedule} (the platform default)`,
   settings: 'Settings',
   sitemaps: 'Sitemaps',
+  /** The websites of the source that are approved for another one. */
+  skippedHosts: (hosts: string) => `${hosts} belongs to a website that isn’t open to everyone, so this source no longer fetches it. The pages it already has stay and go on answering. Take the website out of the source’s addresses to remove them, or ask a platform administrator.`,
   startAddresses: 'Start addresses',
   started: 'Started',
   state: 'State',
@@ -2513,6 +2602,7 @@ export const ASSISTANT_TESTS = {
   started: 'The test questions are running. The report shows here when they are done.',
   summary: (questions: number, asExpected: number) => `${questions} test questions · ${asExpected} as expected`,
   verdicts: { pass: 'The judge: as expected', fail: 'The judge: not as expected', unsure: 'The judge: unsure' } as Record<string, string>,
+  withheld: 'Not shown: the run could use pages that are out of the answers now, or have been deleted.',
   worse: 'Worse than before',
 } as const
 
@@ -2805,11 +2895,11 @@ export const EVALUATION = {
   deletedDocument: 'Deleted document',
   deletedNotice: (n: number) =>
     n === 1
-      ? '1 question expects a document that was deleted. It is left out of the evaluation until you choose another document or remove it.'
-      : `${n} questions expect a document that was deleted. They are left out of the evaluation until you choose another document or remove them.`,
+      ? '1 question expects a document that was deleted or is out of the answers. It is left out of the evaluation until the document is back, or you choose another one or remove the question.'
+      : `${n} questions expect a document that was deleted or is out of the answers. They are left out of the evaluation until the document is back, or you choose another one or remove the question.`,
   documentDeleted: 'Its expected document was deleted',
   documentGone: (n: number) =>
-    n === 1 ? '1 question left out: its document was deleted' : `${n} questions left out: their documents were deleted`,
+    n === 1 ? '1 question left out: its document was deleted or is out of the answers' : `${n} questions left out: their documents were deleted or are out of the answers`,
   documentSearch: 'Search documents by title',
   edit: 'Edit',
   editGenerated: 'A generated question that you edit becomes a question from your organisation.',
@@ -2900,6 +2990,8 @@ export const EVALUATION = {
   unanswerableNotFound: 'Unrelated questions answered “found nothing”',
   unfinished: 'running',
   useProposal: 'Use in Tune the search',
+  withheldAnswer: 'The expected answer is not shown, and the question can’t be changed: its document is out of the answers.',
+  withheldQuestion: 'Not shown: its document is out of the answers, or has been deleted.',
   worse: (n: number) => `Questions that got worse (${n})`,
 } as const
 
@@ -3097,10 +3189,13 @@ export const AUDIT_EVENTS = {
   'siteprofile.site-profile.edit': 'Site profile changed',
   'siteprofile.site-profile.reject': 'Site profile proposal rejected',
   'siteprofile.site-profile.rollback': 'Site profile rolled back',
+  'source.approve': 'Website that isn’t open to everyone approved',
   'source.close': 'Source marked as not open to everyone',
   'source.create': 'Source added',
   'source.delete': 'Source deleted',
+  'source.end-approval': 'Approval of a website that isn’t open to everyone ended',
   'source.pause': 'Source paused',
+  'source.preview.view': 'Preview of a website that isn’t open to everyone read',
   'source.release-hold': 'Held documents released',
   'source.resume': 'Source resumed',
   'source.retry-failed': 'Failed pages fetched again',
@@ -3108,6 +3203,7 @@ export const AUDIT_EVENTS = {
   'source.update': 'Source changed',
   'source.upload-commit': 'Files uploaded',
   'source.upload-restore': 'Uploaded files restored',
+  'source.withhold': 'Pages of a website that isn’t open to everyone taken out of the answers',
 } as Record<string, string>
 
 /** The audit log's types of object (admin design §9.2), by the `entityType` the code writes. */

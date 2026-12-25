@@ -88,12 +88,14 @@ public sealed class RetrievalSettingsTests
             texts.Add(RetrievalStatements.VectorApproximate(Profile, 1024, 100, mask)).ShouldBeTrue();
         }
 
-        texts.Count.ShouldBe(48);
+        texts.Count.ShouldBe(96);
         var all = RetrievalStatements.VectorExact(Profile, 1024, 100, FilterFragments.All);
         all.ShouldContain("""c."Tags" && $4""");
         all.ShouldContain("""c."DocumentType" = ANY ($5)""");
         all.ShouldContain("""c."SourceModifiedAt" >= $6""");
         all.ShouldContain("""AND (c."CollectionId" <> ALL ($7::uuid[]) OR EXISTS (SELECT 1 FROM unnest($7::uuid[], $8::text[]) AS l(cid, tag) WHERE l.cid = c."CollectionId" AND l.tag = ANY (c."Tags")))""");
+        all.ShouldContain("""AND NOT EXISTS (SELECT 1 FROM content."Documents" w WHERE w."Id" = c."DocumentId" AND w."SourceId" = ANY ($9::uuid[]))""");
+        RetrievalStatements.Keyword(Profile, 100, FilterFragments.All & ~FilterFragments.Withheld).ShouldNotContain("SourceId\" = ANY");
         all.ShouldContain("""c."CollectionId" = ANY ($2)""");
         RetrievalStatements.Keyword(Profile, 100, FilterFragments.Topics).ShouldContain("unnest($5::uuid[], $6::text[])");
         RetrievalStatements.Keyword(Profile, 100, FilterFragments.ModifiedAfter).ShouldContain("""c."SourceModifiedAt" >= $5"""); // $4: the stop list
@@ -111,7 +113,7 @@ public sealed class RetrievalSettingsTests
         [
             new CollectionInScope(CollectionA, RetrievalSettings.Default) { Topics = ["avfall", "taxa", "avfall"] },
             new CollectionInScope(CollectionB, RetrievalSettings.Default),
-        ], ["public"], RetrievalPlatformSettings.Default);
+        ], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
 
         scope.CollectionIds.ShouldBe([CollectionA, CollectionB]);
         scope.TopicLinks.ShouldBe([(CollectionA, "avfall"), (CollectionA, "taxa")]);

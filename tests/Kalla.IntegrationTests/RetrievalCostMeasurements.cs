@@ -45,7 +45,7 @@ public sealed class RetrievalCostMeasurements(RagDatabaseFixture database)
         await using var api = RetrievalDataSource.Create(database.Connection(Api));
         var index = new PostgresSearchIndex(api);
         using var sizes = new ScopeSizeCache(index, new FakeTimeProvider());
-        var scope = new SearchScope(profile, 1024, [new CollectionInScope(collection, RetrievalSettings.Default)], ["public"], RetrievalPlatformSettings.Default);
+        var scope = new SearchScope(profile, 1024, [new CollectionInScope(collection, RetrievalSettings.Default)], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
         ScopeSizeCache.Choose(await sizes.SizeAsync(scope, Ct), scope.Platform).Search.ShouldBe(VectorSearch.Exact);
 
         var exact = await TimeAsync(() => index.VectorAsync(scope, RandomUnitVector(random, 1024), null, 100, VectorSearch.Exact, Ct));
@@ -91,7 +91,7 @@ public sealed class RetrievalCostMeasurements(RagDatabaseFixture database)
         await Sql.ExecuteAsync(database.Connection(null), """VACUUM ANALYZE content."Chunks" """);
         await using var api = RetrievalDataSource.Create(database.Connection(Api));
         var index = new PostgresSearchIndex(api);
-        var scope = new SearchScope(profile, 8, [new CollectionInScope(collection, RetrievalSettings.Default)], ["public"], RetrievalPlatformSettings.Default);
+        var scope = new SearchScope(profile, 8, [new CollectionInScope(collection, RetrievalSettings.Default)], ["public"], RetrievalPlatformSettings.Default) { Withheld = [] };
         var output = TestContext.Current.TestOutputHelper!;
 
         // The stop list's statistics: the worker computes them with ts_stat (A-29, timed here), kalla-api reads its rows

@@ -86,6 +86,7 @@ public static class RunContinuation
                 throw AdminFaults.Of(AdminErrorCodes.SourcePaused);
             }
 
+            SourceApprovals.RequireInForce(source, admin.Now);
             var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
             var queued = await SourceEndpoints.QueuedSyncAsync(admin, source.Id, attempt);
             if (queued is not null)

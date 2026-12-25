@@ -224,12 +224,12 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         // The seeds from robots.txt's Sitemap: line.
         rig.Store.Rows(context.Run.SourceId).Where(r => r.Depth == 0).Select(r => r.Url).ShouldBe([Url("/"), Url("/a"), Url("/b")], ignoreOrder: true);
         // A redirect hop is not asked either; with robots.txt respected the same hop is refused.
-        var hop = new HttpFetchRequest(_site.Url("/to-privat"), EgressPurpose.Fetch, null, null, CanonicalizerOptions.Default, rig.Path.Robots.CheckAsync);
+        var hop = new HttpFetchRequest(_site.Url("/to-privat"), Asker.NoSource, EgressPurpose.Fetch, null, null, CanonicalizerOptions.Default, rig.Path.Robots.For(Asker.NoSource));
         var ok = (await rig.Path.Fetcher.FetchAsync(hop, Ct)).ShouldBeOfType<HttpFetchResult.Ok>();
         await ok.Body.DisposeAsync();
         ok.FinalUrl.ShouldBe(_site.Url("/privat/x"));
         await using var respecting = CrawlRig.Create(_site);
-        (await respecting.Path.Fetcher.FetchAsync(hop with { Robots = respecting.Path.Robots.CheckAsync }, Ct))
+        (await respecting.Path.Fetcher.FetchAsync(hop with { Robots = respecting.Path.Robots.For(Asker.NoSource) }, Ct))
             .ShouldBeOfType<HttpFetchResult.Refused>().Reason.ShouldBe("robots.disallow");
     }
 
@@ -327,10 +327,10 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         results.Single(r => new Uri(r.Key).PathAndQuery == path).Value.ShouldBeOfType<CrawlFetchResult.Done>();
 
     private static ListingContext Listing(CrawlRunContext context) =>
-        new(context.Run.SourceId, context.Run.Classification, context.Run.RunId, context.Settings);
+        new(context.Run.SourceId, context.For, context.Run.Classification, context.Run.RunId, context.Settings);
 
     private static CrawlRunContext Context(System.Text.Json.JsonElement settings) =>
-        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
+        new(new CrawlRunKey(Guid.NewGuid(), "public", Guid.NewGuid()), Asker.NoSource, Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual, settings, Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;
 

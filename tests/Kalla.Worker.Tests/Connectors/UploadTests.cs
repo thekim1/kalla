@@ -7,6 +7,7 @@ using Kalla.Domain.Retrieval;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Connectors.Uploads;
@@ -208,7 +209,7 @@ public sealed class UploadTests : IDisposable
 
         var connector = new UploadConnector(_blobs, new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
         var events = new List<ListingEvent<UploadCheckpoint>>();
-        var context = new ListingContext(sourceId, "internal", Guid.NewGuid(), default) { BatchId = batchId };
+        var context = new ListingContext(sourceId, Asker.NoSource, "internal", Guid.NewGuid(), default) { BatchId = batchId };
         await foreach (var e in connector.ListAsync(context, new UploadCheckpoint(), TestContext.Current.CancellationToken))
         {
             events.Add(e);
@@ -231,7 +232,7 @@ public sealed class UploadTests : IDisposable
     {
         var sourceId = Guid.NewGuid();
         var connector = new UploadConnector(_blobs, new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
-        var context = new FetchContext(sourceId, "internal", Guid.NewGuid(), default, false);
+        var context = new FetchContext(sourceId, Asker.NoSource, "internal", Guid.NewGuid(), default, false);
 
         var pdf = await StoreAsync(sourceId, "beslut.pdf", Bytes("pdf"));
         var content = (await connector.FetchAsync(context, pdf, TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
@@ -257,7 +258,7 @@ public sealed class UploadTests : IDisposable
     public async Task No_verdict_means_the_file_waits_and_a_changed_blob_is_refused()
     {
         var sourceId = Guid.NewGuid();
-        var context = new FetchContext(sourceId, "internal", Guid.NewGuid(), default, false);
+        var context = new FetchContext(sourceId, Asker.NoSource, "internal", Guid.NewGuid(), default, false);
         var item = await StoreAsync(sourceId, "a.pdf", Bytes("pdf"));
         var down = new UploadConnector(_blobs, new ScriptedScanner(new ScanResult.Unavailable("clamav.unavailable", false)), new InMemoryUploadSlots(), TimeProvider.System);
 
@@ -274,7 +275,7 @@ public sealed class UploadTests : IDisposable
         var sourceId = Guid.NewGuid();
         var store = TestBlobKeys.Store(_root);
         var connector = new UploadConnector(store, new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
-        var context = new FetchContext(sourceId, Classification.Internal, Guid.NewGuid(), default, false);
+        var context = new FetchContext(sourceId, Asker.NoSource, Classification.Internal, Guid.NewGuid(), default, false);
 
         var pdf = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), Classification.Internal);
         StoredHead(sourceId, pdf).ShouldBe("URB2");
@@ -300,7 +301,7 @@ public sealed class UploadTests : IDisposable
         var sourceId = Guid.NewGuid();
         var store = TestBlobKeys.Store(_root);
         var connector = new UploadConnector(store, new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
-        var context = new FetchContext(sourceId, Classification.Public, Guid.NewGuid(), default, false);
+        var context = new FetchContext(sourceId, Asker.NoSource, Classification.Public, Guid.NewGuid(), default, false);
 
         var open = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), Classification.Public);
         File.ReadAllBytes(Path.Combine(_root.FullName, UploadConnector.BlobKeyOf(sourceId, open.Hints.Upload!.UploadId, open.Hints.Upload.Sha256).Value))
@@ -319,7 +320,7 @@ public sealed class UploadTests : IDisposable
         var item = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), from);
         var original = UploadConnector.BlobKeyOf(sourceId, item.Hints.Upload!.UploadId, item.Hints.Upload.Sha256);
         async Task<FetchOutcome.Content> FetchAsync(string level) =>
-            (await connector.FetchAsync(new FetchContext(sourceId, level, Guid.NewGuid(), default, false), item, TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
+            (await connector.FetchAsync(new FetchContext(sourceId, Asker.NoSource, level, Guid.NewGuid(), default, false), item, TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
 
         (await FetchAsync(to)).Raw.Key.ShouldBe(LevelBlobKeys.At(original, to));
         Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(_root.FullName, LevelBlobKeys.At(original, to).Value))[..4])
