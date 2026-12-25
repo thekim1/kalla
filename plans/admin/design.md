@@ -180,7 +180,9 @@ with an implied-roles map as the gateway does (`ui/stores/auth.ts:10-15`, `:60-6
   and saves it with the same save bar after the sharing.
   **Closed sources** (Decisions "Sources that need a sign-in"): marking a source as not open to everyone is `Manage`, also
   while it is created, and it isn't taken back; so is another host in a closed source. Letting token callers search a
-  closed knowledge base is `Admin`, audited, and off again when a closed source or a host is added. A department the
+  closed knowledge base is `Admin`, audited, and off again when a closed source or a host is added. Approving, renewing and
+  ending a closed source's connection, and taking its content out of the answers, are `Admin`; previews of it are `Manage` in the
+  owning department, audited. A department the
   knowledge base is shared with also sees that it has such a website, and its host.
 - **Changing the owner department** (Decisions "Moving to another department"; `Admin` only, #811): *Change
   department* on a knowledge base or an assistant moves it, its sources, documents, runs, versions and test questions
@@ -420,6 +422,7 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 |---|---|---|
 | `PUT /api/collections/{id}/mcp` `{ allowed, version }` | Admin | lets token callers search a closed collection, or stops them; an open one is `collection_not_closed` |
 | `POST /api/sources/{id}/close` `{ closed: { readers, everyoneGetsAnswers, ownerAgreed, ownerAgreedBy, ownerAgreedOn }, version }` | Manage | marks a crawl or URL-list source closed (V40, V41); the same `closed` on `POST /api/collections/{id}/sources` marks it from the start; refused on `PUT` |
+| `GET /api/sources/{id}/approval`, `POST /api/sources/{id}/approval`, `POST …/approval/end` `{ withhold, version }`, `POST …/approval/withhold` | Admin | what the approver sees (hosts, other sources that fetch them, pages already public); approves or renews for 12 months; ends it now, with `withhold` out of the answers at once; takes the content out afterwards |
 | `GET /api/collections/{id}/sources` | Read | the collection's sources, each with its live document count (`documents`, §5.5.2) and `lastRun` (id, state, start, end) |
 | `POST /api/collections/{id}/sources`, `GET/PUT/DELETE /api/sources/{id}` | Edit / Manage (delete) | settings per `contracts/sources/v1/{type}.schema.json`; template + parameters (§6.1); schedule default per type; `ContainsThirdPartyText` (default true) writable by `Admin` only (tools §5.4, V13); delete: a soft delete at any time, a running run is cancelled, and the worker soft-deletes the source's documents at once (data-model §8), so nothing of it is found from then on |
 | `POST /api/sources/preflight` | Edit | unsaved settings → `preview` `preflight` job (§4.7) |
@@ -847,6 +850,14 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 - **Code:** `closed_readers_some`, `closed_readers_mixed`, `closed_not_confirmed`, `closed_manage_only`, `closed_host_manage_only`
 - **Re-checked when:** the mark; source create; source save (a new host)
 - **Source:** Decisions "Sources that need a sign-in", `proposals/signed-in-sources.md` (*Choice 2*)
+
+
+#### V42 The approval of a closed source
+
+- **Rule:** a closed source is fetched and previewed only while a platform admin's approval covers its hosts, method and readers. The approver confirms exactly the other sources that would stop fetching the host. Text made from content that is out of the answers isn't shown
+- **Code:** `closed_not_approved`, `closed_approval_in_force`, `closed_withheld`, `closed_preview_manage_only`, `host_in_use`, `host_reserved`, `source_not_closed`
+- **Re-checked when:** sync, preflight and preview start; each read of a preview or a document's text; the approval; source save
+- **Source:** Decisions "Sources that need a sign-in", connectors §7
 
 
 ### 4.7 Jobs for the worker
@@ -1419,6 +1430,9 @@ pages today (three answers, one accepted) and the two confirmations, once. A sou
 everyone…* in its ⋯ menu. The badge *Not open to everyone* stands on the source, its knowledge base and in the lists. The
 Sharing tab has a box under *Access over MCP* with *Allow MCP clients* (`Admin`), and a line that names the host stands
 beside a wider sharing and beside an app without users of its own.
+The card *Approval* says the state, the dates and who; a platform admin has *Approve…*, *Renew the approval…*, *End the
+approval…* with *Take the pages out of the answers at once*. A source that meets a reserved host says which. Home has
+`closed_waiting`, `closed_ending` (30 days before), `closed_ended` and `host_reserved`.
 
 ```
 Knowledge bases / Bygglov /

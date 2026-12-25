@@ -270,3 +270,15 @@ Cross-rule V41, “The answers that mark a source closed”, is checked on: the 
 - [`closed_not_confirmed`](error-codes.md#closed_not_confirmed) (HTTP 400): “Tick the box to confirm.”
 - [`closed_manage_only`](error-codes.md#closed_manage_only) (HTTP 403): “Only a department administrator can add a website that isn’t open to everyone.”
 - [`closed_host_manage_only`](error-codes.md#closed_host_manage_only) (HTTP 403): “Only a department administrator can add another website ({host}) to a source that isn’t open to everyone.”
+
+## V42: The approval of a closed source
+
+Cross-rule V42, “The approval of a closed source”, is checked on: sync, preflight and preview start; each read of a preview or a document's text; the approval; source save. When it fails, the admin UI shows:
+
+- [`closed_not_approved`](error-codes.md#closed_not_approved) (HTTP 409): “This website isn’t open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform administrator approves it.”
+- [`closed_approval_in_force`](error-codes.md#closed_approval_in_force) (HTTP 409): “The website is approved. End the approval, and choose there to take the pages out of the answers at once.”
+- [`closed_withheld`](error-codes.md#closed_withheld) (HTTP 409): “The pages of this website are out of the answers, so their text isn’t shown here either. It is shown again when a platform administrator approves the website.”
+- [`closed_preview_manage_only`](error-codes.md#closed_preview_manage_only) (HTTP 403): “This website isn’t open to everyone. Only an administrator of its department can check or preview it.”
+- [`host_in_use`](error-codes.md#host_in_use) (HTTP 409): “Other sources fetch {host} and would stop. Read which ones, and confirm.”
+- [`host_reserved`](error-codes.md#host_reserved) (HTTP 409): “{host} belongs to a website that isn’t open to everyone, so only the sources approved for it can fetch it. Ask a platform administrator.”
+- [`source_not_closed`](error-codes.md#source_not_closed) (HTTP 409): “This website is open to everyone, so it needs no approval.”

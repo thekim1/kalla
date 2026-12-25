@@ -79,6 +79,8 @@ The cross-rules that answer with `client_stores_history`: [V9](v-rules.md#v9-sen
 
 The error code `closed_approval_in_force` comes with HTTP status 409. The admin UI shows “The website is approved. End the approval, and choose there to take the pages out of the answers at once.” The admin API's own text is “The website is approved. End the approval, and choose there to take the pages out of the answers at once.”
 
+The cross-rules that answer with `closed_approval_in_force`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
+
 ## closed_fetched_lower
 
 The error code `closed_fetched_lower` comes with HTTP status 409. The admin UI shows “Pages of this source are still stored with a lower information class, such as Public. If the source is Public, raise its information class first: its pages are then fetched again, and it can be marked when none is left with the old class. Deleted pages are left for 14 days.” The admin API's own text is “Pages of this source are still stored at a lower level, such as Public. Raise the source's level if it is Public; its pages are then fetched again, and it can be marked when none is left at the lower one. Deleted pages are left for 14 days.”
@@ -119,6 +121,8 @@ The cross-rules that answer with `closed_never_public`: [V40](v-rules.md#v40-the
 
 The error code `closed_not_approved` comes with HTTP status 409. The admin UI shows “This website isn’t open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform administrator approves it.” The admin API's own text is “This website isn't open to everyone, and no approval of it is in force. Nothing is fetched from it until a platform admin approves it.”
 
+The cross-rules that answer with `closed_not_approved`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
+
 ## closed_not_confirmed
 
 The error code `closed_not_confirmed` comes with HTTP status 400. The admin UI shows “Tick the box to confirm.” The admin API's own text is “Confirm this first.”
@@ -132,6 +136,8 @@ The error code `closed_not_in_update` comes with HTTP status 400. The admin UI s
 ## closed_preview_manage_only
 
 The error code `closed_preview_manage_only` comes with HTTP status 403. The admin UI shows “This website isn’t open to everyone. Only an administrator of its department can check or preview it.” The admin API's own text is “This website isn't open to everyone. Only an administrator of its department can check or preview it.”
+
+The cross-rules that answer with `closed_preview_manage_only`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
 
 ## closed_readers_mixed
 
@@ -148,6 +154,8 @@ The cross-rules that answer with `closed_readers_some`: [V41](v-rules.md#v41-the
 ## closed_withheld
 
 The error code `closed_withheld` comes with HTTP status 409. The admin UI shows “The pages of this website are out of the answers, so their text isn’t shown here either. It is shown again when a platform administrator approves the website.” The admin API's own text is “The pages of this website are out of the answers, so their text isn't shown here either. It is shown again when a platform admin approves the website.”
+
+The cross-rules that answer with `closed_withheld`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
 
 ## collection_built_in
 
@@ -299,9 +307,13 @@ The cross-rules that answer with `general_knowledge_public_unconfirmed`: [V36](v
 
 The error code `host_in_use` comes with HTTP status 409. The admin UI shows “Other sources fetch {host} and would stop. Read which ones, and confirm.” The admin API's own text is “Other sources fetch {host} and would stop. See which ones, and confirm it.”
 
+The cross-rules that answer with `host_in_use`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
+
 ## host_reserved
 
 The error code `host_reserved` comes with HTTP status 409. The admin UI shows “{host} belongs to a website that isn’t open to everyone, so only the sources approved for it can fetch it. Ask a platform administrator.” The admin API's own text is “{host} belongs to a website that isn't open to everyone, so only the sources that are approved for it can fetch it. Ask a platform admin.”
+
+The cross-rules that answer with `host_reserved`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
 
 ## impact_not_confirmed
 
@@ -648,6 +660,8 @@ The error code `source_already_closed` comes with HTTP status 409. The admin UI 
 ## source_not_closed
 
 The error code `source_not_closed` comes with HTTP status 409. The admin UI shows “This website is open to everyone, so it needs no approval.” The admin API's own text is “This website is open to everyone, so it needs no approval.”
+
+The cross-rules that answer with `source_not_closed`: [V42](v-rules.md#v42-the-approval-of-a-closed-source).
 
 ## source_not_pausable
 

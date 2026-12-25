@@ -481,6 +481,7 @@ versioned like any config (edit and one-click rollback through `edit-site-profil
 re-learning never replaces it by itself (below). `lastmodReliable` is set by hand, and **only from the recorded result
 of the 500-URL `lastmod` sample** (§5.4, `to-verify.md` #170); until then it is `false` and the umea.se source runs full
 traversals.
+For a closed source only addresses in its scope are sampled, and only `Manage` in its department sees them.
 
 A **site profile** belongs to a (level, host), is shared by every source crawling that host, and is versioned JSON:
 `content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `PreviousVersionId`, `NextLearnAfter`) and immutable
@@ -601,7 +602,10 @@ window (§6.5) hold across all sources and previews.
 
 ### 6.2 Claims: one request for every source
 
-Every source that claims a URL is served by one request.
+Every open source that claims a URL is served by one request. **A closed source has rows of its own** (K-62): its `UrlHash` is
+SHA-256 of its id's 16 bytes and SHA-256(URL) (`FrontierKey`), here and in the `fetch` dedup key, so no statement below tells the
+parts apart, and none of its responses, leases or jobs is another source's. Host budgets, back-off and the night window hold
+across them. A response that was fetched for a source before it was marked closed serves no other source.
 
 1. A source admits a URL by upserting its claim, after the URL's frontier row (*Lock order*, below); the statement
    returns only claims new to this run, so a URL is admitted once per run and the page counter stays exact:
@@ -806,7 +810,8 @@ its host up.
 ```csharp
 public interface IEgressGuard
 {
-    EgressDecision CheckUrl(Uri url, EgressPurpose purpose);   // scheme, port, userinfo, literal IPs, blocked hosts
+    // scheme, port, userinfo, literal IPs, blocked hosts, and by who asks the hosts of closed sources (below)
+    ValueTask<EgressDecision> CheckAsync(Uri url, EgressPurpose purpose, Asker asker, CancellationToken ct);
     // Resolves once; throws EgressBlockedException (→ outcome blocked, event 5101) if any address is not allowed.
     ValueTask<IReadOnlyList<IPAddress>> ResolveAsync(string asciiHost, EgressPurpose purpose, CancellationToken ct);
 }
@@ -817,6 +822,7 @@ public enum EgressPurpose { Fetch, Robots, Sitemap, Preflight, Preview, Render }
 |---|---|
 | DNS pinning | One `SocketsHttpHandler` for all crawling with `ConnectCallback`: resolve via the guard, then connect **only** to the returned addresses (no second lookup, no rebinding window). TLS still uses the URL host for SNI and certificate checks. `PooledConnectionLifetime` 2 min, connect timeout 10 s, `UseProxy = false`, `AllowAutoRedirect = false`, `UseCookies = false` (no cookie is ever stored or sent). The client (`CrawlHttpClient`) is not built through `IHttpClientFactory`, so no resilience handler retries or follows anything behind the fetcher's back; the per-host connection cap is the semaphore of §6.3, not `MaxConnectionsPerServer`. Same as Open WebUI's pinned connect (`owui/retrieval/web/utils.py:187-215`) and Onyx's pinned request (`onyx/utils/url.py:417-435`) |
 | Any-address rule | if **any** resolved address is blocked, the host is refused (round-robin rebinding cannot win by luck) |
+| Closed sources' hosts | every request says which source it is for (`Asker`), or that it is for none. A host reserved for a closed source is asked only for a source that is approved for it, else `host.reserved`; a closed source asks for pages only on its approved hosts, and for nothing without an approval in force, else `host.not_approved`. A host and its `www.` name are one, on every port; a sub-domain is its own. An address given as a number is compared with the addresses of the reserved hosts. Another DNS name for the same server that no source names isn't seen. A page skipped so is no candidate for `not-seen`, `persistent-failure` or a crawl's `identity-changed` (§13.1), and doesn't count as a failure. A host is free again the first night after no approval covers it and no document or running run of it is left |
 | Blocked IPv4 | `0.0.0.0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12` (covers our compose subnets), `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `192.168/16`, `198.18/15`, `198.51.100/24`, `203.0.113/24`, `224/4`, `240/4` |
 | Blocked IPv6 | `::/128`, `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`, `2001:db8::/32`, `100::/64`; addresses that **embed** IPv4 (`::ffff:0:0/96`, `::/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`) are judged by the embedded address (Open WebUI `_embedded_ipv4`, `owui/retrieval/web/utils.py:73-93`): `::ffff:0:0/96` as its IPv4 address, NAT64 `64:ff9b::/96`, 6to4 and Teredo by the embedded one. Stricter still: an IPv6 address outside global unicast `2000::/3` (and outside NAT64 `64:ff9b::/96`) is blocked whole (`reserved`); local-use NAT64 `64:ff9b:1::/48` and IPv4-compatible `::/96` are blocked whole too, because where an IPv4 address would sit in them is not fixed. IPv4 is tried first; the `crawl` network may have no IPv6 at all (*to verify*, §22) |
 | Allowed exceptions | CIDRs in `Crawl:AllowedPrivateRanges`, set from the same `KALLA_CRAWL_ALLOW` that feeds the host firewall (`init-deployment.sh --set KALLA_CRAWL_ALLOW=…`, repo-and-deployment §7.1); nothing else can lift the block |
@@ -1116,7 +1122,7 @@ connector creates child documents.
 | `ParentDocumentId`, `AttachmentOrdinal`, `Depth` | the e-mail it was attached to, its `index` in that e-mail (parser §5.2), and the parent's `Depth` + 1 (an uploaded or crawled document has 0) |
 | `DisplayName` | the attachment's sanitised name (parser §5.2); never `Title`, which comes from the parsed content |
 | `Url` | null. Citations and downloads go through the e-mail at the top of the chain (knowledge §10.3) |
-| Raw content | `raw/{level}/{ContentHash}`, written once under its hash like every raw blob (§6.2) |
+| Raw content | where its e-mail's is: `raw/{level}/{ContentHash}`, or a closed source's `raw/{level}/{source}/{ContentHash}`, written once under its hash like every raw blob (§6.2) |
 
 **How it runs:**
 
@@ -1158,6 +1164,9 @@ connector creates child documents.
 - **Personal data:** an e-mail holds personal data more often than a page does. The `email_header` block is the
   subject and the date; sender and recipients are in the `email` metadata only and never enter chunk text. The worker
   runs *Detect personal data* on everything that does (processing §9).
+
+An attachment that became no document (infected, refused, nested too deeply) has no row with its hash: its raw file is removed as
+unused, also while the e-mail is there, and a reprocess that finds it gone parses the e-mail again.
 
 ## 11. ClamAV
 
