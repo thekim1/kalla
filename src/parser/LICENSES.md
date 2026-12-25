@@ -54,10 +54,13 @@ the wheel's `dist-info/licenses/data/linux_x64/BUILD_LICENSES/`.
 
 | Wheel | Bundled | Licence | Source |
 |---|---|---|---|
-| opencv-python-headless | FFmpeg (`libavcodec`, `libavformat`, `libavutil`, `libswresample`, `libswscale`), shared | LGPL-2.1-or-later (`cv2/LICENSE-3RD-PARTY.txt`) | https://ffmpeg.org/, https://github.com/opencv/opencv-python |
 | opencv-python-headless, numpy, scipy | libgfortran, libquadmath, OpenBLAS | GPL-3.0-or-later WITH GCC-exception-3.1; libquadmath LGPL-2.1-or-later; OpenBLAS BSD-3-Clause | https://gcc.gnu.org/, https://github.com/OpenMathLib/OpenBLAS |
 | torch | `libgomp.so.1` (GCC) | GPL-3.0-or-later WITH GCC-exception-3.1 | https://gcc.gnu.org/ |
 | lxml | libiconv, statically linked (with libxml2, libxslt, zlib) | LGPL-2.1-or-later (`lxml-*.dist-info/licenses/LICENSES.txt`) | https://ftp.gnu.org/gnu/libiconv/, https://github.com/lxml/lxml |
+
+The opencv-python-headless wheel also bundles FFmpeg (LGPL-2.1-or-later) and its video codecs, which this image does
+not contain: `scripts/remove_ffmpeg.py` puts empty libraries with the same names in FFmpeg's place and deletes the
+codecs. The wheel's `cv2/LICENSE-3RD-PARTY.txt` still names them.
 
 The LGPL texts are inside the wheels. For the LGPL and GPL parts we offer the corresponding source: the components are
 unmodified and their source is public at the pinned versions; on request we provide a copy (see Written offer).

@@ -399,9 +399,9 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
   worktree that needs packages gets its own `npm ci`, not a link.
 - **The CI runners' disk filled up once** (2026-11-21, the 0.9.2 dry run's parser image job; `thekim1` re-ran it).
   If a long job is cancelled with no step result again, look at the runner machine's disk too.
-- **The dated exceptions:** the picomatch one is gone (#1252). The image scan's nine FFmpeg lines for 0.12.0 went with
-  0.13.0 (#1361: the released parser has opencv-python-headless 5.1.0.95). Thirteen stay until **2027-01-31**, for
-  findings fixed only in FFmpeg 9.1, which no opencv wheel bundles yet (look for a newer wheel before renewing).
+- **The dated exceptions:** the image scan's fourteen FFmpeg lines hold for the released images up to 0.15.1. The parser
+  image built since then has no FFmpeg (`src/parser/scripts/remove_ffmpeg.py`): delete all fourteen at the first
+  release after 0.15.1, and don't renew them past **2027-01-31**.
 - **The Postgres image's `zlib1g` line** (`images/postgres/Dockerfile`, #907) goes when `pgvector/pgvector` has a
   build newer than 2026-11-12.
 - **Tests that share the job queue:** the nightly purge re-queues `delete-source` for every deleted source with live

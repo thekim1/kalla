@@ -867,9 +867,9 @@ before the site profile's identity rule. Detail: `ingestion-worker/design-connec
 
 P1 formats: PDF, OOXML, ODF, JPG/PNG/TIFF, text, Markdown, CSV, HTML; uploaded legacy Office (`.doc`, `.xls`, `.ppt`) and RTF are converted to OOXML by LibreOffice in the parser image (headless, forced import filter, a profile per job, process-group kill at the timeout); the same types when crawled, and e-mail (`.eml`, `.msg`) with its attachments as child documents, P2 wave 3. Macro-enabled Office files (`.docm`, `.xlsm`, `.pptm`) are read as text from wave 3, the macro part never opened and the original not offered for download; archives are refused, for uploads and crawls. **Before go-live:** LibreOffice in the parser or a separate converter container, decided together with the parser's sandbox. The worker parses only HTML, text, Markdown, CSV; every PDF goes to the Docling parser (pypdfium2 fast path). Pictures give captions and OCR; Tesseract `swe`, explicit. The parser is its own supervisor with pre-warmed
 processes, and per-page parse rules act on `/v1/inspect` signals. The worker stores `result.json` and the
-`DoclingDocument`. NER model in the image; port 8000, TLS in production; a permissively licensed JSON Schema validator, no `JsonSchema.Net` binaries; logs only in P1. Detail: `parser/design.md` §3, §7.6, §12, §13.2.
+`DoclingDocument`. NER model in the image; OpenCV without the FFmpeg its wheel bundles; port 8000, TLS in production; a permissively licensed JSON Schema validator, no `JsonSchema.Net` binaries; logs only in P1. Detail: `parser/design.md` §3, §7.6, §12, §13.2.
 
-*From:* log rows 35, 36, 55, 67, 69, 114; decided by user, 2026-11-07; legacy Office and RTF uploads by user, 2026-11-09 (#526, #527); e-mail, macro-enabled files and archives by user, 2026-11-29 (#1135, Z1).
+*From:* log rows 35, 36, 55, 67, 69, 114; decided by user, 2026-11-07; legacy Office and RTF uploads by user, 2026-11-09 (#526, #527); e-mail, macro-enabled files and archives by user, 2026-11-29 (#1135, Z1); no FFmpeg by user, 2026-12-25 (CVE-2026-154752).
 *Also:* "Parser telemetry is logs only in P1"
 
 ### Chunking

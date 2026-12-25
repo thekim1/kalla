@@ -220,7 +220,7 @@ src/parser/
   ume_parser/      app.py (FastAPI), supervisor.py, slot.py, inspect.py, textlayer.py (pypdfium2 text-layer fast path), convert.py (Docling), ner.py (`/v1/ner` lane, parser design §7.8),
                    signals.py (garble detector), limits.py, sniff.py, models.py (pydantic contract), info.py, health.py, settings.py
   tests/           test_contract.py, test_convert.py (fixtures from ../../tests/fixtures), test_offline.py
-  scripts/         download_models.py, export_schema.py (writes contracts/parser/v1/*.json), bench.py, ocr_check.py (OCR acceptance check, parser design §9.3), update_goldens.py
+  scripts/         download_models.py, export_schema.py (writes contracts/parser/v1/*.json), bench.py, ocr_check.py (OCR acceptance check, parser design §9.3), remove_ffmpeg.py (image build, parser design §12), update_goldens.py
 ```
 
 | Topic | Choice |
@@ -505,7 +505,8 @@ Stage 1 `python:3.12.16-slim-trixie` by digest + uv (copied from the pinned `ghc
 --frozen --no-dev --no-install-project` (`docling-slim` with selected extras at the pin in `pyproject.toml`, `pypdfium2`, `defusedxml`,
 `psutil`, `pillow`, and `opencv-python-headless` and `pandas` as direct dependencies, so no `libgl1` or fonts are
 needed), then `python scripts/download_models.py --out /opt/models` (pinned revisions and SHA-256, Docling models and
-the KB NER model; the **only** step with network). Stage 2 same base, apt from a dated `snapshot.debian.org` (≥ 7 days
+the KB NER model; the **only** step with network) and `python scripts/remove_ffmpeg.py` (OpenCV without the FFmpeg its
+wheel bundles, parser design §12). Stage 2 same base, apt from a dated `snapshot.debian.org` (≥ 7 days
 old): only `tini tesseract-ocr tesseract-ocr-swe`; copy the venv and models; `USER 10001`; env `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=${PARSER_THREADS}`;
 `ENTRYPOINT ["tini","--"]`, `CMD ["python","-m","ume_parser"]`: a supervisor that starts uvicorn (API only) and
 `PARSER_WORKERS` pre-warmed conversion processes plus one inspect process and one NER process `ner-0` (parser design

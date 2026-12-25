@@ -17,6 +17,6 @@ Källa includes or uses third-party components under their own licences:
 - Tesseract OCR and tessdata_fast "swe": Apache-2.0, Google / Hewlett-Packard.
 - Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved.
 - This software is based in part on the work of the Independent JPEG Group.
-- FFmpeg (in opencv-python-headless) and libiconv (in lxml): LGPL-2.1; source: ffmpeg.org, gnu.org/software/libiconv.
+- libiconv (in lxml): LGPL-2.1; source: gnu.org/software/libiconv.
 - Swedish word list "Den stora svenska ordlistan" 2.42, Copyright © 2003-19 Göran Andersson: LGPL-3.0-only
   (src/Kalla.Retrieval/Text/sv_SE/).
