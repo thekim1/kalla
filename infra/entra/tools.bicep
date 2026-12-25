@@ -21,7 +21,7 @@ param ownerIds string[]
 
 resource toolsApp 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kalla-tools'
-  displayName: 'Umeå kommun – Källa tool hub'
+  displayName: 'Källa tool hub'
   signInAudience: 'AzureADMyOrg'
   // Client credentials only: no redirect URI, no delegated permission, no secret.
   keyCredentials: [
@@ -50,7 +50,7 @@ resource toolsServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
 resource serverApps 'Microsoft.Graph/applications@v1.0' = [
   for name in mcpServers: {
     uniqueName: 'kalla-mcp-${name}'
-    displayName: 'Umeå kommun – Källa MCP server ${name}'
+    displayName: 'Källa MCP server ${name}'
     signInAudience: 'AzureADMyOrg'
     identifierUris: ['api://kalla-mcp-${name}']
     api: {

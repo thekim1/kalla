@@ -29,7 +29,7 @@ public sealed class PolitenessProfileTests
         policy.UserAgentOf("shop.example").ShouldBe("Mozilla/5.0 (X11; Linux x86_64)");
         policy.ProductToken.ShouldBe("ExampleBot"); // robots.txt keeps naming the crawler, whatever a host is sent
         CrawlPolicy.Default.UserAgentOf("www.example.org").ShouldBe(CrawlerIdentity.DefaultUserAgent);
-        CrawlPolicy.Default.ProductToken.ShouldBe("UmeaKommunBot");
+        CrawlPolicy.Default.ProductToken.ShouldBe("KallaBot");
     }
 
     [Fact]

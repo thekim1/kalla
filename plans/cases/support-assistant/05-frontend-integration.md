@@ -57,7 +57,7 @@ The assistants this key may use (`GET /models` in `src/Kalla.Api/ChatEndpoints.c
 
 ```json
 { "object": "list",
-  "data": [ { "id": "support", "object": "model", "created": 1793952000, "owned_by": "umea-kommun",
+  "data": [ { "id": "support", "object": "model", "created": 1793952000, "owned_by": "kalla",
               "name": "Supportassistenten", "description": "Hjälper supportpersonal med ärenden. Kontakt: …",
               "info": { "meta": { "description": "…" } } } ] }
 ```

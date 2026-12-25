@@ -93,7 +93,7 @@ All chat routes answer errors in the OpenAI shape (identity §4.4), `Cache-Contr
 
 ```json
 { "object": "list",
-  "data": [ { "id": "bygglov", "object": "model", "created": 1764000000, "owned_by": "umea-kommun",
+  "data": [ { "id": "bygglov", "object": "model", "created": 1764000000, "owned_by": "kalla",
               "name": "Bygglovsassistenten", "description": "Svarar på frågor om bygglov utifrån umea.se. Kontakt: …",
               "info": { "meta": { "description": "Svarar på frågor om bygglov utifrån umea.se. Kontakt: …" } } } ] }
 ```
@@ -601,7 +601,7 @@ and to the test panel; they are not versioned with an assistant.
 
 | Member | Line | Default |
 |---|---|---|
-| `identity` | first line; `{assistant}` = the assistant's name | "Du är {assistant}, en assistent för Umeå kommun." |
+| `identity` | first line; `{assistant}` = the assistant's name | "Du är {assistant}, en assistent för kommunen." |
 | `rules.off`, `rules.supplement`, `rules.open` | the rule line with sources (`fallback` uses `rules.supplement`) | the table below |
 | `rules.fallbackGeneral`, `rules.openGeneral` | the rule line without sources (§10.4) | the table below |
 | `conversational` | the no-sources frame's line | below |
@@ -620,7 +620,7 @@ not third-party text.
 Default frame:
 
 ```text
-Du är {assistant}, en assistent för Umeå kommun.
+Du är {assistant}, en assistent för kommunen.
 Svara utifrån källorna i användarens meddelande. Om källorna inte räcker för att svara, säg det tydligt och
 gissa inte. Använd inte kunskap utanför källorna för fakta om kommunen.
 Hänvisa till källor med hakparenteser och källans nummer direkt efter påståendet, t.ex. [1] eller [1][3].
@@ -639,7 +639,7 @@ third lines above are the `off` frame (default, `rules.off`). The other levels r
 | `off` | as above | – (not-found text, no model call) |
 | `supplement` | "Svara i första hand utifrån källorna i användarens meddelande. Du får använda allmän kunskap för att förklara begrepp, sammanhang och formuleringar, men aldrig för fakta om kommunen, till exempel regler, avgifter, tider, beslut eller kontaktuppgifter. Säg tydligt vilka delar av svaret som inte bygger på källorna. Gissa inte." | – (not-found text, no model call) |
 | `fallback` | as `supplement` | "Inga källor om detta har hittats. Du får svara med allmän kunskap, men ange inga fakta om kommunen, till exempel regler, avgifter, tider, beslut eller kontaktuppgifter; hänvisa i stället till kommunen. Gissa inte." |
-| `open` | "Använd källorna i användarens meddelande när de är relevanta. Du får också svara med allmän kunskap. Påstå aldrig att något gäller i Umeå kommun om det inte står i källorna; säg då att uppgiften bör kontrolleras med kommunen." | "Inga källor om detta har hittats. Svara med allmän kunskap. Påstå aldrig att något gäller i Umeå kommun; säg att uppgiften bör kontrolleras med kommunen." |
+| `open` | "Använd källorna i användarens meddelande när de är relevanta. Du får också svara med allmän kunskap. Påstå aldrig att något gäller i kommunen om det inte står i källorna; säg då att uppgiften bör kontrolleras med kommunen." | "Inga källor om detta har hittats. Svara med allmän kunskap. Påstå aldrig att något gäller i kommunen; säg att uppgiften bör kontrolleras med kommunen." |
 
 Without sources the citation line and the `<sources>` data line are dropped too and no `<sources>` block is sent;
 "Hitta aldrig på källnummer. Skriv inga länkar, …" stays, so those rules hold at every level. General-knowledge text
@@ -836,7 +836,7 @@ that holds `://`, `www.` or `@host.tld`. The word is judged whole, after everyth
 only when it is
 
 - `http`, `https` or `www.` with an authority that is exactly a host of *Hosts answers may link to*
-  (`Settings.Chat.allowedLinkHosts`, default `umea.se`, `*.umea.se`) and at most a port, or an e-mail address at such a
+  (`Settings.Chat.allowedLinkHosts`, default none) and at most a port, or an e-mail address at such a
   host;
 - exactly the address of a document found for the question (its address, not its whole host); or
 - exactly an address a tool of this run returned (tools design §6.8).
@@ -1038,9 +1038,9 @@ The caveat is written **after** the §8.2 checks (no byte before them), as the f
 ### 10.4 General-knowledge answers (coverage `Low`, `generalKnowledge` `fallback` or `open`)
 
 The model answers without sources (§6.2, §7.3). The platform writes a fixed caveat line first, after the §8.2 checks,
-as the degraded caveat (`Settings.Chat.Prompts.caveats.general`, defaults as here, V38): sv "*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och kan
-vara fel för Umeå kommun.*", en "*I found nothing about this in the municipality's sources. This answer is based on
-general knowledge and may not apply to Umeå kommun.*" The text comes from us (the platform's settings), never from the model, so the model cannot
+as the degraded caveat (`Settings.Chat.Prompts.caveats.general`, defaults as here, V38): sv "*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och
+gäller kanske inte i kommunen.*", en "*I found nothing about this in the municipality's sources. This answer is based on
+general knowledge and may not apply to the municipality.*" The text comes from us (the platform's settings), never from the model, so the model cannot
 drop or reword it. The assistant's contact links (§10.1; `NotFound.links`, else those of `Settings.Chat`, as for
 the text) follow the answer as a Markdown list. No citations, no
 `source` events; `Outcome = answered-general`, counted in `AssistantDailyTotals.GeneralAnswers`, not in

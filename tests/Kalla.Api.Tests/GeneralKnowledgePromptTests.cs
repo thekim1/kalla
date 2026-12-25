@@ -116,7 +116,7 @@ public sealed class GeneralKnowledgePromptTests
             general.ShouldContain("Hitta aldrig på källnummer.");
             general.ShouldNotContain("<sources"); // §6.2: the weak hits are not sent
             general.ShouldNotContain("Hänvisa till källor"); // no citation line without sources
-            general.ShouldContain(level == GeneralKnowledge.Open ? "Påstå aldrig att något gäller i Umeå kommun" : "ange inga fakta om kommunen");
+            general.ShouldContain(level == GeneralKnowledge.Open ? "Påstå aldrig att något gäller i kommunen" : "ange inga fakta om kommunen");
         }
 
         // Even when hits are passed, a general prompt drops them (§6.2).

@@ -491,7 +491,7 @@ example page's contact block (3 contact values) is below the name-check threshol
   document: title, URL or display name, state, the **non-zero counts per type** and the **number of fired rules** with
   the **fired types** from `ChunkSets.PiiCounts` (`rules`, `typesFired`, §9.4), `LiveAt`, and the time and run of the
   last `pii.flagged` run item.
-- **Own domains**: `Settings.PiiOwnDomains` is seeded with `SettingsSeed:PiiOwnDomains` (default `["umea.se"]`) when no
+- **Own domains**: `Settings.PiiOwnDomains` is seeded with `SettingsSeed:PiiOwnDomains` (default none) when no
   `Settings` row exists; an existing row is never changed. The pilot's list is `umea.se`, `vakin.se`, `umeaenergi.se`,
   `visitumea.se` (Decisions table "Municipal companies' e-mail domains, `PiiOwnDomains`"), set through the admin API.
   Own domains match subdomains in any case; `@umea.se`, `*.umea.se` and a trailing dot are normalised.
@@ -643,7 +643,7 @@ noisy site would churn its whole index.
 Prompt outline (Swedish, versioned as `PromptVersion`):
 
 ```
-System: Du skriver testfrågor för en sökfunktion hos Umeå kommun.
+System: Du skriver testfrågor för en sökfunktion hos en kommun.
 Användare: Dokument: <titel>. Avsnitt: <rubrikväg>. Text: <chunktext>.
 Skriv en fråga som en invånare eller medarbetare skulle ställa och som texten besvarar.
 Regler: fristående (inga "texten", "dokumentet", "ovan"), 6–25 ord, på svenska, citera inte texten ordagrant,

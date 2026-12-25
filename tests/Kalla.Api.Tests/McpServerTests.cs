@@ -415,7 +415,7 @@ public sealed class McpServerTests(KnowledgeFixture db) : IClassFixture<Knowledg
         json.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).ShouldBe([Issuer]);
         json.RootElement.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()).ShouldBe(["Mcp.Use"]);
         json.RootElement.GetProperty("bearer_methods_supported").EnumerateArray().Select(e => e.GetString()).ShouldBe(["header"]);
-        json.RootElement.GetProperty("resource_name").GetString().ShouldBe("Umeå kommun – kunskap");
+        json.RootElement.GetProperty("resource_name").GetString().ShouldBe("Källa – kunskap");
         other.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 

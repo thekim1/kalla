@@ -257,7 +257,7 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
   set `ignore` with a reason, §6.6). A listed URL that
   robots disallows ends `skipped` `robots.disallow`; one whose robots.txt could not be read, `skipped`
   `robots.unreachable`, which removes nothing.
-- **User agent** `UmeaKommunBot/1.0` by default; a host's politeness profile may set another (§6.6). The about-page URL
+- **User agent** `Crawl:UserAgent`, `KallaBot/1.0` by default; a host's politeness profile may set another (§6.6). The about-page URL
   is not in it yet: it waits for user item U1 (§22).
 - **Frontier admission**: a URL-list run admits its URLs through a `CrawlRuns` row like a crawl (`MaxPages` 5,000,
   `MaxDepth` 0), so both use the same frontier code (§6.0).
@@ -286,7 +286,7 @@ only the headers are read).
 - **Seeds** = start URLs + URLs from sitemaps (depth 0). Sitemaps come from the source's `sitemaps`, every
   `Sitemap:` line of the scope hosts' robots.txt, and `/sitemap.xml` if it exists.
 - **robots.txt** (respected unless the host's politeness profile says `ignore` with a reason, §6.6; RFC 9309, own parser
-  of ~250 lines: the group matching `UmeaKommunBot` (case-insensitive) else `*`; longest match wins, `Allow` beats
+  of ~250 lines: the group matching the User-Agent's product token (`KallaBot`, case-insensitive) else `*`; longest match wins, `Allow` beats
   `Disallow` on ties; `*` and `$`; 500 KiB parse cap). Cached per host in `CrawlHosts` + blob `crawl/{host}/robots.txt`
   (data-model §9) for 24 h. Fetch outcomes: 2xx parse; 4xx →
   **allow all** (RFC 9309 "unavailable"); 5xx or unreachable → **disallow all** for the run (`RobotsStatus =
@@ -324,7 +324,7 @@ only the headers are read).
 | Depth | link distance from a seed; default `maxDepth` 10 (answered 12); a redirect does not add depth |
 | Pages | default `maxPages` 10,000 (answered 12), at most 1,000,000 (the source schema's own maximum; `Settings.Crawl` has no platform cap key), counted as **admitted claims** per run (`CrawlRuns.Admitted`), seeds included. Reaching it: no more admissions, run `degraded` `crawl.limit_pages`, traversal partial → no deletions. umea.se has ≈ 14,100 HTML and PDF sitemap URLs, so a whole-site source needs `maxPages` ≥ 20,000 (the preflight warns when the sitemaps alone exceed `maxPages`); the first pilot crawl covers one section (Kommun och politik) with `maxPages` 2,000 (Decisions "Pilot set-up inputs, P1a item 20") |
 | Municipal host | host name matches `Settings.Crawl.MunicipalHosts` (platform-admin list, e.g. `umea.se`, `*.umea.se`; audited). Decides rate (§6.3) and `noindex` handling. Separate from the **address** allow-list `KALLA_CRAWL_ALLOW` (§7), which only lifts the private-range block: an internal municipal host on 10.x must be in both |
-| `noindex` / `nofollow` | meta robots and `X-Robots-Tag` (also the `UmeaKommunBot:`-prefixed form; `none` = both). **External host**: `noindex` → `skipped` `robots.noindex` (links still followed unless `nofollow`); `nofollow` → no links taken from that page. **Municipal host**: both ignored, recorded as facts (answered 11). `rel="nofollow"` on single links is a ranking hint and ignored everywhere |
+| `noindex` / `nofollow` | meta robots and `X-Robots-Tag` (also the form prefixed with the product token, `KallaBot:`; `none` = both). **External host**: `noindex` → `skipped` `robots.noindex` (links still followed unless `nofollow`); `nofollow` → no links taken from that page. **Municipal host**: both ignored, recorded as facts (answered 11). `rel="nofollow"` on single links is a ranking hint and ignored everywhere |
 | Content types | links to types outside the pipeline's formats are not admitted (`.zip`, `.exe` never fetched). **Images and video are excluded by default** (site profile `excludedTypes`, §5.6; their alt text and captions come from the pages; umea.se lists ≈ 8,900 images and 233 videos). Archives fetched anyway end `unsupported`, for good (Z1, decided 2026-11-29); legacy Office, RTF, e-mail and macro-enabled Office files are fetched and read as uploads are (§9.2) |
 
 ### 5.3 URL-space traps
@@ -793,7 +793,7 @@ not per source, because the host budget is shared by every source, preview and l
 | `backoff` | 429/503 honour `Retry-After` (≤ 1 h), factor ×2 up to 16 | `maxRetryAfterSeconds` (≤ 3,600), `maxFactor` (1–16); a 429/503 is always honoured for its `Retry-After` up to that cap, and a longer one is cut to the cap, except that one over 1 h still pauses the host (§6.4) |
 | `circuitBreaker` | ≥ 50 % of the last 100 responses failing → pause 30 min | `threshold` (0.2–1.0), `pauseMinutes` (1–120), or `off` |
 | `robots` | `respect` | `respect`, `ignore` **with a required `reason`** (e.g. "own site, web team consent 2026-11-10"): robots.txt is then neither asked for seeds' `Disallow` nor for redirect hops; its `Sitemap:` lines are still read; meta/`X-Robots-Tag` `noindex` handling (§5.2) is unchanged |
-| `userAgent` | `UmeaKommunBot/1.0` | any string (1–256 printable ASCII), e.g. a browser's; sent on every request to the host (HTTP and the renderer's fetches); robots.txt groups are still matched against `UmeaKommunBot` |
+| `userAgent` | `Crawl:UserAgent` (`KallaBot/1.0`) | any string (1–256 printable ASCII), e.g. a browser's; sent on every request to the host (HTTP and the renderer's fetches); robots.txt groups are still matched against `Crawl:UserAgent`'s product token |
 | `renderPerHost` | 1 (§8.3) | 1–`Render:MaxConcurrent`; used up to the host's `maxConnections`, since a rendered page holds one of the host's connections |
 
 Presets: `polite` = the external defaults; `municipal` = the municipal defaults; `fast` = 10 req/s, 4 connections,

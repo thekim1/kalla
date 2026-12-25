@@ -5,7 +5,7 @@ import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import PromptTextsPanel from './PromptTextsPanel.vue'
 import { resetOpenApiCache } from './schema'
 
-const IDENTITY = 'Du är {assistant}, en assistent för Umeå kommun.'
+const IDENTITY = 'Du är {assistant}, en assistent för kommunen.'
 const RULES_OFF = 'Svara utifrån källorna.'
 const CITATION = 'Hänvisa till källor med hakparenteser.'
 const sections = [

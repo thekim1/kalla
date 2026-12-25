@@ -159,7 +159,7 @@ The *Chat* section of *Settings* is for platform administrators. The model that 
 
 ## Chat: Hosts answers may link to
 
-*Hosts answers may link to* (`allowedLinkHosts`) is a field of the *Chat* section of *Settings*. The only hosts an answer may link to, such as umea.se or *.umea.se; other links are removed. Empty: the deployment’s list (umea.se and *.umea.se unless changed).
+*Hosts answers may link to* (`allowedLinkHosts`) is a field of the *Chat* section of *Settings*. The hosts an answer may link to besides its own documents, such as example.se or *.example.se; other links are removed. Empty: the deployment’s list (none unless changed).
 
 ## Personal data settings
 

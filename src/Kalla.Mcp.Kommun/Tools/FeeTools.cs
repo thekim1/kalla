@@ -17,7 +17,7 @@ public sealed class FeeTools(TariffCatalog catalog)
 {
     [McpServerTool(Name = "list_fee_types", Title = "Avgiftstyper i kommunens taxor", ReadOnly = true, Destructive = false,
         Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(FeeTypeList))]
-    [Description("Listar avgiftstyperna i Umeå kommuns taxor med id, namn, enhet, tillval och från vilket datum taxan gäller. " +
+    [Description("Listar avgiftstyperna i kommunens taxor med id, namn, enhet, tillval och från vilket datum taxan gäller. " +
                  "Använd när du behöver veta vilka avgifter som går att räkna ut, eller vilket id och vilka tillval en avgift har.")]
     public CallToolResult ListFeeTypes(
         [Description("Verksamhetsområde att begränsa listan till, till exempel plan-och-bygg. Utelämna för alla områden.")]
@@ -34,7 +34,7 @@ public sealed class FeeTools(TariffCatalog catalog)
 
     [McpServerTool(Name = "calculate_fee", Title = "Räkna ut en avgift enligt kommunens taxa", ReadOnly = true, Destructive = false,
         Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(FeeCalculation))]
-    [Description("Räknar ut en avgift enligt Umeå kommuns taxa för en avgiftstyp, en mängd och valda tillval. Svaret har " +
+    [Description("Räknar ut en avgift enligt kommunens taxa för en avgiftstyp, en mängd och valda tillval. Svaret har " +
                  "avgiftens delar, summan i hela kronor utan moms, taxans källa och giltighetsdatum. Använd när någon frågar " +
                  "vad en avgift kostar. Mängden anges i avgiftstypens enhet.")]
     public CallToolResult CalculateFee(

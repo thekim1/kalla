@@ -80,7 +80,7 @@ public sealed partial class ChatApiTests(KnowledgeFixture db) : IClassFixture<Kn
         using var integration = Client(api, db.IntegrationKey);
         var models = await integration.GetFromJsonAsync<JsonElement>("/v1/models", Ct);
         var model = models.GetProperty("data").EnumerateArray().ShouldHaveSingleItem();
-        (model.GetProperty("id").GetString(), model.GetProperty("name").GetString(), model.GetProperty("owned_by").GetString()).ShouldBe(("bygg", "Bygg", "umea-kommun"));
+        (model.GetProperty("id").GetString(), model.GetProperty("name").GetString(), model.GetProperty("owned_by").GetString()).ShouldBe(("bygg", "Bygg", "kalla"));
         model.GetProperty("description").GetString().ShouldBe("Svarar om bygglov. Kontakt: Bygglov, bygglov@umea.se");
         model.GetProperty("info").GetProperty("meta").GetProperty("description").GetString().ShouldBe("Svarar om bygglov. Kontakt: Bygglov, bygglov@umea.se");
 

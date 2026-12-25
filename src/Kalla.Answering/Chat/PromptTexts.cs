@@ -44,17 +44,17 @@ public sealed record PromptTexts(IReadOnlyDictionary<string, string> Values)
     /// <summary>Every editable member with its V38 limits and today's text (admin design V38).</summary>
     public static IReadOnlyList<PromptTextMember> Members { get; } =
     [
-        new(Identity, 1000, AssistantPlaceholder, false, "Du är {assistant}, en assistent för Umeå kommun."),
+        new(Identity, 1000, AssistantPlaceholder, false, "Du är {assistant}, en assistent för kommunen."),
         new(RulesOff, 1000, null, false,
             "Svara utifrån källorna i användarens meddelande. Om källorna inte räcker för att svara, säg det tydligt och gissa inte. Använd inte kunskap utanför källorna för fakta om kommunen."),
         new(RulesSupplement, 1000, null, false,
             "Svara i första hand utifrån källorna i användarens meddelande. Du får använda allmän kunskap för att förklara begrepp, sammanhang och formuleringar, men aldrig för fakta om kommunen, till exempel regler, avgifter, tider, beslut eller kontaktuppgifter. Säg tydligt vilka delar av svaret som inte bygger på källorna. Gissa inte."),
         new(RulesOpen, 1000, null, false,
-            "Använd källorna i användarens meddelande när de är relevanta. Du får också svara med allmän kunskap. Påstå aldrig att något gäller i Umeå kommun om det inte står i källorna; säg då att uppgiften bör kontrolleras med kommunen."),
+            "Använd källorna i användarens meddelande när de är relevanta. Du får också svara med allmän kunskap. Påstå aldrig att något gäller i kommunen om det inte står i källorna; säg då att uppgiften bör kontrolleras med kommunen."),
         new(RulesFallbackGeneral, 1000, null, false,
             "Inga källor om detta har hittats. Du får svara med allmän kunskap, men ange inga fakta om kommunen, till exempel regler, avgifter, tider, beslut eller kontaktuppgifter; hänvisa i stället till kommunen. Gissa inte."),
         new(RulesOpenGeneral, 1000, null, false,
-            "Inga källor om detta har hittats. Svara med allmän kunskap. Påstå aldrig att något gäller i Umeå kommun; säg att uppgiften bör kontrolleras med kommunen."),
+            "Inga källor om detta har hittats. Svara med allmän kunskap. Påstå aldrig att något gäller i kommunen; säg att uppgiften bör kontrolleras med kommunen."),
         new(Conversational, 1000, null, false,
             "Inga källor har hämtats för detta meddelande. Svara kort och vänligt. Svara inte på sakfrågor om kommunen utan källor; be användaren ställa sin fråga."),
         new(Degraded, 1000, null, false, "Källorna kommer från en förenklad textsökning och kan vara ofullständiga."),

@@ -5,17 +5,17 @@ using Kalla.Infrastructure.Persistence;
 namespace Kalla.MigrationService;
 
 /// <summary>
-/// Deployment knobs for the first <c>Settings</c> row (<c>SettingsSeed:*</c>). <see cref="PiiOwnDomains"/> defaults to
-/// <c>umea.se</c> (issue #175): the municipality's own addresses do not count as external e-mail in the personal-data
-/// stage. Bare domains; subdomains and case are matched by the worker.
+/// Deployment knobs for the first <c>Settings</c> row (<c>SettingsSeed:*</c>).
 /// </summary>
 public sealed class SettingsSeedOptions
 {
     public const string SectionName = "SettingsSeed";
 
-    public static readonly IReadOnlyList<string> DefaultOwnDomains = ["umea.se"];
-
-    /// <summary>Unset: <see cref="DefaultOwnDomains"/>.</summary>
+    /// <summary>
+    /// The organisation's own e-mail domains (issue #175): their addresses do not count as external e-mail in the
+    /// personal-data stage. Bare domains; subdomains and case are matched by the worker. Unset: none, until a platform admin
+    /// enters them.
+    /// </summary>
     public string[]? PiiOwnDomains { get; set; }
 
     /// <summary>
@@ -47,7 +47,7 @@ public static partial class SettingsSeeder
             return false;
         }
 
-        var domains = options.PiiOwnDomains is { Length: > 0 } configured ? configured : [.. SettingsSeedOptions.DefaultOwnDomains];
+        var domains = options.PiiOwnDomains ?? [];
         db.Settings.Add(new PlatformSettings
         {
             PiiOwnDomains = [.. domains.Select(d => d.Trim()).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
@@ -59,7 +59,7 @@ public static partial class SettingsSeeder
             UpdatedBy = Actor,
         });
         await db.SaveChangesAsync(cancellationToken);
-        LogSeeded(logger, string.Join(", ", domains));
+        LogSeeded(logger, domains.Length == 0 ? "(none)" : string.Join(", ", domains));
         return true;
     }
 

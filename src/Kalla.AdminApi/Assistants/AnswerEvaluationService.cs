@@ -28,7 +28,7 @@ public static class AnswerJudge
     public const string AnswerStep = "eval-answer-chat";
 
     /// <summary>The prompt's version, stored as the run's <c>PromptVersion</c>.</summary>
-    public const string PromptVersion = "eval-answer.v1";
+    public const string PromptVersion = "eval-answer.v2";
 
     public const int MaxTokens = 600;
 
@@ -36,7 +36,7 @@ public static class AnswerJudge
     public const int SourceTextLength = 4000;
 
     public const string System = """
-        Du granskar svar från en AI-assistent i Umeå kommun. Du får en fråga, svaret som användaren fick och texten i varje
+        Du granskar svar från en AI-assistent i en kommun. Du får en fråga, svaret som användaren fick och texten i varje
         källa som svaret hänvisar till, med källans nummer. Dela upp svaret i påståenden om sakförhållanden (inte hälsningar,
         hänvisningar eller frågor tillbaka). Räkna hur många påståenden det finns och hur många av dem som stöds av texten i de
         källor svaret hänvisar till. Avgör för varje källa om den stöder något av påståendena. Bedöm bara mot källornas text,

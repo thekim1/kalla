@@ -9,7 +9,7 @@ namespace Kalla.Worker.Connectors.Http;
 /// </summary>
 internal static class CrawlerIdentity
 {
-    public const string DefaultUserAgent = "UmeaKommunBot/1.0";
+    public const string DefaultUserAgent = "KallaBot/1.0";
 
     public static string ProductTokenOf(string userAgent)
     {

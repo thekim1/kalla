@@ -103,7 +103,7 @@ public sealed class ChatCoreTests
 
         prompt.Sources.Select(s => (s.Number, s.Citation.Title, s.Chunks.Count)).ShouldBe([(1, "Altan", 2), (2, "Taxa", 1)]);
         prompt.Messages[0].Role.ShouldBe("system");
-        prompt.Messages[0].Text.ShouldContain("Du är Bygg, en assistent för Umeå kommun.");
+        prompt.Messages[0].Text.ShouldContain("Du är Bygg, en assistent för kommunen.");
         prompt.Messages[0].Text.ShouldContain("Var kortfattad.");
         prompt.Messages[0].Text.ShouldEndWith("Användarens språk: svenska.");
         prompt.Messages[2].Text.ShouldBe("Hej!"); // history markers stripped

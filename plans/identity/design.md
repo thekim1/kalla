@@ -948,7 +948,7 @@ and the endpoint exists only where the `mcp` role is on (tools design §7.1).
     "authorization_servers": ["<RagApi:Authority>"],
     "scopes_supported": ["<RagApi:McpScope>"],
     "bearer_methods_supported": ["header"],
-    "resource_name": "Umeå kommun – kunskap" }
+    "resource_name": "Källa – kunskap" }
   ```
 
 - What differs between the providers is configuration:
@@ -1279,7 +1279,7 @@ var ragRoles = [
 
 resource adminApp 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kalla-admin'
-  displayName: 'Umeå kommun – Källa admin'
+  displayName: 'Källa admin'
   signInAudience: 'AzureADMyOrg'
   web: { redirectUris: [ 'https://${ragAdminHost}/signin-oidc', 'https://${ragAdminHost}/signout-callback-oidc' ] }
   appRoles: ragRoles

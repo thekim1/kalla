@@ -165,7 +165,10 @@ The script ends with the next steps, the setup wizard's address among them.
 3. **In the gateway's admin**, move the integration to your own team (*Access → Integrations → Kalla*, *Edit*), and
    create the **assigned keys** that knowledge bases and assistants run on: one or more per department, in the
    integration, with role *Assigned*.
-4. **Follow *Get started*** on Källa's *Home*: create a knowledge base, add a source, run the first fetch, write test
+4. **Enter your own e-mail domains** in Källa's admin: *Settings → Personal data*, *Our own e-mail domains*, for example
+   `example.se`. A new installation has none, so your own contact addresses count as external, and a page with one
+   waits for a review before it is searchable in a public knowledge base.
+5. **Follow *Get started*** on Källa's *Home*: create a knowledge base, add a source, run the first fetch, write test
    questions, evaluate, publish, create an assistant and publish it.
 
 ## 6. Before real use
@@ -181,6 +184,9 @@ The script ends with the next steps, the setup wizard's address among them.
   Off*, since the gateway names no Integration API address (its `FORS_INTEGRATION_API_URL`). The gateway's own env
   file (`deploy/.env` in the gateway's directory) needs it, and kalla-admin a route to the gateway's Admin API:
   [production-setup.md](production-setup.md#cost-and-budget-read-back).
+- **Your organisation's name.** *Settings → Prompt texts*, *First line*, tells every assistant whom it works for, and
+  says only *kommunen* until you change it. The crawler presents itself to websites as `KallaBot/1.0`: give it your own
+  name, and a page about it, with `Crawl__UserAgent` on `kalla-worker` ([runbook](runbook.md)).
 - **Open WebUI** for staff chat, the renderer, telemetry: [optional components](optional-components.md).
 - **Upgrades:** the [upgrade guide](upgrade-guide.md); day-to-day operation: the [runbook](runbook.md).
 

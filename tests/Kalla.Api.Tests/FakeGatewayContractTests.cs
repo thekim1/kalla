@@ -40,7 +40,7 @@ public sealed class FakeGatewayContractTests(FakeGateway fake) : IClassFixture<F
         context["gateway"]!["features"]!.AsArray().Select(f => f!.GetValue<string>()).ShouldContain("organisation");
         context["gateway"]!["features"]!.AsArray().Select(f => f!.GetValue<string>()).ShouldContain("member-groups");
         context["gateway"]!["features"]!.AsArray().Select(f => f!.GetValue<string>()).ShouldContain("organisation-name");
-        context["gateway"]!["organisation_name"]!.GetValue<string>().ShouldBe("Umeå kommun"); // gateway v0.10.2
+        context["gateway"]!["organisation_name"]!.GetValue<string>().ShouldBe("Exempelkommun"); // gateway v0.10.2
         context["gateway"]!["features"]!.AsArray().Select(f => f!.GetValue<string>()).ShouldContain("integration-api-url");
         context["gateway"]!["integration_api_url"]!.GetValue<string>().ShouldEndWith("/integration/v1"); // the fake's own
         context["gateway"]!["features"]!.AsArray().Select(f => f!.GetValue<string>()).ShouldContain("oidc-authority");

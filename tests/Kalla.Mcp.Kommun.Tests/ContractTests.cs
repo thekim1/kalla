@@ -107,7 +107,7 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
         Assert.True(content.GetProperty("sample_data").GetBoolean());
         Assert.Equal("2026-01-01", content.GetProperty("valid_from").GetString());
         Assert.Equal("Plan- och bygglovstaxa (exempel)", content.GetProperty("source").GetProperty("title").GetString());
-        Assert.Equal("https://www.umea.se/bygga/avgifter", content.GetProperty("source").GetProperty("url").GetString());
+        Assert.Equal("https://www.example.se/bygga/avgifter", content.GetProperty("source").GetProperty("url").GetString());
     }
 
     [Theory]

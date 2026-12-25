@@ -39,10 +39,13 @@ The public host-name defaults (`rag.`, `rag-admin.`, `chat.<domain>`) and the ho
 
 **The documents name no municipality as the platform's owner or as the example:** they describe Källa for municipalities
 and other organisations, and their addresses are under `example.se`. The pilot's website is named where it is the
-subject: measurements, test data and the live block's plans.
+subject: measurements, test data and the live block's plans. **Nor do the program's default texts and values:** the
+prompts, the MCP servers and the tariff example say *kommunen*, the crawler is `KallaBot/1.0`, the sign-in button *SSO*,
+and an organisation enters its own e-mail domains and link hosts. Two exceptions: the holiday calendar's server, which
+reads Umeå kommun's own page, and the embedding canary's text, whose change needs new canary vectors.
 
 *From:* decided by user, 2026-11-20 (#894, #899: deployment names, the key prefixes and how far `kalla-*` goes); the
-path from before the rename dropped and the documents' examples decided by user, 2026-12-25.
+path from before the rename dropped, the documents' examples and the neutral defaults decided by user, 2026-12-25.
 
 ### First version
 
@@ -760,7 +763,7 @@ the parse-rule page by user, 2026-12-20; a rejected profile not proposed again, 
 ### Crawler
 
 Own crawler, not Firecrawl or Crawlee; a hosted service only as an `IRenderer` backend for anti-bot sites. User agent
-`UmeaKommunBot/1.0 (+about page)`, robots.txt honoured (both changeable per host). `noindex`/`nofollow` honoured on
+`Crawl:UserAgent` (`KallaBot/1.0`; the pilot's `UmeaKommunBot/1.0 (+about page)`), robots.txt honoured (both changeable per host). `noindex`/`nofollow` honoured on
 external hosts, ignored on municipal ones. Defaults 10,000 pages, depth 10; off-site links only when an `include` names
 the host, as leaves. Sources at one level share one frontier: a URL is fetched once for every source that claims it.
 Detail: `ingestion-worker/design-connectors.md` §5.1, §5.2, §6.0.
@@ -771,7 +774,7 @@ Detail: `ingestion-worker/design-connectors.md` §5.1, §5.2, §6.0.
 ### Configurable politeness per host
 
 Politeness rules (rate, connections, `Crawl-delay`, latency throttle, night window, back-off, breaker, robots.txt, User-Agent, renders per host) are defaults. A platform admin may change them per host in `Settings.Crawl.HostOverrides` (presets, audited) within `Crawl:MaxHostRate` 50 req/s and `Crawl:MaxHostConnections` 16; robots.txt may be ignored only with a reason (its groups are still
-matched against `UmeaKommunBot`); the User-Agent is free. 429/503 are honoured up to a configurable cap. Detail: `ingestion-worker/design-connectors.md` §6.6.
+matched against the crawler's own name); the User-Agent is free. 429/503 are honoured up to a configurable cap. Detail: `ingestion-worker/design-connectors.md` §6.6.
 
 *From:* log rows 53, 116; decided by user, 2026-11-07.
 
@@ -882,7 +885,7 @@ whole-sentence overlap (template parameters `chunkTokens`, `overlapPercent`), ta
 ### Personal data
 
 Published municipal content is public information. .NET patterns run on every chunk set; KBLab BERT NER (`/v1/ner`) only when names can change the flag, inside the job. Counts, fired types and flag live on the set, never values. Source `piiMode`: `hold` (default) holds a flagged set in a `public` collection; `report` lets it go live, raising 5103 for the editors' report, except personnummer and samordningsnummer. The umea.se source uses `report`. `Settings.Engine.PiiOwnDomains` is set to `umea.se`, `vakin.se`,
-`umeaenergi.se`, `visitumea.se` in the admin, subdomains included (the seed has `umea.se` only). **A flagged document is
+`umeaenergi.se`, `visitumea.se` in the admin, subdomains included (the seed has none). **A flagged document is
 reviewed with one of three decisions** (the source department's admin or a platform admin, a reason of at least 10
 characters, audited): *approve* and *false positive* (with the fired types that were wrong) clear it as today;
 *reject* keeps it out of the index in every classification, fail-closed, until someone clears it. The decision is

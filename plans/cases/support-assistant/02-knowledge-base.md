@@ -41,7 +41,7 @@ direct number is fine, a pasted ticket with a citizen's personnummer in an artic
   ([`../../proposals/signed-in-sources.md`](../../proposals/signed-in-sources.md), *What the code does today*).
 - robots.txt is honoured by default; page-level `noindex`/`nofollow` are ignored on allow-listed municipal hosts
   (Decisions "Crawler (step 6b questions)"). If the intranet's robots.txt disallows bots, the web team adds an
-  allowance for `UmeaKommunBot`, or a platform admin sets `robots` `ignore` with a reason on the host's politeness
+  allowance for the crawler's name, or a platform admin sets `robots` `ignore` with a reason on the host's politeness
   profile (below).
 - **Politeness per host** (connectors §6.6; Decisions "Configurable politeness per host"): a platform admin may set a
   profile for the intranet host in `Settings.Crawl.hostOverrides` (admin UI, crawl settings: preset `polite`,

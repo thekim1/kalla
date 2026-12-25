@@ -240,8 +240,10 @@ read the CA only at start.
    embedding measures its dimensions (or tick *Send dimensions* and give the size, for a model such as
    `text-embedding-3-large` that shortens its vectors) and is stored as the profile's canary. Every Källa credential key
    must allow the model. The first profile is the default, which new knowledge bases use.
-10. **First content:** follow *Get started* on Källa's *Home* (a knowledge base, a source, the first fetch, test
-    questions, an assistant). Your applications call kalla-api with an app and its key from *Apps and keys*.
+10. **First content:** enter your own e-mail domains under *Settings → Personal data* (a new installation has none, so
+    a page with one of your own addresses waits for a review in a public knowledge base). Then follow *Get started* on
+    Källa's *Home* (a knowledge base, a source, the first fetch, test questions, an assistant). Your applications call
+    kalla-api with an app and its key from *Apps and keys*.
 11. **Escrow the keys** on the Docker host, with `escrow-keys.sh` from the release bundle (`deploy/`): one set with
     everything a restored database needs that no backup holds. What it holds and how to keep it:
     [backup and restore](backup-and-restore.md#key-escrow).

@@ -1757,7 +1757,7 @@ export const PLATFORM = {
     maxAnswerTokens: 'Caps every assistant’s answer length, overrides included; leave empty to use each model’s limit.',
     messagesPerMinutePerUser: 'How many chat messages one person may send a minute. Empty: the deployment’s value (20 unless changed).',
     allowedLinkHosts:
-      'The only hosts an answer may link to, such as umea.se or *.umea.se; other links are removed. Empty: the deployment’s list (umea.se and *.umea.se unless changed).',
+      'The hosts an answer may link to besides its own documents, such as example.se or *.example.se; other links are removed. Empty: the deployment’s list (none unless changed).',
     condenseReasoningEffort: 'Sent as reasoning_effort when a follow-up question is rewritten, such as none for a reasoning model. Empty: not sent.',
     candidates: 'How many results the meaning search and the keyword search each return before they are merged, 20–200. Empty: 100.',
     maxChunksPerDocument: 'How many passages of one document a search result may hold, 1–10. Empty: 3.',
@@ -1990,7 +1990,7 @@ export const PLATFORM = {
       maxConnections: 'Up to the deployment’s ceiling (16 by default).',
       maxRetryAfterSeconds: 'Up to 3,600. The website’s own wait is always kept up to this.',
       reason: 'Required. For example: own site, web team consent 2026-11-10.',
-      userAgent: 'Empty: UmeaKommunBot/1.0. Any text, also a browser’s. The robots.txt rules for UmeaKommunBot still apply.',
+      userAgent: 'Empty: the crawler’s own, KallaBot/1.0 unless the deployment changed it. Any text, also a browser’s. The robots.txt rules for the crawler’s own name still apply.',
       renderPerHost: 'For websites fetched with a browser.',
     },
     options: {
@@ -3571,7 +3571,7 @@ export const PII_RULES = {
   nerMinScore: 'Lowest certainty for a name',
   nerMinScoreHint: 'How sure the language model must be that a word is a person’s name, 0–1. Default: 0.8.',
   ownDomains: 'Our own e-mail domains',
-  ownDomainsHint: 'One per line, such as umea.se. An address outside them counts as an external e-mail address.',
+  ownDomainsHint: 'One per line, such as example.se. An address outside them counts as an external e-mail address.',
   rules: 'When a document is flagged',
   rulesHint: 'A flagged document waits for a person before it is searchable in a public knowledge base. It is flagged when any rule below fires.',
   scoreRange: 'Enter a number from 0 to 1.',

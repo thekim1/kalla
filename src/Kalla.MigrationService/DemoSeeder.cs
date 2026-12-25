@@ -35,7 +35,7 @@ public static class DemoSeeder
     public static readonly Guid SourceId = new("01929b6e-0000-7000-8000-0000000de4c1");
     public static readonly Guid AssistantId = new("01929b6e-0000-7000-8000-0000000de4a0");
 
-    public const string CollectionName = "Umeå kommun – exempel";
+    public const string CollectionName = "Exempelkommun";
     public const string AssistantName = "Demo-assistent";
 
     /// <summary>A FakeGateway chat model served from the EU and on-prem, so any key or ceiling serves it.</summary>
@@ -113,7 +113,7 @@ public static class DemoSeeder
             db.Collections.Add(new Collection
             {
                 Id = CollectionId,
-                Slug = "umea-kommun-exempel",
+                Slug = "exempelkommun",
                 Name = CollectionName,
                 DepartmentId = DepartmentId,
                 OwnerTeamId = TeamId,
@@ -122,7 +122,7 @@ public static class DemoSeeder
                 RetrievalSettings = RetrievalSettings,
                 PublishedAt = now,
                 ContactName = "Kontaktcenter",
-                ContactEmail = "kontaktcenter@umea.se",
+                ContactEmail = "kontaktcenter@example.se",
                 UpdatedAt = now,
                 UpdatedBy = SettingsSeeder.Actor,
             });
@@ -147,7 +147,7 @@ public static class DemoSeeder
                 Name = AssistantName,
                 Description = "Svarar på frågor om kommunens tjänster utifrån exempeldokumenten.",
                 ContactName = "Kontaktcenter",
-                ContactEmail = "kontaktcenter@umea.se",
+                ContactEmail = "kontaktcenter@example.se",
                 DepartmentId = DepartmentId,
                 OwnerTeamId = TeamId,
                 Classification = Classification.Public,
