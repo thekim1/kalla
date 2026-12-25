@@ -97,7 +97,7 @@ configMapGenerator:
       # - Mcp__Authority=https://idp.example.se/realms/fors
       # - Mcp__Audience=00000000-0000-0000-0000-000000000000
       # - Mcp__TenantId=<Entra tenant id>
-      # The calendar's page, only when it moves (https; default: Händer på lovet on skola.umea.se).
+      # The calendar's page, only when it moves (https).
       # - Events__SourceUrl=https://www.example.se/lov.html
   - name: kalla-worker-config
     behavior: merge

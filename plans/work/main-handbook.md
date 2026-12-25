@@ -410,11 +410,8 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
 
 ## Known gaps (documented, not fixed)
 
-- **The Kubernetes upgrade to 0.9.0** (the upgrade guide's six steps) is read through, not run: no cluster, and
-  Kubernetes is rendered only. The Compose upgrade script `upgrade-to-0.9.sh` has no test of its own either: its
-  variable step was run by hand (#905), its volume copy only read.
-- **Not tested anywhere:** Portainer itself (an upgraded stack boots in CI since #817, with Compose; from 0.9.2 since 0.15.0, from 0.6.0 before, since
-  0.8.0); both wizards completed against a real provider in one deployed stack (the boot test has no provider and
+- **Not tested anywhere:** Portainer itself (an upgraded stack boots in CI since #817, with Compose; from 0.9.2 since
+  0.15.0); both wizards completed against a real provider in one deployed stack (the boot test has no provider and
   stops at each wizard's state); Entra ID and AD FS; a real untrusted TLS certificate; Kubernetes beyond
   rendering.
 - **The manifest default needs Compose 2.24.7 or later:** an older one cuts a default that contains `}` at the first

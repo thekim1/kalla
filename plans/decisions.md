@@ -17,11 +17,13 @@ log. Decisions put off on purpose are in [`postponed-decisions.md`](postponed-de
 ### Product names
 
 The RAG platform is **Källa** (written **Kalla** where only ASCII fits) and the LLM gateway is **Fors**; the working
-names Ume.Rag and Ume.LlmGateway are gone. Code, images, documents and deployment names follow, with an upgrade path for
-existing deployments ("One deployment bootstrap"): `Kalla.*` projects, `KALLA_*` variables (the gateway's `FORS_*`),
-`kalla-*` services, volumes and networks (copied once from the `rag-*` volumes), `kalla_*` database roles,
-`ghcr.io/thekim1/kalla/*` images and the repository thekim1/kalla. Generic `rag` names that describe a function stay:
-`rag.*` metrics, the `rag-*` roles and role groups, and the credential keys `rag-api`, `rag-admin` and `rag-worker`.
+names Ume.Rag and Ume.LlmGateway are gone. Code, images, documents and deployment names follow: `Kalla.*` projects,
+`KALLA_*` variables (the gateway's `FORS_*`), `kalla-*` services, volumes and networks, `kalla_*` database roles,
+`ghcr.io/thekim1/kalla/*` images and the repository thekim1/kalla. Every deployment runs a release from after the
+rename, so what carried an older one over is gone (the copy of the `rag-*` volumes, the role rename, the Compose upgrade
+script and the guides' steps); what reads data written before it stays (below). Generic `rag` names that describe a
+function stay: `rag.*` metrics, the `rag-*` roles and role groups, and the credential keys `rag-api`, `rag-admin` and
+`rag-worker`.
 The names on the wire change too, in both products in one step (no backward compatibility before production): Källa's
 own Chat API members `ume.*` became `kalla.*` (`kalla.topics`, `kalla.escalation`, `kalla.follow_ups`, …), and the
 gateway's `x-ume-*` headers, `/v1/ume/context` and the `ume.*` model facts became `x-fors-*`, `/v1/fors/context` and
@@ -35,7 +37,12 @@ that cannot be renamed: the setup test's target `rag-admin` (`CK_SetupTests_Targ
 The public host-name defaults (`rag.`, `rag-admin.`, `chat.<domain>`) and the host units (`rag-*.service`,
 `rag-ingestion.slice`) stay too. The rename comes before `v0.9.0`. This answers N1.
 
-*From:* decided by user, 2026-11-20 (#894, #899: deployment names, the key prefixes and how far `kalla-*` goes).
+**The documents name no municipality as the platform's owner or as the example:** they describe Källa for municipalities
+and other organisations, and their addresses are under `example.se`. The pilot's website is named where it is the
+subject: measurements, test data and the live block's plans.
+
+*From:* decided by user, 2026-11-20 (#894, #899: deployment names, the key prefixes and how far `kalla-*` goes); the
+path from before the rename dropped and the documents' examples decided by user, 2026-12-25.
 
 ### First version
 
@@ -148,9 +155,8 @@ Detail: `admin/design.md` §1 (row 3).
 
 ### Licence
 
-Källa is Apache-2.0, copyright Kim Vallén and Nichlas Löfdahl, as Fors is; releases up to and including 0.8.0 (as
-Ume.Rag) were published under EUPL-1.2. The third-party notices are in `NOTICE`. Detail: the root `README.md` "Licence";
-`NOTICE`.
+Källa is Apache-2.0, copyright Kim Vallén and Nichlas Löfdahl, as Fors is; releases up to and including 0.8.0 were
+published under EUPL-1.2. The third-party notices are in `NOTICE`. Detail: the root `README.md` "Licence"; `NOTICE`.
 
 *From:* log row 82; decided by user, 2026-10-31; changed to Apache-2.0 by user, 2026-11-20 (#899).
 
@@ -344,7 +350,7 @@ Every deployment form gets its certificates, secrets and derived files from one 
 - **`deploy/init-deployment.sh` writes only `deploy/.env`:** the domain, the gateway's address and where its keys are,
   the backup target and the optional parts. It generates no certificate or secret, and its `--help` is the option
   list.
-- **One Källa service file with the `rag-` names.** Compose runs it directly; `build-stack.sh` merges it with the
+- **One Källa service file.** Compose runs it directly; `build-stack.sh` merges it with the
   gateway's file for Portainer. What only a Compose host has (pgBackRest, the fixed subnets of the host firewall, the
   ingestion slice, rolling slots, the 24 GB sizes) is in overlay files. The Portainer stack's service, volume and
   variable names stay.
@@ -428,12 +434,13 @@ release and upgrade script knows.
   `init-deployment.sh --data-root <dir>` selects it, creates the directories with their owners and refuses a non-empty
   directory that isn't Källa's. Named volumes stay the default, and `KALLA_DATA_ROOT` is read only with the overlay
   (Decisions "Deployment values across releases").
-- **Upgrade scripts read the deployment.** They share one library that finds the project (`COMPOSE_PROJECT_NAME`, the
-  state directory's `.env` or `--project`, never a guess between two), the containers by their Compose labels, and each
-  mount from `docker inspect` (a named volume, a bind-backed volume or a direct bind; data already on a host path is
-  never copied); they refuse an empty or missing source, and print their plan unless run with `--apply`. Roles are
-  renamed and migrations run by `kalla-roles` and `kalla-migrate` in the Compose form as in the Portainer stack, so no
-  script renames roles inside a container (Decisions "Upgrades in one step").
+- **An upgrade script reads the deployment.** There is none today: the one from before 0.9 is gone. If a release needs
+  one, it finds the project (`COMPOSE_PROJECT_NAME`, the state directory's `.env` or `--project`, never a guess between
+  two), the containers by their Compose labels, and each mount from `docker inspect` (a named volume, a bind-backed
+  volume or a direct bind; data already on a host path is never copied); it refuses an empty or missing source, and
+  prints its plan unless run with `--apply`. Superuser steps and migrations are run by `kalla-roles` and `kalla-migrate`
+  in the Compose form as in the Portainer stack, so no script does them inside a container (Decisions "Upgrades in one
+  step").
 - **A check before every upgrade:** `deploy/doctor.sh` reports, read-only, the project and its versions, each volume's
   host path and free space, the overlays and profiles, the pgBackRest stanza and WAL backlog, the last full backup, the
   escrow set's date, the host units' targets and the firewall timer, and exits non-zero on what blocks an upgrade (no
@@ -443,13 +450,11 @@ release and upgrade script knows.
   checklist, `doctor.sh` first and last, and a *Your host differs from the bundle* box; a release's own section lists
   only what it adds.
 - **Tested:** the release dry run also upgrades one stack that has every difference at once (a custom project name,
-  bind-backed volumes, a direct bind mount, custom published ports) from the previous release (a host from before 0.9
-  goes through `upgrade-to-0.9.sh` first), keeping its row counts and ports; the tag run doesn't repeat it (Decisions
-  "CI on the self-hosted runner").
+  bind-backed volumes, a direct bind mount, custom published ports) from an earlier release (`COMPOSE_UPGRADE_FROM`),
+  keeping its row counts and ports; the tag run doesn't repeat it (Decisions "CI on the self-hosted runner").
 
-Order: the doctor, the upgrade page and the host units first; then the upgrade library and the single role-rename path;
-then the state directory and the host-paths overlay; the upgrade test last. Detail:
-`platform/repo-and-deployment.md` §6.3, §7.1, §7.3, §7.5.
+Order: the doctor, the upgrade page and the host units first; then the state directory and the host-paths overlay; the
+upgrade test last. Detail: `platform/repo-and-deployment.md` §6.3, §7.1, §7.3, §7.5.
 
 *From:* proposals from the VM's upgrade (#1101, #920); decided by user, 2026-11-25 (four questions, four
 alternatives each).

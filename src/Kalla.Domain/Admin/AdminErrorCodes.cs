@@ -231,7 +231,7 @@ public static class AdminErrorCodes
     /// (<c>confirmGeneralKnowledge</c>) on publish, restore and a level change to <c>public</c>; a warning on draft save.
     /// </summary>
     public static AdminErrorCode GeneralKnowledgePublicUnconfirmed { get; } = new("general_knowledge_public_unconfirmed", 409,
-        "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.");
+        "General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.");
 
     /// <summary>Approving a closed source's hosts would stop other sources from fetching <c>{host}</c>, and that was not confirmed as it is now.</summary>
     public static AdminErrorCode HostInUse { get; } = new("host_in_use", 409,

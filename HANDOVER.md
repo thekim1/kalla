@@ -101,8 +101,9 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 
 ## Waiting on the user
 
-- **The live block's inputs.** None has a named owner or date: A1, G1 (the DPIA), U1 (the umea.se inventory, A-L1),
-  W1 (Källa and chat.umea.se), W2, R1 (the release runner) and the test host (`plans/roadmap.md`).
+- **The live block's inputs.** None has a named owner or date: A1, G1 (the DPIA), U1 (the inventory of the pilot's
+  website, A-L1), W1 (Källa and that website's own chat), W2, R1 (the release runner) and the test host
+  (`plans/roadmap.md`).
 - **The test chatbot, T2 to T6:** the user's team. Agents fix only what they report.
 - **The DPIA and the admin assistant** (Decisions "Admin assistant"): `Eu` ceiling, what stays on-prem, and the *Writes*
   sentence. *Writes* stays off in a real deployment until then.

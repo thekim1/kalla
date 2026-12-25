@@ -115,7 +115,6 @@ services:
       - {source: kalla-postgres-hba, target: /config/pg_hba.conf}
       - {source: kalla-postgres-conf, target: /config/postgresql.conf}
       - {source: kalla-app-roles, target: /config/app-roles.sql}
-      - {source: kalla-rename-roles, target: /config/0.9-rename-roles.sql}
       - {source: kalla-update-extensions, target: /config/update-extensions.sql}
       - {source: kalla-proxy-conf-template, target: /config/nginx-proxy.conf.template}
       - {source: kalla-openwebui-setup-script, target: /config/feedback-key-setup.py}
@@ -127,14 +126,6 @@ services:
       - kalla-blobs:/blobs
       - kalla-openwebui-data:/openwebui-data
       #@joined - {type: volume, source: fors-certs, target: /gateway-certs, read_only: true}
-      #@joined # A stack from before the rename to Källa (0.8 and earlier): its rag-* volumes, read-only, which kalla-bootstrap
-      #@joined # copies once into the kalla-* volumes (docs/upgrade-guide.md, "0.9.0"), and the new database volume to copy into.
-      #@joined - kalla-postgres-data:/postgres-data
-      #@joined - {type: volume, source: rag-certs, target: /legacy/certs, read_only: true}
-      #@joined - {type: volume, source: rag-secrets, target: /legacy/secrets, read_only: true}
-      #@joined - {type: volume, source: rag-blobs, target: /legacy/blobs, read_only: true}
-      #@joined - {type: volume, source: rag-openwebui-data, target: /legacy/openwebui-data, read_only: true}
-      #@joined - {type: volume, source: rag-postgres-data, target: /legacy/postgres-data, read_only: true}
       #@joined # The credential keys the gateway's migrations created from FORS_INTEGRATION_MANIFEST (M-17 C7).
       #@joined - {type: volume, source: integration-secrets, target: /integration-secrets, read_only: true}
       # Host directories, each deploy/empty while unset: the gateway's CA (its ca.pem), the credential keys a gateway  #@alone
@@ -185,17 +176,14 @@ services:
       retries: 12
 
   kalla-roles:
-    # One-shot before every kalla-migrate: renames the database roles from before the rename to Källa (ume_rag_*, 0.8
-    # and earlier) to kalla_* (deploy/upgrade/0.9-rename-roles.sql, from kalla-config), so a database copied from the old
-    # rag-postgres-data needs no console (docs/upgrade-guide.md, "0.9.0"), then updates ragdb's vector extension to the
-    # version in kalla-postgres's image (deploy/postgres/update-extensions.sql). It changes nothing where the roles have
-    # the new names and the extension is current. The Postgres superuser by peer over kalla-postgres's socket, as
-    # Postgres's own user: no password and no network.
+    # One-shot before every kalla-migrate: updates ragdb's vector extension to the version in kalla-postgres's image
+    # (deploy/postgres/update-extensions.sql, from kalla-config). It changes nothing where the extension is current. The
+    # Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and no network.
     <<: *hardened
     image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.15.0@sha256:8ba76f573035c48cb016520f1b0875487a98bfc20a6f70bb46ee7cc889d571af}
     user: "999:999"
     restart: "no"
-    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql, -f, /run/config/update-extensions.sql]
+    entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/update-extensions.sql]
     cpus: 0.5
     mem_limit: 128m
     pids_limit: 32
@@ -814,8 +802,6 @@ configs:
     file: ./postgres/postgresql.conf
   kalla-app-roles:
     file: ./postgres/app-roles.sql
-  kalla-rename-roles:
-    file: ./upgrade/0.9-rename-roles.sql
   kalla-update-extensions:
     file: ./postgres/update-extensions.sql
   kalla-openwebui-setup-script:
@@ -861,10 +847,3 @@ volumes:
   # kalla-postgres's Unix socket (kalla-roles signs in there), in memory: emptied when no container uses it.
   kalla-postgres-socket:
     driver_opts: {type: tmpfs, device: tmpfs, o: "uid=999,gid=999,mode=0700"}
-  #@joined # Before the rename to Källa (0.8 and earlier): copied once into the kalla-* volumes by kalla-bootstrap, then unused.
-  #@joined # Remove them once the stack runs (docs/upgrade-guide.md, "0.9.0"); in a new stack they stay empty.
-  #@joined rag-postgres-data:
-  #@joined rag-openwebui-data:
-  #@joined rag-certs:
-  #@joined rag-secrets:
-  #@joined rag-blobs:

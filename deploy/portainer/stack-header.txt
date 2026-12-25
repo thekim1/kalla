@@ -4,8 +4,8 @@
 # kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render),
 # kalla-mcp-kommun (mcp) and kalla-mcp-evenemang (mcp-evenemang). Its one-shot kalla-bootstrap creates RAG's
 # certificates and secrets in the volumes <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot
-# kalla-roles renames the database roles from before 0.9 (ume_rag_*) and updates the vector extension after a new
-# database image, before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
+# kalla-roles updates the vector extension after a new database image, before kalla-migrate. Keep the stack name: the
+# gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -70,7 +70,8 @@
 #                             KALLA_OPENWEBUI_OIDC_CLIENT_ID (open-webui), KALLA_OPENWEBUI_OIDC_CLIENT_SECRET,
 #                             KALLA_OPENWEBUI_OIDC_PROVIDER_URL (default kalla-admin's authority's
 #                             /.well-known/openid-configuration) and the button's label
-#                             KALLA_OPENWEBUI_OIDC_PROVIDER_NAME (Umeå kommun); each one set wins and locks its field.
+#                             KALLA_OPENWEBUI_OIDC_PROVIDER_NAME (set your organisation's name); each one set wins and
+#                             locks its field.
 #                             kalla-api serves them to Open WebUI's start (deploy/openwebui/start-with-sign-in.py), which
 #                             restarts Open WebUI within a minute of a change; without a provider, Open WebUI starts
 #                             without sign-in

@@ -50,7 +50,7 @@ jobs:
       - name: Build
         working-directory: site
         env:
-          SITE_BASE: /kalla-platform/
+          SITE_BASE: /kalla/
         run: |
           npm ci
           npm audit --audit-level=low

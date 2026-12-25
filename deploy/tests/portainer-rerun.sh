@@ -154,7 +154,7 @@ retired_file() { in_helper -v "${project}_kalla-secrets:/s:ro" "$helper" -c 'cat
 # The example sets none: nothing on the checklist, no file for kalla-admin.
 grep -q 'no longer read' "$work/bootstrap-3.log" && fail "the checklist names a retired variable the example does not set"
 [ "$(retired_file)" = '<none>' ] || fail "kalla-admin has a retired-variables file without one set: $(retired_file)"
-# A stack upgraded from 0.5.x that kept two of them (an empty one does not count).
+# A stack that kept two of them (an empty one does not count).
 { echo "KALLA_CLAMAV_MODE=on"; echo "KALLA_EMBEDDING_MODEL=text-embedding-3-large"; echo "FORS_ORGANISATION_NAME="; } >> "$work/stack.env"
 run_bootstrap 4
 grep -q 'KALLA_CLAMAV_MODE is set and no longer read (the malware scan follows the clamav profile)' "$work/bootstrap-4.log" \

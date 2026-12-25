@@ -13,10 +13,9 @@ Källa runs as the Compose project `kalla` from `deploy/compose.rag.yaml`: six l
 with pgBackRest inside when backups are on, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser` and, with the
 profile `clamav`, the default, `kalla-clamav`), the [optional components](optional-components.md) and the hosted MCP
 server ([tools](tools.md)), each with its profile, and the one-shots `kalla-bootstrap`, `kalla-roles` (updates the
-database's vector extension after a new database image, and renames database roles from before the rename to Källa; a
-no-op otherwise) and `kalla-migrate`. `kalla-bootstrap` creates the
-certificates and secrets in the volumes `kalla-certs` and `kalla-secrets` and copies the static configuration into
-`kalla-config`. The same Compose file is Källa's part of the Portainer stack.
+database's vector extension after a new database image; a no-op otherwise) and `kalla-migrate`. `kalla-bootstrap`
+creates the certificates and secrets in the volumes `kalla-certs` and `kalla-secrets` and copies the static
+configuration into `kalla-config`. The same Compose file is Källa's part of the Portainer stack.
 
 `init-deployment.sh` writes the deployment's env file, `/etc/kalla/.env`, whose `COMPOSE_FILE` lists `compose.rag.yaml`
 and the overlays your options need, so every command below is `docker compose --env-file /etc/kalla/.env ...` without
@@ -125,7 +124,7 @@ database grows by about 9 KB per chunk. A performance test before production set
 
 ### 1. Files and images
 
-**From a release (`v0.1.0` on):** download `kalla-X.Y.Z.tar.gz` and `SHA256SUMS` from the GitHub release, check and
+**From a release:** download `kalla-X.Y.Z.tar.gz` and `SHA256SUMS` from the GitHub release, check and
 unpack it. Its Compose files already pin every image by digest (`ghcr.io/<owner>/kalla/<service>`), so `/etc/kalla/.env`
 needs no image variables:
 
@@ -165,12 +164,12 @@ digest for one pushed to a registry, `--set KALLA_API_IMAGE=ghcr.io/<owner>/kall
 ### 2. `init-deployment.sh`
 
 ```bash
-./deploy/init-deployment.sh --api-host kalla-api.intern.umea.se --admin-host rag-admin.intern.umea.se \
-  --gateway-url https://llm.intern.umea.se --set KALLA_TRUST_DIR=/etc/kalla/trust \
+./deploy/init-deployment.sh --api-host kalla-api.intern.example.se --admin-host rag-admin.intern.example.se \
+  --gateway-url https://llm.intern.example.se --set KALLA_TRUST_DIR=/etc/kalla/trust \
   --gateway-credential-key-file api=kalla-api.key --gateway-credential-key-file admin=kalla-admin.key \
   --gateway-credential-key-file worker=kalla-worker.key \
   --set KALLA_CRAWL_ALLOW=10.20.0.0/16 \
-  --backup-target /mnt/backup/kalla --host-memory 24 --freshclam-proxy proxy.intern.umea.se:8080 \
+  --backup-target /mnt/backup/kalla --host-memory 24 --freshclam-proxy proxy.intern.example.se:8080 \
   --hardened --oidc-authority https://<keycloak host>/realms/fors --proxy-address <the proxy's addresses> --yes
 ```
 
@@ -443,7 +442,7 @@ shows Källa's figures only.
 2. **The address.** The gateway names it: kalla-admin reads the Integration API's address from its gateway context
    (`integration_api_url`, gateway v0.10.2), which is the gateway's `FORS_INTEGRATION_API_URL`
    (`Gateway:IntegrationApiUrl`) ending in `/integration/v1`, as kalla-admin reaches it: for example
-   `https://llm-admin.intern.umea.se/integration/v1` (the gateway's Compose stack publishes the Admin API on 9443;
+   `https://llm-admin.intern.example.se/integration/v1` (the gateway's Compose stack publishes the Admin API on 9443;
    behind its proxy, usually its own host name on 443). The gateway admin sets it; Källa has no setting of its own, and
    while the gateway names none there is no read-back.
 3. **The firewall.** Add the address's host and port to the `llm` network's allow-list: `docker-user-firewall.sh --allow

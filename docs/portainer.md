@@ -10,22 +10,17 @@ The full variable list is in the header of `deploy/portainer/compose.portainer.y
 Compose host is under *What the stack is*. The optional parts (the renderer, telemetry and the others) are switched on
 as [optional components](optional-components.md) says; sign-in for every provider is on [sign-in](keycloak.md).
 
-> **Each release has its own stack file.** An upgrade from `0.9.1` or later takes only the new release's file, in one
-> update (*Upgrade*); releases in between need not be installed. From an older one, go to `v0.14.1` first.
+> **Each release has its own stack file.** An upgrade takes only the new release's file, in one update (*Upgrade*);
+> releases in between need not be installed.
 
 ## Which file
 
 Use the **`compose.portainer.yaml` asset of the `v0.15.1` release** (or later). The repository's copy,
 `deploy/portainer/compose.portainer.yaml`, gets a release's image pins only after its tag, so at the tag itself it
-still names the release before: take the asset. It pins the gateway's images (`v0.16.0` in the
-`v0.15.1` and `v0.15.0` assets; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and
-`v0.10.0` assets;
-`v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0`
-assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset) and Källa's by digest, so no image variable is
-needed, and has Open WebUI as the profile `openwebui`. The `v0.5.0` asset predates both: it has no Open WebUI and leaves
-`GATEWAY_IMAGE`, `ADMINAPI_IMAGE` and `MIGRATIONS_IMAGE` to be set by hand. The one typed value, the two setup wizards
-and the default integration manifest of *First deploy* need a file built from the gateway's `v0.11.0` or later: the
-`v0.6.0` asset has none of them.
+still names the release before: take the asset. It pins the gateway's images (`v0.16.0` in the `v0.15.1` and `v0.15.0`
+assets; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in
+the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in the `v0.9.2` and `v0.9.1` assets) and Källa's by digest, so no image
+variable is needed, and has Open WebUI as the profile `openwebui`.
 
 ## What the stack is
 
@@ -353,8 +348,8 @@ Before a restore, remove `KALLA_SETUP_REOPEN` and `FORS_SETUP_REOPEN` (*Opening 
 
 ## Upgrade
 
-**From 0.9.1 or later** the update is short. Releases in between need not be installed; the upgrade guide's sections
-say what each one adds to do by hand.
+The update is short. Releases in between need not be installed; the upgrade guide's sections say what each one adds to
+do by hand.
 
 1. Read this release's section of the [upgrade guide](upgrade-guide.md), and those of the releases in between.
 2. Paste the release's `compose.portainer.yaml` asset over the stack's file, and keep your variables.
@@ -368,22 +363,6 @@ say what each one adds to do by hand.
 **Check it worked:** the end of `kalla-bootstrap`'s log lists what is still missing and every variable the stack sets
 that this version no longer reads (*Internal certificates*, above), and *Models* in Källa's admin shows the gateway's
 version and a recent organisation sync.
-
-**From 0.5.x to 0.9.0** it takes two updates: first to `v0.14.1`, then to this release. This release's gateway (Fors
-0.16.0) no longer converts a stack from before the rename to Källa and Fors; the one in `v0.14.1` does.
-
-1. Update to `v0.14.1` with that release's `compose.portainer.yaml`. From 0.9.0, as above. From 0.5.x to 0.8.x, rename
-   the stack's variables first, as [this page at `v0.12.0`, *Upgrade*](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade)
-   says, with `v0.14.1`'s file in place of that release's.
-2. Check that Källa answers, and replace the gateway keys from before the rename as the
-   [upgrade guide](upgrade-guide.md) says: they stop working in the next step.
-3. Update to this release, as above.
-
-## Upgrade from before 0.5.0
-
-First to 0.5.1, with the steps and the stack file of that time:
-[*Upgrade from 0.2.0–0.4.0* in this page at `v0.7.0`](https://github.com/thekim1/kalla/blob/v0.7.0/docs/portainer.md#upgrade-from-020040)
-and the `v0.5.1` release's `compose.portainer.yaml`. Then *Upgrade*, above.
 
 ## Opening the setup wizard again
 
@@ -404,7 +383,7 @@ the gateway's.
 |---|---|
 | The stack won't deploy: `pull access denied` for `ghcr.io/thekim1/...` | the image names (`kalla/*` and `fors/*` are public); an expired login on the host (`docker logout ghcr.io`) |
 | `kalla-bootstrap` exits non-zero | its log; `the gateway's CA is missing` means the gateway's `bootstrap` didn't run first (keep the stack name) |
-| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It renames database roles from before the rename to Källa (nothing on a later update) and updates the vector extension. *kalla-postgres runs an image with pgvector …*: `kalla-postgres` was not recreated from the new image; update the stack again with *Re-pull image and redeploy*. On an upgrade from 0.8.x or earlier, [this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade), *If `kalla-roles` fails* |
+| `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It updates the vector extension. *kalla-postgres runs an image with pgvector …*: `kalla-postgres` was not recreated from the new image; update the stack again with *Re-pull image and redeploy* |
 | Källa's services log `gateway_key_missing` or the gateway answers `401` | the three `KALLA_*_GATEWAY_KEY` variables and `kalla-bootstrap`'s checklist; update the stack. A key that begins with `ume-sk-` no longer works: rotate it (*First deploy* step 7) |
 | The gateway answers `403` to Källa | the credential key's address list (the `llm` subnet) and its integration role *Credential* |
 | *Models* shows `degraded` or `scope_missing` | `organisation.read` (and `usage.read` for the read-back) on the admin's credential key |

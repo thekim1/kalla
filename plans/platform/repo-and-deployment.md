@@ -973,10 +973,8 @@ release whose `KALLA_POSTGRES_IMAGE` is the previous release's (§5.2) leaves `k
 
 **A Compose host** keeps its state (`.env`, `secrets/`, `certs/`, the host units' configuration) in `KALLA_STATE_DIR`
 (default `/etc/kalla`), outside every bundle: an upgrade unpacks the new bundle beside the old one, runs
-`deploy/doctor.sh`, and starts the new files against the same state directory; `kalla-roles` and `kalla-migrate` do the
-role renames and migrations as in the Portainer stack. Where volumes must be carried to new names, the upgrade scripts'
-shared library (`deploy/upgrade/lib.sh`) finds the project, containers and mounts and prints its plan before `--apply`
-(Decisions "Compose host layout and upgrades").
+`deploy/doctor.sh`, and starts the new files against the same state directory; `kalla-roles` and `kalla-migrate` run the
+superuser step and the migrations as in the Portainer stack (Decisions "Compose host layout and upgrades").
 
 ### 7.4 Backup, recovery and key escrow
 

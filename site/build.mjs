@@ -2,7 +2,7 @@
 // DOCS and HANDBOOK rendered as documentation. No framework; one dependency (marked). The gateway's site build (thekim1/fors,
 // site/build.mjs), adapted: its pages, brand and links.
 //
-//   node build.mjs                 build for https://<host>/        (SITE_BASE=/kalla-platform/ for GitHub Pages)
+//   node build.mjs                 build for https://<host>/        (SITE_BASE=/kalla/ for GitHub Pages)
 //   node build.mjs --serve         build, then serve dist on http://localhost:4321
 //
 // The build fails on a link to a documentation page or heading that does not exist.
@@ -159,7 +159,7 @@ function layout({ page, title, description, path, body }) {
 <meta property="og:description" content="${esc(description)}">
 ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<link rel="icon" href="${url('assets/favicon.svg')}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${url('assets/apple-touch-icon.png')}">
-<script>try{var t=localStorage.getItem('ume-site-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+<script>try{var t=localStorage.getItem('kalla-site-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
@@ -226,7 +226,7 @@ function homePage() {
 <div class="wrap pt-64"><div class="frame frame-lg">${shot('overview-desktop', 'The admin UI\'s home page: an assistant\'s questions, not-found answers, feedback and cost this week, and the platform\'s health', 'r-20')}</div></div>
 <section class="wrap pt-80" aria-label="At a glance">
   <div class="proof">${C.PROOF.map(p => `<div><span class="big">${p.value}</span><span class="b">${p.label}</span><span class="sub">${p.sub}</span></div>`).join('')}</div>
-  <p class="fine">Källa is in its pilot phase (P1): built and released, with the live block (the real gateway, the umea.se crawl and the gold set) ahead. <a href="${url('docs/changelog/')}">What each release added</a></p>
+  <p class="fine">Källa is in its pilot phase (P1): built and released, with the live block (the real gateway, the crawl of the pilot's website and the gold set) ahead. <a href="${url('docs/changelog/')}">What each release added</a></p>
 </section>
 <section class="wrap pt-120 stack-40" aria-labelledby="pillars-h">
   <div class="intro">${eyebrow('Made for the public sector')}<h2 id="pillars-h" class="h-xl">A chatbot that shows its work, on knowledge you control.</h2></div>

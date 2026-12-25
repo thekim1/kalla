@@ -530,10 +530,6 @@ jobs:
       - name: install.sh writes host.env, which the units read, and --check finds units that aren't this bundle's
         # Decisions "Compose host layout and upgrades" (#1101 D6): into directories only (deploy/tests/host-install.sh).
         run: bash deploy/tests/host-install.sh
-      - name: upgrade-to-0.9.sh reads the deployment, plans before --apply, and never copies data on a host path
-        # Decisions "Compose host layout and upgrades" (#1101 D2, D3): offline, with a docker stand-in that answers from
-        # files and records every call (deploy/tests/upgrade-0.9.sh).
-        run: bash deploy/tests/upgrade-0.9.sh
       - name: kalla-bootstrap in its Compose form keeps its secrets on a re-run
         # deploy/.env from init-deployment.sh, then kalla-bootstrap alone, twice, on throwaway volumes: the gateway's CA and
         # keys from host directories, no gateway blocks in the proxy, the setup wizard's address, the overlays' inputs,
@@ -553,8 +549,8 @@ jobs:
         # FORS_DOMAIN, each KALLA_*_HOST overrides its own, the names alone work as before (never a name ending in a dot),
         # and with neither the stack refuses to render, naming both.
         run: bash deploy/tests/portainer-hosts.sh
-      - name: The Portainer stack renders with the previous release's variables
-        # docs/portainer.md, "Upgrade": paste the new file, keep your variables. Offline: with v0.6.0's
+      - name: The Portainer stack renders with an earlier release's variables
+        # docs/portainer.md, "Upgrade": paste the new file, keep your variables. Offline: with v0.9.2's
         # variables the stack renders, the sign-in stays declared (no setup wizard) and every name and URL is unchanged.
         run: bash deploy/tests/portainer-upgrade.sh
       - name: The certificate expiry check warns 60 days ahead
@@ -573,10 +569,7 @@ jobs:
           echo "$out"
           grep -q '^warning: postgres/postgres.crt expires .*: run kalla-bootstrap within 30 days' <<< "$out"
       - name: Deployment scripts pass shellcheck
-        run: |
-          shellcheck deploy/*.sh deploy/postgres/*.sh deploy/host/*.sh deploy/tests/*.sh deploy/portainer/*.sh deploy/kubernetes/*.sh
-          # The upgrade scripts source their library (lib.sh): -x follows it.
-          shellcheck -x deploy/upgrade/*.sh
+        run: shellcheck deploy/*.sh deploy/postgres/*.sh deploy/host/*.sh deploy/tests/*.sh deploy/portainer/*.sh deploy/kubernetes/*.sh
       - name: Host units pass systemd-analyze verify
         run: |
           units="$RUNNER_TEMP/units"

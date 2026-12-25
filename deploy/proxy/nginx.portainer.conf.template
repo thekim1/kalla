@@ -38,7 +38,7 @@ http {
 
     # WebSocket upgrade (the gateway's live audio, Open WebUI's live connection); other requests keep the pooled
     # keep-alive connection.
-    map $http_upgrade $ume_connection { default upgrade; '' ''; }
+    map $http_upgrade $kalla_connection { default upgrade; '' ''; }
 
     # Docker's embedded DNS, asked again every 10 s: a stack update recreates a service with a new address on its network
     # while this proxy keeps running, and a name resolved only at start would then answer 502 until a restart. With
@@ -47,8 +47,8 @@ http {
     resolver 127.0.0.11 valid=10s ipv6=off;
     resolver_timeout 5s;
 
-    upstream ume_gateway { zone ume_gateway 64k; server gateway:8443 resolve; keepalive 32; }
-    upstream ume_admin { zone ume_admin 64k; server adminapi:8443 resolve; }
+    upstream fors_gateway { zone fors_gateway 64k; server gateway:8443 resolve; keepalive 32; }
+    upstream fors_admin { zone fors_admin 64k; server adminapi:8443 resolve; }
     upstream kalla_api { zone kalla_api 64k; server kalla-api:8443 resolve; keepalive 32; }
     upstream kalla_admin { zone kalla_admin 64k; server kalla-admin:8443 resolve; }
 #owui    upstream kalla_openwebui { zone kalla_openwebui 64k; server kalla-openwebui:8080 resolve; }
@@ -67,10 +67,10 @@ http {
 #gateway        server_name @GATEWAY_HOST@;
 #gateway        client_max_body_size 100m;         # image edits (50 MB), audio (26 MB), document conversion (100 MB, Fors 0.15.0)
 #gateway        location / {
-#gateway            proxy_pass https://ume_gateway;
+#gateway            proxy_pass https://fors_gateway;
 #gateway            proxy_http_version 1.1;
 #gateway            proxy_set_header Upgrade $http_upgrade;
-#gateway            proxy_set_header Connection $ume_connection;
+#gateway            proxy_set_header Connection $kalla_connection;
 #gateway            proxy_set_header Host $host;
 #gateway            # List this proxy under the gateway admin's Settings > Trusted proxies, or the gateway ignores the header.
 #gateway            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -92,7 +92,7 @@ http {
 #gwadmin        http2 on;
 #gwadmin        server_name @ADMIN_HOST@;
 #gwadmin        location / {
-#gwadmin            proxy_pass https://ume_admin;
+#gwadmin            proxy_pass https://fors_admin;
 #gwadmin            proxy_http_version 1.1;
 #gwadmin            proxy_set_header Host $host;
 #gwadmin            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -175,7 +175,7 @@ http {
 #owui            proxy_pass http://kalla_openwebui;
 #owui            proxy_http_version 1.1;
 #owui            proxy_set_header Upgrade $http_upgrade;
-#owui            proxy_set_header Connection $ume_connection;
+#owui            proxy_set_header Connection $kalla_connection;
 #owui            proxy_set_header Host $host;
 #owui            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 #owui            proxy_set_header X-Forwarded-Proto https;

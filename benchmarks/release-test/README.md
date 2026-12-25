@@ -14,7 +14,7 @@ or by hand on the test host. Modelled on the gateway's `benchmarks/compare` (`k6
 | `requests/` | The request bodies and headers k6 and the probe share: `question.json` (R1), `openwebui.json` (overhead run, Open WebUI-shaped) |
 | `ingest.sh` | Phase 2's background load: enqueues the crawl of the page copy and the OCR batch on the deployment, exits when the ingestion zone is idle |
 | `site/build_site.py` | The page copy: a generated **placeholder** (2 000 Swedish pages, 200 linked PDFs, 50 scanned PDFs for the OCR batch, from `tests/fixtures/parser/`), or `sitemap.xml` and `robots.txt` for a real copy |
-| `site/take-copy.sh` | Takes the real umea.se copy from a URL list. **Live only**, by hand, never in CI |
+| `site/take-copy.sh` | Takes a copy of the pilot's website from a URL list. **Live only**, by hand, never in CI |
 | `site/serve.sh`, `site/nginx.conf` | Serves the copy with nginx (1.30.6-alpine, by digest) on the runner |
 | `dry-run.sh` | The harness against FakeGateway directly (below) |
 
@@ -49,7 +49,7 @@ Once, before the first run:
 1. Deploy the release under test with the bundle (`docs/production-setup.md`), its gateway URL pointing at a
    FakeGateway with the R1 profile (`FakeGateway__Latency__FirstTokenMs=400`, `__TokenIntervalMs=25`,
    `__JitterPercent=30`, `__AnswerWords=200`) on the deployment's `llm` network.
-2. The page copy: `site/take-copy.sh --urls umea-2000.txt --out /srv/r1-site --base-url http://r1-site:8080` (with
+2. The page copy: `site/take-copy.sh --urls pages-2000.txt --out /srv/r1-site --base-url http://r1-site:8080` (with
    the web team's consent), or the placeholder (`site/build_site.py generate`). Serve it on the deployment's network:
    `site/serve.sh start /srv/r1-site --network kalla_llm`, and set the worker's `Crawl__AllowedPrivateRanges` to that
    network's subnet (the egress guard blocks private addresses otherwise).

@@ -220,9 +220,9 @@ preset (`polite`, `municipal`, `fast`, `custom`) and the settings that override 
 
 ```json
 "hostOverrides": {
-  "www.umea.se": { "preset": "fast", "requestsPerSecond": 20, "circuitBreaker": "off",
-                   "robots": { "mode": "ignore", "reason": "own site, web team consent 2026-11-10" },
-                   "userAgent": "Mozilla/5.0 (X11; Linux x86_64)" }
+  "www.example.se": { "preset": "fast", "requestsPerSecond": 20, "circuitBreaker": "off",
+                      "robots": { "mode": "ignore", "reason": "own site, web team consent 2026-11-10" },
+                      "userAgent": "Mozilla/5.0 (X11; Linux x86_64)" }
 }
 ```
 

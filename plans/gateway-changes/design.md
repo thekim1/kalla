@@ -354,9 +354,9 @@ key, and the order of Källa's work, are in [`../platform/cost-attribution.md`](
 
 - The gateway holds an **integration** named `Kalla`, made by gateway admins, with an owner team. Its keys have one of
   two roles:
-  - **Credential keys**: one per Källa service (the manifest names them `rag-api`, `rag-admin` and `rag-worker`, as
-    before the rename), in the owner team, with a secret, `AllowedIpRanges`, an expiry and rotation. Their settings,
-    scopes included, are changed by gateway admins only. A call without `x-fors-on-behalf-of` runs as the credential
+  - **Credential keys**: one per Källa service (the manifest names them `rag-api`, `rag-admin` and `rag-worker`), in the
+    owner team, with a secret, `AllowedIpRanges`, an expiry and rotation. Their settings, scopes included, are changed
+    by gateway admins only. A call without `x-fors-on-behalf-of` runs as the credential
     key itself and is charged to the owner team (the syncs, the canary, model checks without a key, and every call of
     an object without a key).
   - **Assigned keys**: ordinary keys that a department's or team's admins make in their own team and mark *used
@@ -584,11 +584,12 @@ context-window check; request policies cannot change `query` or `documents`. Aut
 404/400 like any unknown or wrong-kind model, and Källa falls back to unreranked retrieval.
 
 **Provider until on-prem hardware exists (M2):** any provider that serves a rerank model at `Eu`; which model is the
-deployment's setting (`Settings.Retrieval.gatewayRerankModel`; Decisions "Rerank pulled forward"). Umeå's deployment
-uses `Cohere-rerank-v5-fast` on Azure AI Foundry (EU; Källa #421, `cases/support-assistant/README.md` decision 12).
-Berget AI (Sweden, EU) with `bge-reranker-v2-m3`, the model planned on-prem, is another (about $0.10 per million input
-tokens; verify on Berget's price page). The provider's processor agreement goes into G1. Källa calls it with the `Eu`
-ceiling until on-prem. A provider's exact shape is verified when it is set up. The FakeGateway serves `/v1/rerank` in this shape.
+deployment's setting (`Settings.Retrieval.gatewayRerankModel`; Decisions "Rerank pulled forward"). The pilot's
+deployment uses `Cohere-rerank-v5-fast` on Azure AI Foundry (EU; Källa #421, `cases/support-assistant/README.md`
+decision 12). Berget AI (Sweden, EU) with `bge-reranker-v2-m3`, the model planned on-prem, is another (about $0.10 per
+million input tokens; verify on Berget's price page). The provider's processor agreement goes into G1. Källa calls it
+with the `Eu` ceiling until on-prem. A provider's exact shape is verified when it is set up. The FakeGateway serves
+`/v1/rerank` in this shape.
 
 ## 8. Data model, migrations, Redis
 

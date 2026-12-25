@@ -1,19 +1,19 @@
 # Källa
 
-RAG, crawling and chat platform for Umeå kommun: small .NET 10 services on top of Fors, the team's LLM gateway
-([thekim1/fors](https://github.com/thekim1/fors)), a Python Docling parser and PostgreSQL with pgvector,
+RAG, crawling and chat platform for Swedish municipalities and other organisations: small .NET 10 services on top of
+[Fors](https://github.com/thekim1/fors), the LLM gateway, a Python Docling parser and PostgreSQL with pgvector,
 orchestrated with Aspire 13.6. The design lives beside the code: start at [`AGENTS.md`](AGENTS.md) and
 [`HANDOVER.md`](HANDOVER.md).
 
 **Status: P1 (pilot), built and released; the live block is ahead.** The last release is
 [`v0.15.1`](https://github.com/thekim1/kalla/releases/tag/v0.15.1) (2026-12-23), on Fors `v0.16.0`;
 [`CHANGELOG.md`](CHANGELOG.md) has every release. P1 was built on FakeGateway, fixtures and the dev Keycloak first; the
-live parts (the real gateway, the shared Keycloak, the umea.se crawl, the gold set, the pilot member, the test host)
-come as one block at the end. Built:
+live parts (the real gateway, the shared Keycloak, the crawl of the pilot's website, the gold set, the pilot member, the
+test host) come as one block at the end. Built:
 - ingestion end to end: URL lists, crawls (one frontier per source, robots, sitemaps, freshness and removal checks,
   JavaScript pages through the renderer) and uploads (ClamAV, fail closed, or off by the deployment's choice) through
   parse, clean, chunk, personal data, embed and the index writer;
-- the parser for PDF, Office/ODF, images and scans (Docling, OCR), the Sitevision preset and the umea.se profile;
+- the parser for PDF, Office/ODF, images and scans (Docling, OCR), and the Sitevision preset;
 - the engine: runs and finalizer, scheduler, drift sweep, `reprocess`/`retry-failed` with an optional cache bypass,
   source settings-change effects, preview and preflight, publish with per-document swap and rollback within 14 days;
 - evaluation: on-demand three-way runs, publish reports, nightly runs with the recall@10 alert, generated question sets;
@@ -147,6 +147,6 @@ deployment, when every younger pin is reviewed (Decisions "7-day rule in develop
 ## Licence
 
 Copyright © 2026 Kim Vallén and Nichlas Löfdahl. Licensed under the Apache License, Version 2.0 (Apache-2.0), see
-[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Källa is built by two private developers for Swedish municipalities; the
-examples use Umeå kommun, where we work by day. Releases up to and including 0.8.0 (as Ume.Rag) were published under the
-European Union Public Licence v. 1.2 (EUPL-1.2). Third-party components keep their own licences.
+[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Källa is built by two private developers for Swedish municipalities.
+Releases up to and including 0.8.0 were published under the European Union Public Licence v. 1.2 (EUPL-1.2). Third-party
+components keep their own licences.
