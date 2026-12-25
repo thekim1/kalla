@@ -27,6 +27,15 @@ internal sealed class ClosedKit : IAsyncDisposable
     /// <summary>Statuses that pages answer with instead, by host and path.</summary>
     public ConcurrentDictionary<string, int> Statuses { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Pages that answer with something of their own, by host and path.</summary>
+    public ConcurrentDictionary<string, Func<HttpContext, IResult>> Answers { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The pages asked for on condition (<c>If-None-Match</c>); those with an <c>ETag</c> that is still theirs answer 304.</summary>
+    public ConcurrentQueue<string> Conditional { get; } = new();
+
+    /// <summary>What every page says besides its name: a change of it changes each page and its <c>ETag</c>.</summary>
+    public volatile string Text = "text";
+
     /// <summary>Asked before a page is answered: a test holds a request here.</summary>
     public Func<string, Task> Before { get; set; } = _ => Task.CompletedTask;
 
@@ -55,13 +64,35 @@ internal sealed class ClosedKit : IAsyncDisposable
 
             if (!kit.Pages.TryGetValue(key, out var links))
             {
-                return Results.NotFound();
+                if (!kit.Answers.TryGetValue(key, out var own))
+                {
+                    return Results.NotFound();
+                }
+
+                kit.Hits.Enqueue(key);
+                await kit.Before(key);
+                return own(context);
             }
 
             kit.Hits.Enqueue(key);
             await kit.Before(key);
-            return kit.Statuses.TryGetValue(key, out var status) ? Results.StatusCode(status)
-                : EngineKit.Html(EngineKit.Page("sidan " + key, string.Concat(links.Select(l => $"<a href=\"{l}\">länk</a> "))));
+            if (kit.Statuses.TryGetValue(key, out var status))
+            {
+                return Results.StatusCode(status);
+            }
+
+            var tag = $"\"{kit.Text}{string.Join('-', links.Select(l => l.Length))}\"";
+            context.Response.Headers.ETag = tag;
+            if (context.Request.Headers.IfNoneMatch.ToString() is { Length: > 0 } sent)
+            {
+                kit.Conditional.Enqueue(key);
+                if (sent == tag)
+                {
+                    return Results.StatusCode(StatusCodes.Status304NotModified);
+                }
+            }
+
+            return EngineKit.Html(EngineKit.Page("sidan " + key + " " + kit.Text, string.Concat(links.Select(l => $"<a href=\"{l}\">länk</a> "))));
         }));
         return kit;
     }

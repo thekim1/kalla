@@ -318,6 +318,8 @@ the member to the object there.
   and ignored, and 12 stays in force. The worker reads a change within a minute, without a restart.
 - A lower number means fresher content and more requests to the site. With `0` no older answer is used; sources whose
   crawls run at the same time still share one request for a page.
+- A website that isn't open to everyone shares no answer with any other source, so two such sources of the same website
+  ask for every page twice. The host's pace holds for all of them together.
 - Keep the window clearly shorter than a source's schedule: a source that runs as often as the window, or more often,
   gets little or nothing new from its runs until the full run that fetches everything.
 

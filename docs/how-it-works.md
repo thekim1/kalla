@@ -61,6 +61,12 @@ the owner's agreement. An approval lasts 12 months. Another host, or other reade
   it back within seconds, without fetching it again. The source's page and *Home* say the day from the start.
 - **For an owner who no longer agrees**, a platform admin can take the content out of the answers at once, when ending the
   approval or later. Only a new approval takes that back.
+- **What is fetched for it is its own.** Other sources of the same information class share a page that several of them
+  fetch: one request, one stored copy. A website that isn't open to everyone shares neither, not even with another such
+  source of the same website. Its pages, their links and its list of addresses are kept apart from everyone else's.
+- **When a source is marked,** what it already has stays where it is and goes on answering. When the website is approved,
+  every page is fetched once more into the source's own part of the store. The old copies are removed after the blob purge
+  delay (35 days), unless another source uses the same content.
 - **Content that is out of the answers isn't shown in the admin UI either:** not its text, previews of it, test questions
   that were generated from it, or answers of test runs that could use it. The titles and addresses of the pages stay in the
   department's own lists of documents, runs and reports, so that somebody can decide what to do with them.
@@ -219,7 +225,7 @@ answer) and, when configured, telemetry to your collector.
 | Where | Docker volume | What |
 |---|---|---|
 | **PostgreSQL** (`kalla-postgres`, with pgvector) | `kalla-postgres-data` | Four schemas. `config`: knowledge bases, sources, assistants, skills, tool servers and their tools, apps and keys (as hashes), settings. `content`: each document's metadata, its chunks with their text, search vectors and embeddings, runs, the job queue and the test questions. `chat`: conversation records and statistics. `audit`: the audit log, and the tool-call audit (each tool call's metadata and a keyed hash of its arguments, never the arguments or the result). |
-| **File store** (a directory, `/data/blobs/rag` in the containers) | `kalla-blobs` | `raw/`: pages and files as fetched. `parse/` and `stages/`: the parser's and the pipeline's outputs. `uploads/`: uploaded files. `quarantine/`: files the virus scan stopped. Short-lived previews and temporary files. |
+| **File store** (a directory, `/data/blobs/rag` in the containers) | `kalla-blobs` | `raw/`: pages and files as fetched; those of a website that isn't open to everyone are in a directory of its own. `parse/` and `stages/`: the parser's and the pipeline's outputs. `uploads/`: uploaded files. `quarantine/`: files the virus scan stopped. Short-lived previews and temporary files. |
 | **Open WebUI** (optional) | `kalla-openwebui-data` | Open WebUI's own database, with its copies of the chats (below). |
 
 **How it is protected.**
@@ -227,7 +233,8 @@ answer) and, when configured, telemetry to your collector.
 - In the file store, everything from `internal` sources is also encrypted on its own: each file has its own key,
   wrapped by the master key `rag-blob-internal`, which is kept with the other long-lived keys
   ([key escrow](backup-and-restore.md#key-escrow)). `public` files rely on the encrypted disk.
-- Files are written once and never changed in place. Several documents with the same content share one file.
+- Files are written once and never changed in place. Several documents of one information class with the same content share
+  one file, but not with a website that isn't open to everyone, which has files of its own.
 - In the database, only the services' own database roles reach the data, each with the rights it needs.
 
 ### What a crawl or upload keeps
