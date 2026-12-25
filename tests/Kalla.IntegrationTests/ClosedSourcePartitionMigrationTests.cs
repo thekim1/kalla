@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using Kalla.Infrastructure.Persistence;
 using Kalla.TestKit;
 using static Kalla.TestKit.RagDatabase;
 

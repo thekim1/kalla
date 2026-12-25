@@ -67,6 +67,11 @@ public sealed class ClosedFrontierTests(RagDatabaseFixture database) : DatabaseT
         jobs.Select(j => j.DedupKey).Order(StringComparer.Ordinal).ShouldBe(new[] { open, closed, another }
             .SelectMany(r => new[] { "/a", "/b" }.Select(p => $"fetch:internal:{r.KeyOf(Url(p))}")).Order(StringComparer.Ordinal));
         (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlFrontier" WHERE "Url" = $1""", Url("/a"))).ShouldBe(3);
+
+        // The page limit counts the source's own addresses, each once.
+        (await store.AdmitAsync(closed, [Admission("/a"), Admission("/b")], Ct)).Admitted.ShouldBeEmpty();
+        var more = await store.AdmitAsync(closed, [.. Enumerable.Range(0, 100).Select(i => Admission($"/more/{i}"))], Ct);
+        (more.Admitted.Count, more.LimitHit, (await store.GetAsync(closed.RunId, Ct))!.Admitted).ShouldBe((98, true, 100));
     }
 
     [Fact]
