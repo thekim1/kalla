@@ -401,7 +401,7 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
         var inner = Encoding.ASCII.GetBytes("%PDF-1.7\n% inre\n%%EOF\n");
         var mail = parser.Mail("Kallelse", "Härmed kallas ledamöterna.",
             [("bilagan.pdf", "file", pdf), ("okänd.xyz", "file", [0, 1, 2, 3, 4, 5, 6, 7]), ("brev.eml", "message", parser.Mail("Vidare", "Ett brev i brevet.", [("inre.pdf", "file", inner)]))]);
-        await using var kit = await ClosedKit.StartAsync();
+        await using var kit = await StartAsync();
         kit.Answers[Host + "/brev.eml"] = _ => Results.Bytes(mail, "message/rfc822");
         var seed = await EngineKit.SeedUrlListAsync(database, [new Uri(kit.Closed("/brev.eml"))]);
         // The same e-mail at an address of an open source: the same files, in the shared part.
@@ -463,7 +463,7 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
     [Fact]
     public async Task A_page_that_differs_from_another_sources_only_in_what_is_called_noise_keeps_its_own_text()
     {
-        await using var kit = await ClosedKit.StartAsync();
+        await using var kit = await StartAsync();
         IResult Page(string who) => EngineKit.Html(EngineKit.Page("Reseregler", $"</p><p class=\"who\">Inloggad som {who}.</p><p>"));
         kit.Answers[Host + "/a"] = _ => Page("Robot i förvaltningen");
         kit.Answers[TestSite.Host + "/a"] = _ => Page("Ingen alls");
@@ -540,9 +540,20 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private static async Task<ClosedKit> SiteAsync()
+    /// <summary>A site at a port that no earlier test's rows of the frontier have: they would answer for this one's addresses.</summary>
+    private async Task<ClosedKit> StartAsync()
     {
         var kit = await ClosedKit.StartAsync();
+        await Sql.ExecuteAsync(database.Connection(null), """
+            WITH rows AS (DELETE FROM content."CrawlFrontier" WHERE "Host" LIKE '%:' || $1::text RETURNING "Classification", "UrlHash")
+            DELETE FROM content."CrawlClaims" c USING rows WHERE c."Classification" = rows."Classification" AND c."UrlHash" = rows."UrlHash"
+            """, kit.Site.Port);
+        return kit;
+    }
+
+    private async Task<ClosedKit> SiteAsync()
+    {
+        var kit = await StartAsync();
         kit.Text = Guid.NewGuid().ToString("N"); // no other test's documents have these contents
         kit.Pages[Host + "/"] = ["/a", "/b"];
         kit.Pages[Host + "/a"] = [];
