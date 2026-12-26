@@ -48,6 +48,8 @@ public sealed class SharedCrawlFrontierMigrationTests(RagDatabaseFixture contain
             SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND contype = 'p'
             """)).ShouldBe("""PRIMARY KEY ("Classification", "UrlHash")""");
 
+        // The upgrade crosses SourceLevelChange, which stops the worker (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         // One row per (level, URL) with each source's claim on it; a claim starts pending.
         var worker = database.Connection(Worker);
         await Sql.ExecuteAsync(worker, $"""

@@ -45,6 +45,8 @@ public sealed class ParseObservationsMigrationTests(RagDatabaseFixture container
             """)).ShouldBe(["\"ObservedAt\"", "\"Classification\", \"Domain\", \"ObservedAt\"", "\"Classification\", \"Domain\", \"PathPattern\", \"DocumentType\"",
                 "\"DocumentId\", \"ObservedAt\""], ignoreOrder: true);
 
+        // The upgrade crosses SourceLevelChange, which stops the worker (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         // The worker writes whole values beside the row from before, which stays as it was.
         await Sql.ExecuteAsync(database.Connection(Worker), $"""
             INSERT INTO content."ParseObservations" ("Id", "Classification", "DocumentId", "Domain", "PathPattern", "DocumentType", "Strategy", "ParseRule", "ParserBuild", "Score", "ObservedAt")
