@@ -1,6 +1,6 @@
 # Deploying and upgrading with Portainer (0.15.x)
 
-How to run Källa with Fors `v0.16.0` as one Portainer stack: a first deploy on a new VM, and each upgrade.
+How to run Källa with Fors `v0.17.1` as one Portainer stack: a first deploy on a new VM, and each upgrade.
 
 **For:** the operator of a host where `init-deployment.sh` can't run, because there is no shell access: the stack is
 configured only through environment variables.
@@ -15,9 +15,12 @@ as [optional components](optional-components.md) says; sign-in for every provide
 
 ## Which file
 
-Use the **`compose.portainer.yaml` asset of the `v0.15.1` release** (or later). The repository's copy,
-`deploy/portainer/compose.portainer.yaml`, gets a release's image pins only after its tag, so at the tag itself it
-still names the release before: take the asset. It pins the gateway's images (`v0.16.0` in the `v0.15.1` and `v0.15.0`
+Use the **`compose.portainer.yaml` asset of the `v0.15.1` release** (or later), not the repository's copy,
+`deploy/portainer/compose.portainer.yaml`. That one gets a release's image pins only after its tag, so at the tag itself
+it still names the release before, and between releases it can need a newer database than its images create: then
+`kalla-migrate` fails and Källa does not start (*When something fails*, below).
+
+The asset pins the gateway's images (`v0.17.1` in the assets after `v0.15.1`; `v0.16.0` in the `v0.15.1` and `v0.15.0`
 assets; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in
 the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in the `v0.9.2` and `v0.9.1` assets) and Källa's by digest, so no image
 variable is needed, and has Open WebUI as the profile `openwebui`.
@@ -386,6 +389,7 @@ the gateway's.
 | The stack won't deploy: `pull access denied` for `ghcr.io/thekim1/...` | the image names (`kalla/*` and `fors/*` are public); an expired login on the host (`docker logout ghcr.io`) |
 | `kalla-bootstrap` exits non-zero | its log; `the gateway's CA is missing` means the gateway's `bootstrap` didn't run first (keep the stack name) |
 | `kalla-roles` exits non-zero, `kalla-migrate` and Källa's services wait | its log (`psql`'s error). It updates the vector extension. *kalla-postgres runs an image with pgvector …*: `kalla-postgres` was not recreated from the new image; update the stack again with *Re-pull image and redeploy* |
+| `kalla-migrate` exits non-zero, its log says that a column or a function *does not exist*, and kalla-api, kalla-admin and kalla-worker don't start | the stack file: it is the repository's copy, not a release's (*Which file*). Paste the release's asset, keep your variables and update the stack again; nothing has to be restored |
 | Källa's services log `gateway_key_missing` or the gateway answers `401` | the three `KALLA_*_GATEWAY_KEY` variables and `kalla-bootstrap`'s checklist; update the stack. A key that begins with `ume-sk-` no longer works: rotate it (*First deploy* step 7) |
 | The gateway answers `403` to Källa | the credential key's address list (the `llm` subnet) and its integration role *Credential* |
 | *Models* shows `degraded` or `scope_missing` | `organisation.read` (and `usage.read` for the read-back) on the admin's credential key |

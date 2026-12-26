@@ -1,3 +1,6 @@
+# TAKE THIS FILE FROM A RELEASE (https://github.com/thekim1/kalla/releases), not from the main branch: between
+# releases the copy there can need a newer database than its images create, and Källa then does not start.
+#
 # GENERATED FILE: deploy/portainer/build-stack.sh of the RAG repository (thekim1/kalla) writes it
 # from the gateway's deploy/compose.portainer.yaml (below, unchanged but for the default of
 # FORS_INTEGRATION_MANIFEST and of FORS_INTEGRATION_API_URL)
@@ -314,7 +317,7 @@ services:
 
   migrations:
     <<: *hardened
-    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.16.0@sha256:1435a951aa2945976e7c0bf1c1c817efd89609dbe3e206c6d1915b233e1e27c2}
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.17.1@sha256:6c8529d85aafc486c5d6736c791ec9060109df0053bed8c633567a20e489b9b8}
     user: "1654:1654"
     restart: "no"
     environment:
@@ -337,7 +340,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.16.0@sha256:912ac0a374d79ee9a192b72a6902e1b2c86b562d699164c38da437e906a83038}
+    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.17.1@sha256:d08e2445041a51a6b5e26c0f188ab0f57a68e80ab54c5553e159e575c7da1e47}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -385,7 +388,7 @@ services:
 
   adminapi:
     <<: *hardened
-    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.16.0@sha256:64a6e5a06cf2e7c1af571b8ab180344f02595d9a9ff47b74c206def668f01c53}
+    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.17.1@sha256:23384d7eed2d02ac50136e4b2aa316b9e2cc70135e9ebf9044490d6040584576}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_ADMIN_BIND:-0.0.0.0}:${FORS_ADMIN_PORT:-9443}:8443"]
@@ -440,7 +443,7 @@ services:
   dataapi:
     <<: *hardened
     profiles: [data]
-    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.16.0@sha256:4ce2bef159f80715fb8ad88b0156aae48436a6ab828e94ce80c55fb0eac336b6}
+    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.17.1@sha256:029a282c7f8785b980bd12f5fc99937fc81a7d55a95b95772e5adfa0c4fa2c5c}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_DATA_BIND:-0.0.0.0}:${FORS_DATA_PORT:-10443}:8443"]
@@ -1406,6 +1409,8 @@ configs:
       INSERT INTO "Branding" ("Id") VALUES (1) ON CONFLICT ("Id") DO NOTHING;
       -- And for the admin console's stored sign-in values (all unset until setup mode stores them).
       INSERT INTO "SignInSettings" ("Id", "ExtraScopes") VALUES (1, ARRAY[]::text[]) ON CONFLICT ("Id") DO NOTHING;
+      -- And for email notifications (off until a gateway admin sets them up).
+      INSERT INTO "EmailSettings" ("Id") VALUES (1) ON CONFLICT ("Id") DO NOTHING;
 
       -- Gateway (faces the clients): what it authenticates, routes and accounts with. Not the audit log or Data API keys. It reads
       -- the Data Protection key ring but does not add keys (it only decrypts; the admin API creates and rotates them).
@@ -1424,16 +1429,22 @@ configs:
       GRANT SELECT ON "Departments", "Teams", "VirtualKeys", "Integrations", "DataApiKeys", "ProviderAccounts", "ModelDeployments", "ModelPrices",
         "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets", "Budgets", "GatewaySettings",
         "UsageRecords", "UsageMonthlyTotals", "AuditLog", "AlertEvents", "AuthFailures", "FailedAttempts", "DataProtectionKeys",
-        "Branding", "SignInSettings", "SetupSessions", "SetupTests", "__EFMigrationsHistory" TO fors_admin;
+        "Branding", "SignInSettings", "SetupSessions", "SetupTests", "EmailSettings", "DepartmentEmails", "EmailNotifications", "__EFMigrationsHistory" TO fors_admin;
       GRANT INSERT, UPDATE, DELETE ON "Departments", "Teams", "VirtualKeys", "Integrations", "ProviderAccounts",
         "ModelDeployments", "ModelPrices", "RouteAliases", "RouteTargets", "RoutingRules", "RoutingRuleTargets",
         "Budgets", "DataApiKeys" TO fors_admin;
-      GRANT UPDATE ("TrustedProxies", "LogAllRequests", "LogAllRequestsUntil", "UpdatedAt", "UsageRetentionDays", "AuditRetentionDays",
-        "RetentionLastRunAt", "RetentionLastRunDeleted", "RetentionLastRunError") ON "GatewaySettings" TO fors_admin;
+      GRANT UPDATE ("TrustedProxies", "PiiFilters", "PiiExceptions", "LogAllRequests", "LogAllRequestsUntil", "UpdatedAt", "UsageRetentionDays", "AuditRetentionDays",
+        "RetentionLastRunAt", "RetentionLastRunDeleted", "RetentionLastRunError", "NetworkVersion", "PiiVersion", "RetentionVersion") ON "GatewaySettings" TO fors_admin;
       GRANT UPDATE ("OrganisationName", "Logo", "LogoContentType", "UpdatedAt") ON "Branding" TO fors_admin;
       GRANT UPDATE ("Authority", "ClientId", "RoleClaim", "DepartmentClaim", "TeamClaim", "GroupClaim", "ExtraScopes", "EncryptedClientSecret",
         "ClientSecretSetAt", "ClientSecretExpiresOn", "UpdatedAt", "SetupCompletedAt", "SetupNonce", "SetupOpenedAt", "SetupReopenConsumed")
         ON "SignInSettings" TO fors_admin;
+      -- The mail server and recipients, and which list has been told about what (removed when it is over).
+      GRANT UPDATE ("Enabled", "Host", "Port", "Security", "UserName", "EncryptedPassword", "FromAddress", "ConsoleUrl", "Recipients", "UpdatedAt",
+        "LastSentAt", "LastFailure", "LastFailureAt", "RunningUntil", "Version") ON "EmailSettings" TO fors_admin;
+      GRANT INSERT, UPDATE, DELETE ON "EmailNotifications" TO fors_admin;
+      -- A department's own recipients; the row goes with its department.
+      GRANT INSERT, UPDATE ON "DepartmentEmails" TO fors_admin;
       -- Setup mode's short-lived sessions and test sign-ins (deleted when their opening ends).
       GRANT INSERT, UPDATE, DELETE ON "SetupSessions", "SetupTests" TO fors_admin;
       GRANT INSERT ON "AuditLog", "DataProtectionKeys" TO fors_admin;

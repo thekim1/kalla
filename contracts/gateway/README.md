@@ -4,7 +4,8 @@
 github.com/thekim1/fors), copied unchanged: `/v1/fors/context`, `/v1/models` with the `fors` facts, and the parts
 of `/v1/chat/completions` and `/integration/v1` an integration uses.
 
-- **Taken from:** release `v0.16.0` (`0c1b2d7`), which only drops the deprecated copy of the model facts under `ume`.
+- **Taken from:** release `v0.17.1` (`400ddd5`), the same file as `v0.17.0` (`2ec50dc`) and `v0.16.0` (`0c1b2d7`), which
+  only drops the deprecated copy of the model facts under `ume`.
   Before that, release `v0.15.1` (`e038e13`), the same file as `v0.15.0` (`7b9c1c7`), `v0.14.0` (`94ace2d`) and
   `v0.13.0` (`9dc9315`) and unchanged since thekim1/fors#126 (`6c3c412`), which adds only the Integration API's
   `GET /integration/v1/branding/logo` and the feature `organisation-logo` in the context's feature list.

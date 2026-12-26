@@ -183,7 +183,9 @@ inserts.append((first_service, sections.pop("x") + [""]))
 for key, body in sections.items():
     inserts.append((block_end(key), ([""] if key == "services" else []) + body))
 
-inserts.append((0, ["# GENERATED FILE: deploy/portainer/build-stack.sh of the RAG repository (thekim1/kalla) writes it",
+inserts.append((0, ["# TAKE THIS FILE FROM A RELEASE (https://github.com/thekim1/kalla/releases), not from the main branch: between",
+                    "# releases the copy there can need a newer database than its images create, and Källa then does not start.", "#",
+                    "# GENERATED FILE: deploy/portainer/build-stack.sh of the RAG repository (thekim1/kalla) writes it",
                     "# from the gateway's deploy/compose.portainer.yaml (below, unchanged but for the default of",
                     "# FORS_INTEGRATION_MANIFEST and of FORS_INTEGRATION_API_URL)",
                     "# and deploy/compose.rag.yaml, with deploy/portainer/stack-header.txt.",
