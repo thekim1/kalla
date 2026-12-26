@@ -64,27 +64,31 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   reads them: `Gateway:Keys:Eu`, `Parameters:gateway-key-{eu,onprem,external}` and `Parameters:data-api-key`. **A
   start against a real gateway** (the secret `FakeGateway:Enabled` is `false`) needs
   `Gateway:Services:<api|admin|worker>:Key` set first (`docs/develop/local-development.md`); until then start with
-  `FakeGateway__Enabled=true`. Helper scripts are in `~/ume-rag-tools/`.
-- **What the development data holds** (department DoIT; in `kalla-dev-postgres`): the collections `turkos` (1,166
+  the argument `--FakeGateway:Enabled=true` (next point). Helper scripts are in `~/ume-rag-tools/`. **The volumes were
+  gone on 2026-12-22** (why is not known): what follows on their data is history until new data is made.
+- **Settings for one start are arguments, never environment variables** (#1695, 2026-12-23): `aspire start --apphost
+  src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive -- --<Section>:<Key>=<value> …`. Started by Aspire CLI 17, the
+  AppHost reads the user secrets after the environment, so a secret wins over an exported variable, and the secrets here
+  hold `FakeGateway:Enabled=false` with the real gateway's address and keys. What the AppHost doesn't read itself
+  (`FakeGateway__ChatScripts__…`) still goes in the environment. Fors's AppHost is started the same way.
+- **What the development data held** (department DoIT; in `kalla-dev-postgres`): the collections `turkos` (1,166
   documents, about 10,000 chunks, a 100-question evaluation set), `renderer-demo`, `a13-klimatkollen`, `a19-e-umea`
   and `Personalhandbok` (an upload source made as test data); the assistant `turkos`; the embedding profile
   `pilot-embedding`; crawl `hostOverrides` for `www.umea.se` only (2 req/s, 2 connections).
-- **A stack on the FakeGateway needs no secrets and no dev data:** `export FakeGateway__Enabled=true
-  Seed__Enabled=false Parser__Mode=off Render__Mode=off OpenWebUi__Enabled=false ClamAv__Mode=off
-  DevelopmentVolumes__Postgres=<a throwaway volume name>`, then start; afterwards stop and `docker volume rm` it.
+- **A stack on the FakeGateway needs no secrets and no dev data:** start with
+  `-- --FakeGateway:Enabled=true --Seed:Enabled=false --Parser:Mode=off --Render:Mode=off --OpenWebUi:Enabled=false
+  --ClamAv:Mode=off --DevelopmentVolumes:Postgres=<a throwaway volume name>`; afterwards stop and `docker volume rm` it.
 - **Start:** `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive` (Docker up:
   `docker info`). **Stop:** `aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive` (the
   permission check stopped `--all` on 2026-11-21); it returns before the persistent containers have
   stopped, so wait a few seconds before `docker volume rm`. One service: `aspire resource worker restart --apphost …`.
-  Logs and states: `aspire logs worker`, `aspire describe --apphost …`. The CLI is at
-  `~/.nuget/packages/aspire.cli.linux-x64/13.6.1/tools/net10.0/linux-x64/aspire` (not on PATH; it starts the 13.6.5
-  AppHost fine).
-- **Browser tests locally without pwsh:** stop the stack; `docker volume rm kalla-e2e-postgres`; start with the
-  settings as arguments, not as environment variables, since user secrets can win over those and point at the real
-  gateway (#1695): `aspire start --apphost … --non-interactive -- --FakeGateway:Enabled=true
-  --DevelopmentVolumes:Postgres=kalla-e2e-postgres --Seed:Enabled=true --E2E:Enabled=true`; check at once that `aspire
-  describe` lists `fake-gateway`, else stop; `aspire wait admin-ui --apphost …`; in `tests/e2e`: `npm ci`, `npx playwright install chromium`,
-  `npx playwright test` (about 10 minutes).
+  Logs and states: `aspire logs worker`, `aspire describe --apphost …`. The CLI is
+  17.0.2, on the PATH (2026-12-23); CI's is 13.6.1.
+- **Browser tests locally without pwsh:** stop the stack; `docker volume rm kalla-e2e-postgres`; `aspire start
+  --apphost … --non-interactive -- --FakeGateway:Enabled=true --DevelopmentVolumes:Postgres=kalla-e2e-postgres
+  --Seed:Enabled=true --E2E:Enabled=true` (with `E2E:Enabled` the AppHost refuses to start without the fake gateway);
+  `aspire wait admin-ui --apphost …`; in `tests/e2e`: `npm ci`, `npx playwright install chromium`, then the projects in
+  `tests/e2e/README.md` (pilot and accessibility: 21 to 32 minutes).
 - **Ports:** dashboard `https://localhost:17470`; admin UI `https://localhost:5174` (user `rag-platform-admin`); api
   7401, admin API 7402, worker 7403; Open WebUI `http://localhost:7410`, Keycloak 7411, Postgres 7412, parser 7413,
   ClamAV 7414, renderer 7417. Platform pages are under `/plattform/<resource>`.
@@ -323,14 +327,14 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 - **Tuning a model-facing text needs the wire, not the events** (2026-12-01): the assistant's stream shows which
   tools ran, never their arguments or results. A small recording proxy in the scratchpad between `kalla-admin` and the
-  gateway (`Gateway__BaseUrl=http://127.0.0.1:<port>` in the environment of `aspire start`; it forwards and writes each
-  chat request and response to a scratchpad file) showed what every fix came from. Nothing of it goes in the repo or
-  a log. Check every link of an answer against the `route` values of that turn's tool results by script: one wrong
-  character in an id is not seen by eye.
+  gateway (`aspire start … -- --Gateway:BaseUrl=http://127.0.0.1:<port>`; in the environment it would lose to the
+  secrets, and the proxy would see nothing; it forwards and writes each chat request and response to a scratchpad file)
+  showed what every fix came from. Nothing of it goes in the repo or a log. Check every link of an answer against the
+  `route` values of that turn's tool results by script: one wrong character in an id is not seen by eye.
 - **A stack on a copy of the development data starts the worker's scheduled syncs**, which crawl the real sites:
   stop the worker first (`aspire resource worker stop --apphost …`). A restart of the stack renames the Postgres
   container: read its name again before `docker exec`.
-- **The browser tests' stack needs `ClamAv__Mode=off` here** when the signatures in `kalla-clamav-db` are older
+- **The browser tests' stack needs `--ClamAv:Mode=off` here** when the signatures in `kalla-clamav-db` are older
   than 7 days: the pilot journey then waits five minutes at *the first fetch finishes* and fails, and the
   accessibility project, which depends on it, never starts. Don't `pkill -f playwright` from a command that also names
   it: it ends the command's own shell (exit 144).
@@ -358,7 +362,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   `docker run -d --network none -v <copy>:/var/lib/postgresql -e PGDATA=/var/lib/postgresql/pgdata postgres:17`
   (`psql -h localhost` with `Parameters:postgres-password` from the secrets, read inside a script): runs to
   `cancelled`, crawl sources to `paused`, open jobs to `cancelled`. Then start the stack and stop the worker at once.
-- **The pilot journey needs Open WebUI:** with `OpenWebUi__Enabled=false` both pilot tests fail at the portal step
+- **The pilot journey needs Open WebUI:** with `--OpenWebUi:Enabled=false` both pilot tests fail at the portal step
   and the accessibility project, which depends on them, never runs (20 minutes lost on 2026-12-02). For one case
   alone on a stack that has no pilot data: `npx playwright test --project=accessibility --no-deps -g "<title>"`.
 - **A FakeGateway script for one browser check** goes in the environment of `aspire start`
@@ -386,11 +390,6 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 ## Watch (dated)
 
 From the handovers up to 2026-12-03; drop a line when its date or condition has passed.
-
-- **The first release after #1629: the aspnet libc6 exception** (CVE-2026-136270,
-  `scripts/audit/image-scan-exceptions.txt`, last day 2027-01-31; user, 2026-12-21). `main` is on Microsoft's rebuilt
-  base (`sha256:d423e62c…`, libc6 8.13); the audit scans the last release's images, still on the old one. At the first
-  release built on the new digest, drop the five lines; if none is out by 2027-01-31, ask the user before renewing.
 
 - **Never commit a `node_modules` symlink.** #1047's merge of `main` into its branch added
   `src/admin-ui/node_modules` as a link to its author's checkout (`.gitignore`'s `node_modules/` matches directories
@@ -469,17 +468,17 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
   that needs no new image.
 - **Rebuild the Portainer stack:** `sh deploy/portainer/build-stack.sh v0.13.0` (Fors's release; or its next one);
   `--check` is what `deploy-checks` runs.
-- **Try Källa's wizard locally** (a throwaway volume each time): `export FakeGateway__Enabled=true
-  Seed__Enabled=false Parser__Mode=off Render__Mode=off OpenWebUi__Enabled=false ClamAv__Mode=off
-  DevelopmentVolumes__Postgres=<a throwaway name> Setup__Try=true`, `aspire start …`, `aspire wait admin-ui`; the code
+- **Try Källa's wizard locally** (a throwaway volume each time): `aspire start … --
+  --FakeGateway:Enabled=true --Seed:Enabled=false --Parser:Mode=off --Render:Mode=off --OpenWebUi:Enabled=false
+  --ClamAv:Mode=off --DevelopmentVolumes:Postgres=<a throwaway name> --Setup:Try=true`, `aspire wait admin-ui`; the code
   is in `aspire logs adminapi | grep 'Setup code:'`; the provider is `https://localhost:7411/realms/fors`, the clients
   `kalla-admin` and `open-webui-dev` (secrets: the AppHost parameters `oidc-client-secret`,
   `openwebui-client-secret`), the user `rag-platform-admin`. Afterwards `aspire stop --all`, wait, `docker volume rm`.
   Or run the spec: `tests/e2e/README.md`. On a FakeGateway stack the sign-in step shows the note that the gateway's
   sign-in is not set up yet (the fake announces the feature with no address).
-- **Try the gateway's wizard locally:** in a gateway worktree, `Setup__Try=true Seed__Enabled=false
-  DataApi__Enabled=false DevelopmentVolumes__Postgres=<a throwaway name>`, `aspire start --apphost
-  src/Fors.AppHost/Fors.AppHost.csproj`, then `npx playwright test specs/setup.spec.ts` in
+- **Try the gateway's wizard locally:** in a gateway worktree, `aspire start --apphost
+  src/Fors.AppHost/Fors.AppHost.csproj -- --Setup:Try=true --Seed:Enabled=false --DataApi:Enabled=false
+  --DevelopmentVolumes:Postgres=<a throwaway name>`, then `npx playwright test specs/setup.spec.ts` in
   `tests/e2e` (the gateway's `docs/local-development.md`, *Trying setup mode*). Port 5173 is taken here: set
   `ADMIN_UI_URL` to the port `aspire logs admin-ui` names and add that address's `/signin-oidc` to the `fors-admin`
   client in the bundled Keycloak.
@@ -494,8 +493,8 @@ the development volume (handbook, *Local stack*), open the copy in an offline co
 `Parameters:postgres-password` from the secrets, read inside a script), and there set the unfinished runs to
 `cancelled`, the crawl sources to `paused` and the open jobs to `cancelled`. On 2026-12-02 the development data held
 five runs in `running`, five active crawl sources and one queued sync. Then start the stack with
-`DevelopmentVolumes__Postgres=<copy> Seed__Enabled=false` and stop the worker at once (`aspire resource worker stop
---apphost …`); 0 fetch jobs were enqueued that night. *Settings → Admin assistant*: `gpt-6-luna` or `claude-haiku-5-5`,
+`-- --DevelopmentVolumes:Postgres=<copy> --Seed:Enabled=false` (in the environment the secrets would win, and the stack
+would open the original), and stop the worker at once (`aspire resource worker stop --apphost …`); 0 fetch jobs were enqueued that night. *Settings → Admin assistant*: `gpt-6-luna` or `claude-haiku-5-5`,
 *EU*. The gateway sits behind Cloudflare, which refuses Python's default client name (403, error 1010): a script that
 calls it sets a plain `User-Agent`. M-23's driver was a Playwright script in the scratchpad that typed each question in
 the panel and read `config."PendingAdminActions"` and the audit log afterwards; transcripts stay in the scratchpad.
@@ -563,7 +562,7 @@ the panel and read `config."PendingAdminActions"` and the audit log afterwards; 
   through a local forward of `localhost:5174` to the admin UI's real Vite port (`aspire logs admin-ui` names it);
   stopping the other server is simpler. Look with `ss -ltnp | grep 5174` before a browser check.
 - **The ClamAV signatures in `kalla-clamav-db` go stale** (older than 7 days): the worker is then unhealthy and every
-  file waits with `clamav.unavailable`. For a UI check start with `ClamAv__Mode=off`.
+  file waits with `clamav.unavailable`. For a UI check start with `-- --ClamAv:Mode=off`.
 - **Chatting with the development stack from a script:** the seed's only client is Open WebUI's, whose key alone is
   refused (401 `user_jwt_missing`): it also needs `X-OpenWebUI-User-Jwt`, an HS256 token signed as Open WebUI signs
   it (the AppHost secret `Parameters:openwebui-jwt-secret`, `iss` `open-webui`), and the `kalla` extension is
