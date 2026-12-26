@@ -1,7 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.16.0`** (2026-12-27, on Fors `v0.17.1`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla.
+release `v0.16.0`** (2026-12-26, on Fors `v0.17.1`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla.
 Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
 [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -40,9 +40,9 @@ Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos an
 - **Read a pull request's newest comments right before merging it.** `thekim1` asks there for a hold while a release is
   tested on `main`: the tag must sit on the tested commit.
 
-## State (2026-12-27)
+## State (2026-12-26)
 
-- **`v0.16.0`** (2026-12-27) is the last release, on Fors `v0.17.1` (#1739). Prepared on the user's word of
+- **`v0.16.0`** (2026-12-26) is the last release, on Fors `v0.17.1` (#1739). Prepared on the user's word of
   2026-12-26 (#1744). It holds:
   - websites that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723);
   - a source's new level reaches its documents (K-69, #1710);
