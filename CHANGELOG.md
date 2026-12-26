@@ -7,7 +7,7 @@ of releases before 0.9.0 are on the [releases page](https://github.com/thekim1/k
 
 ## Unreleased
 
-## 0.16.0 (2026-12-27)
+## 0.16.0 (2026-12-26)
 
 **Websites that aren't open to everyone, a source's information class that reaches what it already has, and Fors
 0.17.1.** Källa can now read an intranet that everyone who works in the organisation can read: a department

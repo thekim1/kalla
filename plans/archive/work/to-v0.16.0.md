@@ -2,7 +2,7 @@
 
 
 The finished items of `plans/work/items/`, moved here unchanged (but for the heading, as `### [x]`) when `v0.16.0` was
-released (2026-12-27). History: it does not bind. An item is found by its ID (`K-13`); `plans/work/items/` holds only
+released (2026-12-26). History: it does not bind. An item is found by its ID (`K-13`); `plans/work/items/` holds only
 open and waiting items.
 
 ### [x] K-56 `kalla-mcp-evenemang` on Compose, Portainer and Kubernetes, off by default (#1698)
