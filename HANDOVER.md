@@ -42,7 +42,7 @@ Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos an
 
 ## State (2026-12-26)
 
-- **`v0.16.0`** (2026-12-26) is the last release, on Fors `v0.17.1` (#1739). Prepared on the user's word of
+- **`v0.16.0`** (2026-12-26) is the last release, on Fors `v0.17.1` (#1739). Released on the user's word of
   2026-12-26 (#1744). It holds:
   - websites that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723);
   - a source's new level reaches its documents (K-69, #1710);
@@ -86,10 +86,8 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 2. **Before the first sign-in with a credential (K-63):** point 1 of #1724.
 3. **The events tool's live check (K-58)** can run on `v0.16.0`, before the calendar ends, 2027-01-10, else it waits for
    the next school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The
-   new package `kalla/mcp-evenemang` on ghcr.io must be public first: try a pull without a login.
-4. **Right after `v0.16.0`:** the pin pull request that the release opens is merged, and the fourteen FFmpeg lines in
-   `scripts/audit/image-scan-exceptions.txt` go (the daily audit scans the last release's images).
-5. **The deployments:** the VM first, a crawl of the pilot's website there, then the other stacks (user, 2026-12-22).
+   image `kalla/mcp-evenemang` can be pulled without a login (tried 2026-12-26).
+4. **The deployments:** the VM first, a crawl of the pilot's website there, then the other stacks (user, 2026-12-22).
    Each can go straight to `v0.16.0`, with the upgrade guide's 0.15.0 section too. Nothing here says what is done: ask.
 
 ## Next
