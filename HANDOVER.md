@@ -43,13 +43,14 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 ## State (2026-12-26)
 
 - **`v0.15.1`** (2026-12-23) is the last release. **Nothing is released since:** the user says when (2026-12-23: more
-  features first). `main` is at `3a808f94`, no pull request is open, and the last audit (2026-12-25, by hand) is
+  features first). `main` is at `1bd4652f`, no pull request is open, and the last audit (2026-12-25, by hand) is
   green.
 - **On `main` for the next release:**
   - websites that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723);
   - a source's new level reaches its documents (K-69, #1710);
-  - deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721), and uploaded
-    files have *Edit* (#1718);
+  - deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721), and so do a
+    deleted closed website's parsed pages (#1734) and what an interrupted processing left (#1736); uploaded files have
+    *Edit* (#1718);
   - the events tool's deployment, off by default (K-56, #1698), and K-66 (#1677);
   - no text or default names a municipality, and nothing carries over from before the rename (#1727, #1729);
   - the logo (#1726) and a parser image without FFmpeg (#1728);
@@ -84,14 +85,13 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 
 1. **The user's answer to #1717:** whether a deleted file's name and uploader go with the file (proposed: yes, about
    seven weeks after the delete).
-2. **Before the first sign-in with a credential (K-63):** point 1 of #1724.
-3. **The events tool's live check (K-58)** needs a release before the calendar ends, 2027-01-10, else it waits for the
+2. **The events tool's live check (K-58)** needs a release before the calendar ends, 2027-01-10, else it waits for the
    next school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The new
    package `kalla/mcp-evenemang` on ghcr.io must be public after that release: try a pull without a login. The half of
    K-58 on the invented calendar needs no release.
-4. **At the first release after `0.15.1`:** the fourteen FFmpeg lines in `scripts/audit/image-scan-exceptions.txt` go.
+3. **At the first release after `0.15.1`:** the fourteen FFmpeg lines in `scripts/audit/image-scan-exceptions.txt` go.
    They end on 2027-01-31 and are not renewed.
-5. **The deployments:** the VM's update to `v0.15.1` first, a crawl of the pilot's website there, then the other stacks
+4. **The deployments:** the VM's update to `v0.15.1` first, a crawl of the pilot's website there, then the other stacks
    (user, 2026-12-22). Nothing here says that it is done: ask.
 
 ## Next
@@ -103,7 +103,7 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 2. **Open issues without an item,** for a design session with the user:
    - **Crawl and sources:** #1678 (a listed address that redirects to an unlisted page), #1682 (pages below a page
      that keeps answering 5xx), #1702 (a cancelled run's open claims and the next run's removal checks), #1714 and
-     #1720 (small leftovers of K-69 and #1713).
+     #1720 (small leftovers of K-69 and #1713), points 2 and 3 of #1724, #1737 (two small leftovers of the stage outputs).
    - **Deployment:** #1608 (Kubernetes backup and restore), #1643 (the vector extension's update skipped when a stopped
      update runs again), #1688 (pinned Debian packages can leave the mirror and break a release build), #1701 (after a
      restore, a source that was paused is fetched with validators), #1704 (the architecture page).
@@ -125,6 +125,8 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
      that the first review's fix left a run's first job running.
    - **Check an item's premise against the code before it is taken.** K-60 as written would have crawled sources that no
      assistant could use. #1668's own proposal, *cancel the queued jobs*, would have lost a scheduled sync's place.
+   - **An optional constructor parameter hides a missing one:** two guards of K-69 did nothing in the worker, because the
+     only factory left out the database (#1736). What production needs is required.
    - **"Designed" isn't "built":** `source.reclassified`, the tombstone of a replaced upload and the 24 hours of an
      unfinished one stood in the design documents and nowhere in the code.
    - **A fault that depends on a tool's version is measured with each version:** CI's Aspire CLI is older than the one
