@@ -429,8 +429,9 @@ stack's services down for its duration.
       Källa's services;
    4. restores the uploads, starts the services and waits until they are healthy;
    5. queues a job for every active source: uploads are processed again from the uploaded files, every other source
-      is fetched again (paused sources stay paused: fetch them once you resume them). The sources' runs in Källa's
-      admin show them; with many sources this takes hours.
+      is fetched again (paused sources stay paused: fetch them once you resume them). A run of a fetched
+      source that has begun is cancelled, since the new one fetches all its pages. The sources' runs in Källa's admin
+      show them; with many sources this takes hours.
 5. **Check it worked** (below), then upgrade the stack to the current release as any upgrade
    ([Portainer](portainer.md#upgrade)) if the backup's release is older.
 
