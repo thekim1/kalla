@@ -223,7 +223,10 @@ watch(() => props.id, () => {
           <details v-if="full" class="mt-4" data-test="instructions">
             <summary class="cursor-pointer font-medium">{{ L.instructions }}</summary>
             <p class="mt-1 text-small text-fg-2">{{ L.instructionsHint }}</p>
-            <pre v-if="server.data.value.instructions" class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-control bg-surface-2 p-3 text-small">{{ server.data.value.instructions }}</pre>
+            <pre
+              v-if="server.data.value.instructions" class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-control bg-surface-2 p-3 text-small"
+              tabindex="0" role="group" :aria-label="L.instructions"
+            >{{ server.data.value.instructions }}</pre>
             <p v-else class="mt-2 text-fg-3">{{ L.noInstructions }}</p>
           </details>
         </UiCard>

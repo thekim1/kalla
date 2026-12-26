@@ -56,6 +56,8 @@ describe('a tool server (tools design §4.4, §4.5; admin design §3.3; B-98)', 
     expect(wrapper.get('[data-test=tool-state-list_fee_types]').text()).toContain('Off: definition changed')
     expect(wrapper.find('[data-test=review-list_fee_types]').exists()).toBe(true)
     expect(wrapper.get('[data-test=details]').text()).toContain('https://kalla-mcp-kommun:8443/mcp')
+    // A long text scrolls in its box: the keyboard reaches it, by name (#1676).
+    expect(wrapper.get('[data-test=instructions] pre').attributes()).toMatchObject({ tabindex: '0', role: 'group', 'aria-label': TOOL_SERVER.instructions })
   })
 
   it('gives a listed system owner Check now and the upload, not the platform admin’s actions', async () => {
