@@ -49,32 +49,17 @@ if ($Stop) {
 
 # A finished setup closes for good on its database, so the setup stack always starts on a fresh one.
 if ($Setup -or -not $Keep) { Remove-TestVolume $volume }
-$env:DevelopmentVolumes__Postgres = $volume
-$env:Seed__Enabled = 'true'
-$env:FakeGateway__Enabled = 'true'   # the tests send real gateway requests; environment variables override user secrets
-if (-not $Setup) {
-    $env:E2E__Enabled = 'true'          # the fixture website (port 7416); user secrets for real systems are ignored
+# As arguments, not environment variables: with Aspire CLI 17, `aspire start` lets the user secrets win over the environment,
+# and those can point at a real gateway (#1695). The tests send real gateway requests, so the fake gateway is always on.
+$settings = @("--DevelopmentVolumes:Postgres=$volume", '--Seed:Enabled=true', '--FakeGateway:Enabled=true')
+if ($Setup) {
+    $settings += '--Setup:Try=true', '--Parser:Mode=off', '--Render:Mode=off', '--ClamAv:Mode=off', '--OpenWebUi:Enabled=false'
+    Write-Output "Starting the setup wizard's test stack on volume $volume."
+} else {
+    $settings += '--E2E:Enabled=true'   # the fixture website (port 7416); user secrets for real systems are ignored
     Write-Output "Starting the test stack with demo data on volume $volume."
-    aspire start --apphost $apphost --non-interactive
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    aspire wait $last --apphost $apphost --timeout 600
-    exit $LASTEXITCODE
 }
-
-# Set for this start only: the AppHost reads them when it starts, and a later start from the same session must not inherit them.
-$setupEnvironment = @{ Setup__Try = 'true'; Parser__Mode = 'off'; Render__Mode = 'off'; ClamAv__Mode = 'off'; OpenWebUi__Enabled = 'false' }
-$previous = @{}
-foreach ($name in $setupEnvironment.Keys) {
-    $previous[$name] = [Environment]::GetEnvironmentVariable($name)
-    [Environment]::SetEnvironmentVariable($name, $setupEnvironment[$name])
-}
-Write-Output "Starting the setup wizard's test stack on volume $volume."
-try {
-    aspire start --apphost $apphost --non-interactive
-    $started = $LASTEXITCODE
-} finally {
-    foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
-}
-if ($started -ne 0) { exit $started }
+aspire start --apphost $apphost --non-interactive -- @settings
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 aspire wait $last --apphost $apphost --timeout 600
 exit $LASTEXITCODE

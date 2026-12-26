@@ -83,6 +83,14 @@ var fakeGateway = builder.ExecutionContext.IsRunMode && builder.Configuration.Ge
         .WithHttpsEndpoint()
         .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https")
     : null;
+if (e2e && fakeGateway is null)
+{
+    // The browser tests' stack never reaches a real gateway (#1695): started by Aspire CLI 17, the AppHost
+    // lets the user secrets win over the environment, so FakeGateway__Enabled=true is not enough.
+    throw new InvalidOperationException(
+        "E2E:Enabled needs the fake gateway, but FakeGateway:Enabled is false. Pass --FakeGateway:Enabled=true as an argument, "
+        + "as scripts/Start-E2E.ps1 does: the user secrets can win over environment variables.");
+}
 
 // One dev credential key per service, like the gateway integration Källa's (identity design §4.7): the fake accepts
 // each up to its highest residency (the worker's Eu), the service holds it as Gateway:Key.

@@ -19,8 +19,9 @@ $apphost = [IO.Path]::Combine($root, 'src', 'Kalla.AppHost', 'Kalla.AppHost.cspr
 # The AppHost registers admin-ui only when src/admin-ui/package.json exists (P0 checklist #11).
 $last = if (Test-Path ([IO.Path]::Combine($root, 'src', 'admin-ui', 'package.json'))) { 'admin-ui' } else { 'adminapi' }
 
-$env:Seed__Enabled = if ($Empty) { 'false' } else { 'true' }
+# As an argument, not an environment variable: the user secrets can win over those (docs/develop/local-development.md).
+$seed = if ($Empty) { 'false' } else { 'true' }
 Write-Output ('Starting with {0}.' -f $(if ($Empty) { 'an empty database (no demo data)' } else { 'demo data' }))
-aspire start --apphost $apphost --non-interactive
+aspire start --apphost $apphost --non-interactive -- "--Seed:Enabled=$seed"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 aspire wait $last --apphost $apphost
