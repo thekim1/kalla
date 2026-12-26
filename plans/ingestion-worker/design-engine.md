@@ -419,7 +419,7 @@ UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result"
 
 | Effect | Where | Why it is safe to repeat |
 |---|---|---|
-| Stage output blobs | written **before** the DB commit, at content-addressed paths (`…/{cacheKey}…`), one atomic `IBlobStore.PutAsync` (file system: staging file, fsync, no-overwrite `link(2)`, data-model §9; S3: one PUT or completed multipart upload; [`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.13); blobs are write-once, a new key for new content | same key → same plaintext; orphans (no `NodeOutputs` row after 24 h) removed by the sweeper |
+| Stage output blobs | written **before** the DB commit, at content-addressed paths (`…/{cacheKey}…`), one atomic `IBlobStore.PutAsync` (file system: staging file, fsync, no-overwrite `link(2)`, data-model §9; S3: one PUT or completed multipart upload; [`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.13); blobs are write-once, a new key for new content | same key → same plaintext; one whose commit never came has no `NodeOutputs` row and is tombstoned by the nightly `UnusedOutputs` (§8). A file's tombstone is taken before the file is stored, so the purge can't remove it before its row is written |
 | `NodeOutputs` rows | segment commit, `INSERT … ON CONFLICT ("CacheKey", "Classification") DO NOTHING` | content-addressed |
 | `Documents` facts (media type, language, page count, strategy, parse cache key, site-profile version) | segment commit, fenced | last fenced writer wins; the fence rejects stale executions |
 | Continuation jobs | same transaction, `DedupKey` (`parse:{doc}:{exec}`, `embed:{doc}:{exec}:{pipelineVersion}`) | `INSERT … ON CONFLICT DO NOTHING` on the partial unique `DedupKey` index (data-model §4.2) |
@@ -463,7 +463,9 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
 ## 8. Output cache
 
 - A web page of a closed source has the source in its parse key: its content hash leaves out noise, so equal hashes don't mean
-  equal text there. Files, later stages and embeddings go by the whole content and are shared.
+  equal text there. The row names the source too (`NodeOutputs.Partition`), so that the page's text goes with the source's last
+  document or kept chunk set with the content, whoever else has the hash (#1724). Files, later stages and embeddings go by the
+  whole content and are shared. What a source had parsed before it was marked closed is the shared one.
 - **Key**: §3.3. `NodeOutputs` keeps `OutputHash` (SHA-256 of the serialised output) so the next key is computed
   **without loading the blob**. The `OutputHash` of a `ParsedDocument` covers content only (blocks, tables, pages with
   signals, title, language, breadcrumb) and **excludes** volatile facts (fetch time, timings, parser build), so a
@@ -472,13 +474,13 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
 
 | Class | Stages | Kept |
 |---|---|---|
-| `durable` | `parse` | while a document referencing it lives (`ExpiresAt` null, `IsParseOutput = true`); when no longer referenced, `ExpiresAt = now + 30 days` |
-| `intermediate` | `detect`, `clean`, `chunk`, `personal-data` | 30 days (`Settings`) from last use; a hit extends `ExpiresAt` at most once a day |
+| `durable` | `parse` | while a document (a soft-deleted one too) or a kept chunk set of the level has the content (*Retention*, below); `IsParseOutput = true` |
+| `intermediate` | `detect`, `clean`, `chunk`, `personal-data` | the same: `detect` by the content, a later stage while an output of the stage before leads to it. A hit moves `LastUsedAt` at most once a day; nothing expires by it |
 | `none` | `fetch`, `scan` (raw blob is the document), `embed` (own `EmbeddingCache`), `index` | – |
 
 - The parse output is multi-blob (parser §7.6): `NodeOutputs.BlobPath` is a per-level prefix keyed by the cache key,
   not the document id (layout in data-model §9), holding `result.json`, `docling/{from}-{to}.json.gz` and `ranges/{from}-{to}.{strategy}.result.json`
-  (intermediate, 30 days, written per completed range so a crashed or yielded parse job resumes at the next range; the
+  (kept with the output, written per completed range so a crashed or yielded parse job resumes at the next range; the
   strategy is in the name because a post-conversion check asks for the same pages with another strategy, and a failed
   range is not stored).
   Other stages use one blob `…/{cacheKey}.json.gz`.
@@ -494,8 +496,16 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
   bypass no output-cache stage (the EmbeddingCache is never bypassed). A forced run salts its chunk set too (`ChunkSets.ParseRuleKey` = `force:{executionId}`, before the rule part,
   §14), so it always writes and swaps its own set (outcome `updated`) and never re-keys; only a retry of the same
   execution finds that set again.
-- **Retention**: the worker's content retention deletes expired rows in batches of 1,000 and then their blob
-  prefixes; orphan blobs older than 24 h without a row are removed by the same job.
+- **Retention**, by two steps of the nightly maintenance; both only tombstone the files, and the blob purge asks for the row once
+  more when `Settings.BlobPurgeDelayDays` have passed (data-model §8, §9):
+  - **`LeftLevelSweep` goes by the rows.** It deletes those of a content that no document and no kept chunk set of the level has,
+    and the later stages' that nothing leads to any more.
+  - **`UnusedOutputs` goes by the files** (#1735). A file whose commit never came (the execution was superseded, a later stage
+    failed until the job was given up, the worker stopped and the page changed) has no row. The store is listed, one level a night
+    and each once a week. There is no age limit, since the purge asks again: a file whose commit is on its way has its row by
+    then, and the next listing takes its tombstone away. One that waits already keeps its day.
+  - **A parse of many pages in progress** has files below its prefix before it has a row: its prefix is tombstoned with the first
+    range (`parse.unfinished`), and the tombstone goes when the output is stored.
 
 ## 9. Jobs and scheduler
 
@@ -1053,7 +1063,7 @@ level is a new copy, never a new label on the old one:
 4. What the old level held is tombstoned when nothing else at that level uses it: the raw content and its link list, the upload
    blobs, the parse and stage outputs. The blob purge delay applies as to any tombstone (data-model §9). An earlier version of
    an upload and a deleted one stay at the old level until nothing uses them (data-model §8). What no document and no kept chunk
-   set of a level has is removed by the nightly `LeftLevelSweep`, for every source.
+   set of a level has is removed by the nightly `LeftLevelSweep`, for every source (§8).
 5. A job that carries the old level writes nothing after the change: every transaction that stores something of a document holds
    the source's row at the level it writes (`content.rag_hold_source_level`, FOR SHARE; last in the swap, whose inserts take
    longest). A change waits for the writes going on; a later one is refused with `source.reclassified`, its run ends
