@@ -42,8 +42,8 @@ Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos an
 
 ## State (2026-12-27)
 
-- **`v0.16.0`** (2026-12-27) is the last release, on Fors `v0.17.1` (#1739). The user asked for it on 2026-12-26. It
-  holds:
+- **`v0.16.0`** (2026-12-27) is the last release, on Fors `v0.17.1` (#1739). Prepared on the user's word of
+  2026-12-26 (#1744). It holds:
   - websites that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723);
   - a source's new level reaches its documents (K-69, #1710);
   - deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721), with a
@@ -108,7 +108,8 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
    - **Admin UI:** #1652 (Fors's UI kit), #1661 (a linked tool says *not usable* while loading), #1680 (a link to Fors
      in the key picker), #1731 (three more boxes that scroll).
    - **Other:** #1675 (Fors's stream headers since 0.16.0), #1559 (the backend suite's memory), #1741 (the previous
-     release's SQL on the next schema).
+     release's SQL on the next schema), #1745 (when the handbook's release check may run), #1746 (search words for the
+     handbook's operations pages: recall@5 is 81.0%, close to the threshold of 80%).
 3. **Not built, and named to the user:** the backup's copy of uploaded files is never pruned, so a file that must be
    gone is removed there by hand (`docs/backup-and-restore.md`).
 4. **Review `thekim1`'s pull requests and issues as they come:** a fresh-context review of each against the code, the

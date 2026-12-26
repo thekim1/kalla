@@ -447,21 +447,23 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
 ## How to (releases, dry runs, wizards)
 
 - **A release:** run `scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack and put recall@5
-  (with Swedish and English) in the notes; run the browser tests locally (Decisions "E2E runs locally"; `tests/e2e`);
-  `check.py --release` needs the Skills pages written. **A pull request merged after the preparation ships too** (B-104
-  on 2026-12-03): before the dry run, look at `git log <preparation>..main`, fold any new `changes/` note in a follow-up
-  and run the browser tests on `main`'s tip; ask the other machine on its open pull requests for a quiet `main` until
-  the tag. The release's boot and upgrade tests each give the `mcp` network a subnet of their own (#1352, #1356): a new
-  fixed network needs the same in every test stack. Then the preparation as #788 did it (*Unreleased* in `CHANGELOG.md`
-  and `docs/upgrade-guide.md` under the version, `docs/portainer.md`'s version, the ticked queue items to
-  `plans/archive/work/to-v<version>.md`, the roadmap's table; `scripts/unreleased.py fold` moves `changes/` in); **after
-  it is squash-merged**, the dry run on `main` itself (`gh workflow run release.yml --ref main -f
-  version=X.Y.Z-dryrun`), then an annotated tag on **that same commit**, with nothing merged in between: the tag run's
-  `gate` matches the dry run by commit, and a dry run on the release branch never matches the squash commit (0.11.0's
-  ran on `3b8f85f6`, its tag is `a3076ed4`; #1114's review). With the user's go-ahead; pushed by `thekim1` or the user:
-  release tags are protected, *Start here*. Then the pin pull request that `release.yml` opens: it starts no checks, so
-  close and reopen it before merging (handbook, *CI and releases*). The upgrade boot test starts from `release.yml`'s
-  `UPGRADE_FROM` (0.9.2); its images must still be on ghcr.io.
+  (with Swedish and English) in the notes. Start it when the handbook has rows in `content."KeywordStatistics"`, which
+  the worker writes a little after the last `embed` job: before that, 0.16.0's handbook scored 78.6% instead of 81.0%
+  (#1745). Run it on the release branch, since `docs/` is part of the handbook. Run the browser tests locally (Decisions
+  "E2E runs locally"; `tests/e2e`); `check.py --release` needs the Skills pages written. **A pull request merged after
+  the preparation ships too** (B-104 on 2026-12-03): before the dry run, look at `git log <preparation>..main`, fold any
+  new `changes/` note in a follow-up and run the browser tests on `main`'s tip; ask the other machine on its open pull
+  requests for a quiet `main` until the tag. The release's boot and upgrade tests each give the `mcp` network a subnet
+  of their own (#1352, #1356): a new fixed network needs the same in every test stack. Then the preparation as #788 did
+  it (*Unreleased* in `CHANGELOG.md` and `docs/upgrade-guide.md` under the version, `docs/portainer.md`'s version, the
+  ticked queue items to `plans/archive/work/to-v<version>.md`, the roadmap's table; `scripts/unreleased.py fold` moves
+  `changes/` in); **after it is squash-merged**, the dry run on `main` itself (`gh workflow run release.yml --ref main
+  -f version=X.Y.Z-dryrun`), then an annotated tag on **that same commit**, with nothing merged in between: the tag
+  run's `gate` matches the dry run by commit, and a dry run on the release branch never matches the squash commit
+  (0.11.0's ran on `3b8f85f6`, its tag is `a3076ed4`; #1114's review). With the user's go-ahead; pushed by `thekim1` or
+  the user: release tags are protected, *Start here*. Then the pin pull request that `release.yml` opens: it starts no
+  checks, so close and reopen it before merging (handbook, *CI and releases*). The upgrade boot test starts from
+  `release.yml`'s `UPGRADE_FROM` (0.9.2); its images must still be on ghcr.io.
 - **Show a deploy change before a release:** a dry run from the branch (`gh workflow run release.yml --ref <branch>
   -f version=X.Y.Z-dryrun`, about 30 minutes, with the runners idle). The boot-only run
   (`-f portainer_boot=X.Y.Z`) takes minutes but uses that version's images already on ghcr.io, so it only fits a change
