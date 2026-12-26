@@ -420,10 +420,11 @@ vectors when we run against a real local gateway.
 
 ### 4.4 Start scripts, seed data, real gateway
 
-- `scripts/Start-Dev.ps1 [-Empty]` and `scripts/Start-E2E.ps1 [-Stop] [-Keep]`: copies with the AppHost path. They pass
+- `scripts/Start-Dev.ps1 [-Empty]` and `scripts/Start-E2E.ps1 [-Stop] [-Keep] [-Setup]`: copies with the AppHost path. They pass
   their settings to `aspire start` as arguments, since the user secrets can win over environment variables; for E2E the
   volume `kalla-e2e-postgres` and `--FakeGateway:Enabled=true`. With `E2E:Enabled` the AppHost refuses to start without
-  the fake gateway.
+  the fake gateway. `-Setup` starts the setup wizard's stack on `kalla-e2e-setup-postgres`, with `--Setup:Try=true` and the
+  fake gateway, without `E2E:Enabled`.
 - **Seed** (migration service, only when `config."Collections"` is empty; never in Production): the development
   embedding profile `dev-embedding` with its fixed id (gateway model `bge-m3`, which the FakeGateway serves, 1024 dims,
   ceiling `Eu` like the pilot's EU-hosted profile); demo departments 1000/3000/5000 synced from the

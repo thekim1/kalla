@@ -18,7 +18,8 @@ Playwright tests of the admin UI (admin design §10.1, §11.4; repo-and-deployme
   chips and their links, Open WebUI's message ids on every completion and regeneration, no task request reaching a model,
   and Stop ending kalla-api's turn as cancelled. It reads kalla-api's record in the AppHost's Postgres container
   (`docker exec`), and Stop needs a slow answer: export `FakeGateway__Latency__TokenIntervalMs=80` and
-  `FakeGateway__Latency__AnswerWords=150` before starting the stack. If the store's first account was made since Open
+  `FakeGateway__Latency__AnswerWords=150` before starting the stack (the same keys in the AppHost's user secrets win over
+  them: take them out first). If the store's first account was made since Open
   WebUI last started (other than by the spec), restart Open WebUI first: making it switched sign-up off until a restart.
 - `specs/health.spec.ts`: Platform → Health on the running stack: kalla-api, kalla-admin and the worker each report in
   within a minute with a version, the page shows them with axe and no sideways scrolling in the three themes at 1,280, 390

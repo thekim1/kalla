@@ -434,8 +434,8 @@ From the handovers up to 2026-12-03; drop a line when its date or condition has 
   it.
 - **Open WebUI v0.12.5, upstream** (to-verify 47, 165): text-fragment links lose å, ä and ö, so Swedish highlights
   don't match; a PDF snippet link gets two `#`; a workspace override of an assistant replaces its description.
-- **`tests/e2e/specs/openwebui.spec.ts` is a by-hand spec** (project `openwebui`; the stack needs
-  `FakeGateway__Latency__TokenIntervalMs=80` and `FakeGateway__Latency__AnswerWords=150` for its Stop check): not in
+- **`tests/e2e/specs/openwebui.spec.ts` is a by-hand spec** (project `openwebui`; the stack needs the
+  arguments `--FakeGateway:Latency:TokenIntervalMs=80 --FakeGateway:Latency:AnswerWords=150` for its Stop check): not in
   `e2e.yml`.
 - **The crawl setting `IncrementalSchedule`** is checked only for five tokens (nothing reads it yet); sources'
   schedules and `Settings.DefaultSchedules` are parsed properly since #791.
@@ -494,8 +494,9 @@ the development volume (handbook, *Local stack*), open the copy in an offline co
 `cancelled`, the crawl sources to `paused` and the open jobs to `cancelled`. On 2026-12-02 the development data held
 five runs in `running`, five active crawl sources and one queued sync. Then start the stack with
 `-- --DevelopmentVolumes:Postgres=<copy> --Seed:Enabled=false` (in the environment the secrets would win, and the stack
-would open the original), and stop the worker at once (`aspire resource worker stop --apphost …`); 0 fetch jobs were enqueued that night. *Settings → Admin assistant*: `gpt-6-luna` or `claude-haiku-5-5`,
-*EU*. The gateway sits behind Cloudflare, which refuses Python's default client name (403, error 1010): a script that
+would open the original), and stop the worker at once (`aspire resource worker stop --apphost …`); 0 fetch jobs
+were enqueued that night. *Settings → Admin assistant*: `gpt-6-luna` or `claude-haiku-5-5`, *EU*. The gateway sits
+behind Cloudflare, which refuses Python's default client name (403, error 1010): a script that
 calls it sets a plain `User-Agent`. M-23's driver was a Playwright script in the scratchpad that typed each question in
 the panel and read `config."PendingAdminActions"` and the audit log afterwards; transcripts stay in the scratchpad.
 
