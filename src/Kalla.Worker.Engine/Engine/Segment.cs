@@ -26,7 +26,7 @@ namespace Kalla.Worker.Engine;
 /// <c>NodeOutputs</c> row written in the segment commit. Levels never share an output: the row is found by its key and level. A hit reads the blob and extends <c>LastUsedAt</c> at most daily; a
 /// row whose blob is gone is a miss.
 /// </summary>
-public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, TimeProvider time)
+public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, TimeProvider time, JobDatabase? database = null)
 {
     public const string ResultFile = "result.json";
 
@@ -81,6 +81,14 @@ public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, Tim
         {
             await using var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true);
             await JsonSerializer.SerializeAsync(gzip, value, ProcessingJson.Options, cancellationToken);
+        }
+
+        // The file may be there already, waiting for the purge: one whose commit never came (UnusedOutputs), or of a content that comes back. The
+        // purge asks for the row, which this segment has not written yet, so the tombstone goes first; if the purge has the file already, this
+        // waits for it and stores the file again.
+        if (database is not null)
+        {
+            await SourceLevels.ReclaimAsync(database, [path], cancellationToken);
         }
 
         buffer.Position = 0;
@@ -309,8 +317,8 @@ internal sealed class ProcessingSegment(
     }
 
     /// <summary>
-    /// The first range of a parse is stored before its output has a row, so its prefix is tombstoned with it: the row keeps the blobs
-    /// (<see cref="BlobPurgeSweep"/>) once the parse is done, and what a parse left that never was goes after the purge delay.
+    /// The first range of a parse is stored before its output has a row, so its prefix is tombstoned with it: the output takes the tombstone
+    /// when the parse is done (<see cref="StageOutputs"/>), and what a parse left that never was goes after the purge delay.
     /// </summary>
     private Task UnfinishedAsync(string prefix, CancellationToken cancellationToken) =>
         database is null ? Task.CompletedTask

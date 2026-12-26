@@ -11,6 +11,8 @@ using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Blobs;
 using Kalla.TestKit;
 using Kalla.Worker.Engine;
+using Kalla.Worker.Jobs;
+using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;
@@ -32,7 +34,8 @@ public sealed class UnusedOutputsTests(RagDatabaseFixture database, FakeGatewayF
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"{name} {(name == "a" ? text : "")} {_tag}"))));
         var (a, b) = (await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]), await EngineKit.SeedUrlListAsync(database, [site.Url("/p/b")]));
         var superseding = false;
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: LevelChangeKit.QuietScheduler, services: services =>
+        var logs = new FakeLogCollector();
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: logs, settings: LevelChangeKit.QuietScheduler, services: services =>
             services.AddSingleton<IBlobStore>(sp => new HookedBlobs(new EnvelopeBlobStore(sp.GetRequiredService<BlobEnvelope>(),
                 new FileSystemBlobStore(sp.GetRequiredService<IOptions<BlobStoreOptions>>(), sp.GetRequiredService<TimeProvider>())))
             {
@@ -72,6 +75,11 @@ public sealed class UnusedOutputsTests(RagDatabaseFixture database, FakeGatewayF
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."BlobTombstones" SET "DeletedAt" = "DeletedAt" - interval '40 days'""");
             await worker.Services.GetRequiredService<BlobPurgeSweep>().RunAsync(Ct);
 
+            Outputs().ShouldBe(used, ignoreOrder: true);
+
+            // The nightly run has the step, whether or not tonight is a level's night.
+            await worker.Services.GetRequiredService<MaintenanceService>().RunAsync(Ct);
+            logs.GetSnapshot().ShouldContain(l => l.Message.EndsWith("stage outputs without a row", StringComparison.Ordinal));
             Outputs().ShouldBe(used, ignoreOrder: true);
         }
         finally
@@ -130,12 +138,53 @@ public sealed class UnusedOutputsTests(RagDatabaseFixture database, FakeGatewayF
         (await WaitingAsync()).ShouldBe(waiting.Except(["parse internal late", "stages internal late-clean"]), ignoreOrder: true);
         // And one that has it since the listing: the purge asks once more.
         await RowAsync("late", Classification.Public);
-        await Purge().RunAsync(Ct);
+        await Purge(Blobs()).RunAsync(Ct);
 
         Files().ShouldBe([
             .. new[] { "public used", "internal used", "public elsewhere", "internal late", "public late" }.SelectMany(n => new[] { $"parse {n} result.json", $"parse {n} 1-20.text_layer.result.json" }),
             "stages public used-clean", "stages internal used-clean", "stages public elsewhere-clean", "stages internal late-clean", "stages public no-output", "stages internal no-output",
         ], ignoreOrder: true);
+        (await WaitingAsync()).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("before")]
+    [InlineData("meanwhile")]
+    public async Task An_output_that_comes_back_as_the_purge_removes_it_is_there_for_its_commit(string purge)
+    {
+        // Its file waits for the purge without a row, and the same content is processed again: the row comes with the commit, after the file.
+        var key = Convert.FromHexString(Hex("again"));
+        var stored = new StageOutputs(new PostgresNodeOutputStore(database.Database(RagDatabase.Worker)), Blobs(), TimeProvider.System, database.Database(RagDatabase.Worker));
+        Task<NodeOutputRecord> PutAsync(string stage) => stored.PutAsync(Classification.Internal, stage, key, key, key, "text", Ct);
+        var paths = new[] { (await PutAsync("clean")).BlobPath, (await PutAsync("parse")).BlobPath };
+        await SourceLevels.TombstoneAsync(database.Database(RagDatabase.Worker), paths, "test", DateTimeOffset.UtcNow.AddDays(-40), Ct);
+        var (reached, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var purging = Task.CompletedTask;
+        if (purge == "meanwhile")
+        {
+            purging = Purge(new HookedBlobs(Blobs())
+            {
+                Deleting = async _ =>
+                {
+                    reached.TrySetResult();
+                    await release.Task;
+                },
+            }).RunAsync(Ct);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        }
+
+        var again = Task.WhenAll(PutAsync("clean"), PutAsync("parse"));
+        if (purge == "meanwhile")
+        {
+            await Task.Delay(300, Ct);
+            again.IsCompleted.ShouldBeFalse("it waits for the purge");
+            release.TrySetResult();
+        }
+
+        await Task.WhenAll(purging, again);
+        await Purge(Blobs()).RunAsync(Ct);
+
+        Files().ShouldBe(["parse internal again result.json", "stages internal again"], ignoreOrder: true);
         (await WaitingAsync()).ShouldBeEmpty();
     }
 
@@ -207,10 +256,10 @@ public sealed class UnusedOutputsTests(RagDatabaseFixture database, FakeGatewayF
 
     private UnusedOutputs Step(IBlobStore blobs, TimeProvider clock) => new(database.Database(RagDatabase.Worker), blobs, clock, NullLogger<UnusedOutputs>.Instance);
 
-    private BlobPurgeSweep Purge()
+    private BlobPurgeSweep Purge(IBlobStore blobs)
     {
         var db = database.Database(RagDatabase.Worker);
-        return new BlobPurgeSweep(db, Blobs(), new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), NullLogger<BlobPurgeSweep>.Instance);
+        return new BlobPurgeSweep(db, blobs, new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), NullLogger<BlobPurgeSweep>.Instance);
     }
 
     private Task<BlobWriteResult> StoreAsync(string key) => Blobs().PutAsync(new BlobKey(key), new MemoryStream([1]), 1, Ct);
