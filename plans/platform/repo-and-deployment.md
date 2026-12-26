@@ -420,8 +420,11 @@ vectors when we run against a real local gateway.
 
 ### 4.4 Start scripts, seed data, real gateway
 
-- `scripts/Start-Dev.ps1 [-Empty]` and `scripts/Start-E2E.ps1 [-Stop] [-Keep]`: copies with the AppHost path, volume
-  `kalla-e2e-postgres` and `FakeGateway__Enabled=true` for E2E.
+- `scripts/Start-Dev.ps1 [-Empty]` and `scripts/Start-E2E.ps1 [-Stop] [-Keep] [-Setup]`: copies with the AppHost path. They pass
+  their settings to `aspire start` as arguments, since the user secrets can win over environment variables; for E2E the
+  volume `kalla-e2e-postgres` and `--FakeGateway:Enabled=true`. With `E2E:Enabled` the AppHost refuses to start without
+  the fake gateway. `-Setup` starts the setup wizard's stack on `kalla-e2e-setup-postgres`, with `--Setup:Try=true` and the
+  fake gateway, without `E2E:Enabled`.
 - **Seed** (migration service, only when `config."Collections"` is empty; never in Production): the development
   embedding profile `dev-embedding` with its fixed id (gateway model `bge-m3`, which the FakeGateway serves, 1024 dims,
   ceiling `Eu` like the pilot's EU-hosted profile); demo departments 1000/3000/5000 synced from the
@@ -993,7 +996,8 @@ Targets for the pilot: **RPO ≤ 5 min, RTO ≤ 4 h** (simplification pass §4).
 5. `integration-secrets/Kalla/*` deleted, and the gateway's migrations, `kalla-roles`, `kalla-migrate` and
    `kalla-bootstrap` run again, so the credential keys' files are written anew from the restored database;
 6. the uploads restored and the services started;
-7. the uploaded sources reprocessed and the others re-crawled.
+7. the uploaded sources reprocessed and the others re-crawled, without validators; a run of a re-crawled source that has
+   begun is cancelled for it. Paused sources are left as they are.
 
 The escrow set of a joined stack also holds the gateway's `.pepper` and `data-protection.pfx`, and in every stack
 `Security__CacheKeyPepper`, `Security__CrawlKeyPepper`, `.tool-audit-key` and `.openwebui-rag-api-key`. Open WebUI's

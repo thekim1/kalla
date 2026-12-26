@@ -24,7 +24,7 @@ tickets only**: real ticket text waits for G1 (0.2).
 
 | # | Step | Needs |
 |---|---|---|
-| P1 | Local stack against the interim gateway (`docs/develop/local-development.md`; `Seed__Enabled=false`) | ready |
+| P1 | Local stack against the interim gateway (`docs/develop/local-development.md`; `--Seed:Enabled=false`) | ready |
 | P2 | The documents: the Word, PDF and Markdown files copied to the machine; intranet pages saved as PDF or HTML and uploaded, since the intranet needs a sign-in (user, 2026-12-22; [`02-knowledge-base.md`](02-knowledge-base.md) §2) | the source inventory (0.5) |
 | P3 | DoIT knowledge base `support` (`internal`, a DoIT gateway key that reaches the models, V39): upload source, crawl source if reachable; preview, first sync, run reports, personal-data report ([`02-knowledge-base.md`](02-knowledge-base.md) §5) | main session |
 | P4 | Assistant `support`: the instructions of [`04-assistant.md`](04-assistant.md) §3, `generalKnowledge` `fallback`, a not-found text with the real escalation links; condense model per [`01-gateway-setup.md`](01-gateway-setup.md) §1 (local stack) | main session |

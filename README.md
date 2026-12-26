@@ -84,8 +84,8 @@ the settings) and its *Working notes* (*A real gateway instead of the fake*: wha
 Addresses and keys go only in user secrets or secret files, never in the repository.
 
 On Linux or WSL, `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj` runs the same stack in the
-background (`aspire describe`, `aspire logs <resource>`, `aspire stop`); `Seed__Enabled=false` in the environment starts
-it without demo data.
+background (`aspire describe`, `aspire logs <resource>`, `aspire stop`); with `-- --Seed:Enabled=false` at the end it
+starts without demo data.
 
 Container health probe: every .NET service image runs its own probe with `--health-check` (exit 0 healthy, 1 not),
 against `FORS_HEALTHCHECK_URL` (default `https://localhost:8443/health/ready`).
