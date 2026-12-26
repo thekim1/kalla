@@ -13,7 +13,7 @@ namespace Kalla.Worker.Jobs;
 /// (<see cref="DocumentPurge"/>, which tombstones their raw blobs), quarantined files past their retention
 /// (<see cref="QuarantinePurge"/>, which tombstones theirs), what sources left at a level they no longer have and the stage outputs
 /// nothing uses (<see cref="LeftLevelSweep"/>), the uploaded files nothing uses (<see cref="UnusedUploads"/>), the raw
-/// files nothing uses (<see cref="UnusedRaw"/>), the upload batches nobody finished (<see cref="UnfinishedUploads"/>), a sync for each upload source
+/// files nothing uses (<see cref="UnusedRaw"/>), the stage outputs whose commit never came (<see cref="UnusedOutputs"/>), the upload batches nobody finished (<see cref="UnfinishedUploads"/>), a sync for each upload source
 /// with files its level has not reached (<see cref="LevelCatchUp"/>) and the
 /// blob-tombstone purge (<see cref="BlobPurgeSweep"/>). The nightly
 /// drift sweep runs at 01:30 on the same instance (<see cref="DriftSweepService"/>, registered with the engine). Then every
@@ -36,6 +36,7 @@ public sealed partial class MaintenanceService(
     LevelCatchUp? catchUp = null,
     UnusedUploads? unusedUploads = null,
     UnusedRaw? unusedRaw = null,
+    UnusedOutputs? unusedOutputs = null,
     UnfinishedUploads? unfinishedUploads = null) : BackgroundService
 {
     public static readonly TimeOnly RunAt = new(2, 0);
@@ -161,6 +162,18 @@ public sealed partial class MaintenanceService(
             }
         }
 
+        if (unusedOutputs is not null)
+        {
+            try
+            {
+                LogUnusedOutputs(logger, await unusedOutputs.RunAsync(cancellationToken));
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogStepFailed(logger, ex, "unused stage outputs");
+            }
+        }
+
         if (unfinishedUploads is not null)
         {
             try
@@ -252,6 +265,9 @@ public sealed partial class MaintenanceService(
 
     [LoggerMessage(LogLevel.Information, "Tombstoned {Count} raw files nothing uses")]
     private static partial void LogUnusedRaw(ILogger logger, long count);
+
+    [LoggerMessage(LogLevel.Information, "Tombstoned {Count} stage outputs without a row")]
+    private static partial void LogUnusedOutputs(ILogger logger, long count);
 
     [LoggerMessage(LogLevel.Information, "Upload batches untouched for a day: {Closed} closed, {Removed} closed earlier removed")]
     private static partial void LogUnfinishedUploads(ILogger logger, int closed, int removed);

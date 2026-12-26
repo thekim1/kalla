@@ -9,6 +9,8 @@ internal sealed class HookedBlobs(IBlobStore inner) : IBlobStore
 
     public Func<string, Task>? Deleting { get; init; }
 
+    public Func<string, Task>? Putting { get; init; }
+
     public IAsyncEnumerable<BlobInfo> ListAsync(BlobKey prefix, CancellationToken cancellationToken)
     {
         Listing?.Invoke(prefix.Value);
@@ -21,7 +23,11 @@ internal sealed class HookedBlobs(IBlobStore inner) : IBlobStore
         await inner.DeleteAsync(key, cancellationToken);
     }
 
-    public Task<BlobWriteResult> PutAsync(BlobKey key, Stream content, long? length, CancellationToken cancellationToken) => inner.PutAsync(key, content, length, cancellationToken);
+    public async Task<BlobWriteResult> PutAsync(BlobKey key, Stream content, long? length, CancellationToken cancellationToken)
+    {
+        await (Putting?.Invoke(key.Value) ?? Task.CompletedTask);
+        return await inner.PutAsync(key, content, length, cancellationToken);
+    }
 
     public Task<Stream?> OpenReadAsync(BlobKey key, BlobRange? range, CancellationToken cancellationToken) => inner.OpenReadAsync(key, range, cancellationToken);
 

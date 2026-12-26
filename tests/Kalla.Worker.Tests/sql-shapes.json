@@ -169,6 +169,7 @@
   "Engine.SyncJobHandler.LockRunSql": ["?column? integer"],
   "Engine.SyncJobHandler.OtherRunSql": ["exists boolean"],
   "Engine.SyncScheduler.SourcesSql": ["Id uuid", "Type character varying", "Classification character varying", "DepartmentId uuid", "Schedule character varying", "CreatedAt timestamp with time zone", "max timestamp with time zone", "exists boolean"],
+  "Engine.UnusedOutputs.UsedSql": ["CacheKey bytea"],
   "Engine.UnusedRaw.UsedSql": ["h bytea", "?column? boolean"],
   "Engine.UnusedUploads.SourcesSql": ["id uuid", "bool_or boolean"],
   "Engine.UploadUse.CommittedSql": ["?column? text"],
