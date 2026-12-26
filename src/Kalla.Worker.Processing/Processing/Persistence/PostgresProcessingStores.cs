@@ -32,8 +32,8 @@ public sealed class PostgresNodeOutputStore(JobDatabase database) : INodeOutputS
 
     private const string AddSql = """
         INSERT INTO content."NodeOutputs" ("CacheKey", "Classification", "NodeType", "NodeVersion", "ParamsHash", "InputHash", "OutputHash",
-                                          "BlobPath", "IsParseOutput", "CreatedAt", "LastUsedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                          "BlobPath", "IsParseOutput", "CreatedAt", "LastUsedAt", "Partition")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT ("CacheKey", "Classification") DO NOTHING
         """;
 
@@ -80,7 +80,7 @@ public sealed class PostgresNodeOutputStore(JobDatabase database) : INodeOutputS
             {
                 Db.P(output.CacheKey), Db.P(output.Classification), Db.P(output.NodeType), Db.P(output.NodeVersion), Db.P(output.ParamsHash),
                 Db.P(output.InputHash), Db.P(output.OutputHash), Db.P(output.BlobPath), Db.P(output.IsParseOutput),
-                Db.P(output.CreatedAt.ToUniversalTime()), Db.P(output.LastUsedAt.ToUniversalTime()),
+                Db.P(output.CreatedAt.ToUniversalTime()), Db.P(output.LastUsedAt.ToUniversalTime()), Db.P(output.Partition),
             },
         };
 }

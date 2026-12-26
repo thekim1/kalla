@@ -174,6 +174,57 @@ public sealed class ClosedPartitionSweepTests(RagDatabaseFixture database) : Eng
         (await ClaimsAsync(seed)).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_page_parsed_for_a_closed_source_goes_when_that_source_has_the_content_no_more_whoever_else_has_it()
+    {
+        var open = await SeedAsync(closed: false);
+        var (one, two) = (await SeedAsync(closed: true), await SeedAsync(closed: true));
+        await DocumentAsync(open, "same", partitioned: false);
+        await DocumentAsync(two, "same", partitioned: true);
+        // What the first closed source has itself: a document that can still be brought back, a set that is kept for a rollback, and one from before the mark.
+        var deleted = await DocumentAsync(one, "deleted", partitioned: true);
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Documents" SET "DeletedAt" = now(), "PurgeAfter" = now() + interval '14 days' WHERE "Id" = $1""", deleted);
+        await SetAsync(await DocumentAsync(one, "now", partitioned: true), "earlier");
+        await DocumentAsync(one, "before-the-mark", partitioned: false);
+
+        await OutputAsync("detect", "same", "detected", null);
+        await OutputAsync("parse", "same", "open text", null);
+        await OutputAsync("parse", "same", "text of two", two);
+        await OutputAsync("parse", "same", "text of one", one);
+        await OutputAsync("parse", "deleted", "deleted text", one);
+        await OutputAsync("parse", "earlier", "earlier text", one);
+        await OutputAsync("detect", "before-the-mark", "detected", null);
+        await OutputAsync("parse", "before-the-mark", "old text", one); // the document's own parse is the shared one
+        await OutputAsync("parse", "deleted", "deleted text", one, Classification.Sensitive); // the document is at another level
+        // The later stages go by the text: the first source's go with it, but for a text that another parse gave too.
+        await OutputAsync("clean", "text of one", "clean one", null);
+        await OutputAsync("chunk", "clean one", "chunks of one", null);
+        await OutputAsync("personal-data", "chunks of one", "checked one", null);
+        await OutputAsync("clean", "text of two", "clean two", null);
+        await OutputAsync("parse", "gone", "open text", one);
+        await OutputAsync("clean", "open text", "clean open", null);
+
+        await new LeftLevelSweep(Worker, Blobs(), TimeProvider.System).RunAsync(Ct);
+
+        string[] gone = ["parse internal text of one", "parse internal old text", "parse sensitive deleted text", "parse internal open text by one", "clean internal clean one", "chunk internal chunks of one",
+            "personal-data internal checked one"];
+        (await OutputsAsync(rows: false)).ShouldBe(gone, ignoreOrder: true);
+        (await OutputsAsync(rows: true)).ShouldBe(["detect internal detected", "detect internal detected", "parse internal open text", "parse internal text of two", "parse internal deleted text", "parse internal earlier text",
+            "clean internal clean two", "clean internal clean open"], ignoreOrder: true);
+        (await new LeftLevelSweep(Worker, Blobs(), TimeProvider.System).RunAsync(Ct)).Outputs.ShouldBe(0);
+
+        // The blob path names the output in words, so that a failure can be read.
+        Task OutputAsync(string stage, string input, string output, SourceSeed? partition, string level = Classification.Internal) => Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."NodeOutputs" ("CacheKey", "Classification", "NodeType", "NodeVersion", "ParamsHash", "InputHash", "OutputHash", "BlobPath", "IsParseOutput", "CreatedAt", "LastUsedAt", "Partition")
+            VALUES ($1, $2, $3, 1, $1, $4, $5, $6, $3 = 'parse', now(), now(), $7)
+            """, HashOf($"key {stage} {input} {output} {partition?.SourceId} {level}"), level, stage, HashOf(input), HashOf(output),
+            $"{_tag}/{stage} {level} {output}{(input == "gone" ? " by one" : "")}", (object?)partition?.SourceId ?? DBNull.Value);
+
+        async Task<IEnumerable<string>> OutputsAsync(bool rows) => (await Sql.ScalarAsync<string[]>(database.Connection(null), rows
+            ? """SELECT coalesce(array_agg("BlobPath"), '{}') FROM content."NodeOutputs" WHERE starts_with("BlobPath", $1)"""
+            : """SELECT coalesce(array_agg("Key"), '{}') FROM content."BlobTombstones" WHERE starts_with("Key", $1)""", _tag)).Select(p => p[(_tag.Length + 1)..]);
+    }
+
     private Infrastructure.Jobs.JobDatabase Worker => database.Database(RagDatabase.Worker);
 
     private async Task<SourceSeed> SeedAsync(bool closed)

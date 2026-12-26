@@ -34,8 +34,8 @@ internal static class ClosedPartitionKit
 
     /// <summary>
     /// Everything in the store and in the tables of <paramref name="seeds"/>, which are all the sources of the store, that is in a part it does not
-    /// belong to: a closed source's rows, jobs and files outside its own part, and anything of another source, or of no document, inside it. Empty
-    /// when each source has what is its own.
+    /// belong to: a closed source's rows, jobs and files outside its own part, and anything of another source, or of no document, inside it; and the
+    /// parse outputs of web pages, by the source they were made for. Empty when each source has what is its own.
     /// </summary>
     public static async Task<IReadOnlyList<string>> StraysAsync(RagDatabaseFixture database, DirectoryInfo blobs, params SourceSeed[] seeds)
     {
@@ -51,8 +51,22 @@ internal static class ClosedPartitionKit
 
         var contents = rows.Where(r => r.Kind == "document").Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
         strays.AddRange(Files(blobs).Where(f => !contents.Contains(f.EndsWith(".links.json.gz", StringComparison.Ordinal) ? f[..^14] : f)).Select(f => $"file {f} of no document"));
+        strays.AddRange(await Sql.ScalarAsync<string[]>(database.Connection(null), ParseStraysSql, (object)seeds.Select(s => s.SourceId).ToArray()));
         return strays;
     }
+
+    // A web page of a closed source's own part that is not parsed for that source alone, another's document that has such a parse, and one of a
+    // source that has no document with the content.
+    private const string ParseStraysSql = """
+        SELECT coalesce(array_agg(s.line ORDER BY s.line), '{}') FROM (
+            SELECT 'parse of ' || d."CanonicalIdentity" || ' for ' || coalesce(n."Partition"::text, 'every source') AS line
+              FROM content."Documents" d JOIN content."NodeOutputs" n ON n."CacheKey" = d."ParseCacheKey" AND n."Classification" = d."Classification"
+             WHERE d."SourceId" = ANY($1) AND d."IdentityKind" = 'url' AND d."MediaType" = 'text/html' AND n."Partition" IS DISTINCT FROM CASE WHEN d."Partitioned" THEN d."SourceId" END
+            UNION ALL
+            SELECT 'parse ' || n."BlobPath" || ' of no document' FROM content."NodeOutputs" n
+             WHERE n."Partition" = ANY($1) AND NOT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."SourceId" = n."Partition" AND d."Partitioned" AND d."Classification" = n."Classification"
+                                                              AND d."ContentHash" = n."InputHash")) s
+        """;
 
     /// <summary>The raw files, as keys.</summary>
     public static IReadOnlyList<string> Files(DirectoryInfo blobs)

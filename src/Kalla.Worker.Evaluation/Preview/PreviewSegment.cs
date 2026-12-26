@@ -368,7 +368,7 @@ internal sealed class PreviewSegment(
         public Task<(T Value, byte[] OutputHash)?> GetAsync<T>(string stage, byte[] key, CancellationToken cancellationToken) =>
             store.GetAsync<T>(stage, key, cancellationToken);
 
-        public Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, T value, CancellationToken cancellationToken) =>
+        public Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, Guid? partition, T value, CancellationToken cancellationToken) =>
             store.PutAsync(stage, key, value, cancellationToken);
     }
 

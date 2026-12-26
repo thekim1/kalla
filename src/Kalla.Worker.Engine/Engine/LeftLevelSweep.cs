@@ -22,7 +22,8 @@ public sealed record LeftLevelResult(long Claims, long Files, long Outputs);
 /// <item>their quarantined files, written again at the source's level, the old blob tombstoned;</item>
 /// <item>the stage outputs of a content that neither a document nor a kept chunk set of the level has any more: the rows go, and their
 /// blobs, with the content's raw blob and links, are tombstoned. A later stage's output goes when no output of the stage before it
-/// leads there. It takes the outputs of replaced and purged contents too: nothing else at the level uses them either.</item>
+/// leads there. It takes the outputs of replaced and purged contents too: nothing else at the level uses them either. A web page that was
+/// parsed for a closed source alone (<see cref="Domain.Entities.NodeOutput.Partition"/>) goes when that source has the content no more, whoever else has it.</item>
 /// </list>
 /// Part of the nightly <c>MaintenanceService</c> (the host's), before the blob purge.
 /// </summary>
@@ -97,6 +98,24 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
         DELETE FROM content."NodeOutputs" n
          WHERE n."Classification" = $1 AND n."InputHash" = ANY($2) AND n."NodeType" IN ('detect', 'parse')
            AND NOT EXISTS (SELECT 1 FROM content."Documents" d WHERE d."ContentHash" = n."InputHash" AND d."Classification" = n."Classification")
+        RETURNING n."NodeType", n."InputHash", n."OutputHash", n."BlobPath"
+        """;
+
+    // A closed source's web page is parsed for it alone, since a content hash leaves out noise: another source with the same hash may have
+    // another text, and neither reads nor keeps this one. A set counts as in the raw content's part (BlobPurgeSweep.RawSql).
+    private const string LeftPart = $"""
+        n."Partition" IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM content."Documents" d
+                           WHERE d."ContentHash" = n."InputHash" AND d."Classification" = n."Classification" AND {BlobPurgeSweep.PartitionOfDocument} = n."Partition")
+          AND NOT EXISTS (SELECT 1 FROM content."ChunkSets" s JOIN content."Documents" d ON d."Id" = s."DocumentId"
+                           WHERE s."ContentHash" = n."InputHash" AND s."Classification" = n."Classification" AND {BlobPurgeSweep.PartitionOfDocument} = n."Partition")
+        """;
+
+    private const string PartsSql = $"""SELECT n."Classification", n."CacheKey" FROM content."NodeOutputs" n WHERE {LeftPart}""";
+
+    // Asked again as the rows go, as above.
+    private const string DeletePartSql = $"""
+        DELETE FROM content."NodeOutputs" n WHERE n."Classification" = $1 AND n."CacheKey" = ANY($2) AND {LeftPart}
         RETURNING n."NodeType", n."InputHash", n."OutputHash", n."BlobPath"
         """;
 
@@ -193,27 +212,32 @@ public sealed class LeftLevelSweep(JobDatabase database, IBlobStore blobs, TimeP
         return files.Count;
     }
 
-    private async Task<long> OutputsAsync(CancellationToken cancellationToken)
+    /// <summary>The outputs of contents that nothing of their level has, and the web pages parsed for a closed source that has them no more.</summary>
+    private async Task<long> OutputsAsync(CancellationToken cancellationToken) =>
+        await OutputsAsync(ContentsSql, DeleteContentSql, cancellationToken) + await OutputsAsync(PartsSql, DeletePartSql, cancellationToken);
+
+    /// <summary>Deletes with <paramref name="deleteSql"/> what <paramref name="findSql"/> names (a level and a hash), and the later stages' outputs that nothing leads to any more.</summary>
+    private async Task<long> OutputsAsync(string findSql, string deleteSql, CancellationToken cancellationToken)
     {
-        var contents = new List<(string Level, byte[] ContentHash)>();
+        var found = new List<(string Level, byte[] Hash)>();
         await using (var connection = await database.OpenAsync(cancellationToken))
-        await using (var command = new NpgsqlCommand(ContentsSql, connection))
+        await using (var command = new NpgsqlCommand(findSql, connection))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                contents.Add((reader.GetString(0), reader.GetFieldValue<byte[]>(1)));
+                found.Add((reader.GetString(0), reader.GetFieldValue<byte[]>(1)));
             }
         }
 
         long total = 0;
-        foreach (var level in contents.GroupBy(c => c.Level))
+        foreach (var level in found.GroupBy(c => c.Level))
         {
-            foreach (var batch in level.Select(c => c.ContentHash).Chunk(BatchSize))
+            foreach (var batch in level.Select(c => c.Hash).Chunk(BatchSize))
             {
                 await using var connection = await database.OpenAsync(cancellationToken);
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-                var gone = await DeleteAsync(connection, transaction, DeleteContentSql, cancellationToken, Db.P(level.Key), Db.P(batch));
+                var gone = await DeleteAsync(connection, transaction, deleteSql, cancellationToken, Db.P(level.Key), Db.P(batch));
                 // The raw content in the shared part; a closed source's own is found by its files (UnusedRaw).
                 var keys = gone.Select(o => o.BlobPath).ToHashSet(StringComparer.Ordinal);
                 keys.UnionWith(gone.Where(o => o.Stage == StageNames.Detect).SelectMany(o => new RawPlace(level.Key, null).Keys(o.InputHash)));
