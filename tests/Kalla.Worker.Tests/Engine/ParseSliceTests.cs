@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Worker.Engine;
 using Kalla.Worker.Parsing;
 using Kalla.Worker.Tests.Blobs;
 using Kalla.Worker.Tests.Connectors;
@@ -81,6 +82,7 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
             await converter.Reached.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
             await first.KillAsync();
             var beforeRestart = converter.Ranges.Count;
+            (await UnfinishedAsync()).ShouldBe(1, "if nobody parses it again, the purge takes the two stored ranges");
             converter.Release.TrySetResult();
 
             await using (var second = await StartAsync(site, converter, build, sliceSeconds: 600))
@@ -90,6 +92,7 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
 
             converter.Ranges.Take(beforeRestart).ShouldBe(["1-1", "2-2", "3-3"]);
             converter.Ranges.Skip(beforeRestart).ShouldBe(["3-3", "4-4"], "the reclaimed job resumes at the range the kill interrupted");
+            (await UnfinishedAsync()).ShouldBe(0, "the output is there");
             (await ParseJobsAsync(runId)).ShouldBe(["0:succeeded:1:1"], "reclaimed once, the attempt the kill used given back");
             (await EngineKit.DuplicateSetsAsync(database, seed)).ShouldBe(0);
             (await EngineKit.StrayChunksAsync(database, seed)).ShouldBe(0);
@@ -160,6 +163,9 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
             """, runId);
         return text?.Split(',') ?? [];
     }
+
+    /// <summary>The parses that wait for the purge because their output is not stored yet.</summary>
+    private Task<long> UnfinishedAsync() => Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."BlobTombstones" WHERE "Reason" = $1""", ProcessingSegment.UnfinishedParse);
 
     private Task<byte[]> ParseCacheKeyAsync(SourceSeed seed) =>
         Sql.ScalarAsync<byte[]>(database.Connection(null), """SELECT "ParseCacheKey" FROM content."Documents" WHERE "SourceId" = $1""", seed.SourceId);

@@ -174,14 +174,12 @@ public sealed class UnusedOutputsTests(RagDatabaseFixture database, FakeGatewayF
         }
 
         var again = Task.WhenAll(PutAsync("clean"), PutAsync("parse"));
-        if (purge == "meanwhile")
-        {
-            await Task.Delay(300, Ct);
-            again.IsCompleted.ShouldBeFalse("it waits for the purge");
-            release.TrySetResult();
-        }
+        await Task.Delay(purge == "meanwhile" ? 300 : 0, Ct);
+        var waited = !again.IsCompleted;
+        release.TrySetResult(); // before anything can fail: a held purge keeps its locks
 
         await Task.WhenAll(purging, again);
+        (waited || purge == "before").ShouldBeTrue("it waits for the purge");
         await Purge(Blobs()).RunAsync(Ct);
 
         Files().ShouldBe(["parse internal again result.json", "stages internal again"], ignoreOrder: true);
