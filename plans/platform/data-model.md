@@ -896,7 +896,8 @@ optional length, clamped to the end, one that starts at or past the end reads as
 empty; no suffix ranges); `ExistsAsync`; `PromoteAsync` (FS link then unlink, S3 conditional server-side copy +
 delete; only from `tmp/`; returns `BlobWriteResult`, `AlreadyExisted` when the target exists, also on a retry);
 `DeleteAsync` is the idempotent **purge** (an absent key is success); `DeletePrefixAsync` only for `tmp/` and
-`previews/` sweeps; `ListAsync` only for those sweeps and the weekly orphan audit, never on hot paths. The file system
+`previews/` sweeps; `ListAsync` only for those sweeps, the nightly listings (`UnusedUploads`, `UnusedRaw`,
+`UnusedOutputs`) and the purge of a parse output's prefix, never on hot paths. The file system
 implementation serves dev and the single-host pilot; beyond one host an S3-compatible object store: the
 municipality's S3 service if IT offers one, else SeaweedFS (never MinIO, which is archived), decided with IT before
 the first multi-host deployment (postponed decision S2). The S3 implementation (`S3BlobStore`, not built; it comes with the first multi-host deployment and its contract
@@ -916,9 +917,9 @@ and then deletes the row, in batches. Table: `Key varchar(1024)` PK (a `BlobKey`
 varchar(100) NULL`. Writer: the worker (S I U D), for
 raw content, stage outputs, quarantine, the uploads nothing uses (§8) and the sweep (§1.2). The admin writes none: it can't know
 when an earlier version stops answering. Its commits and restores of uploads hold their slots (`UploadSlotLock`) until the
-sync's job is written, and the purge takes them before it asks whether a file is used. The listing of `uploads/` compares the
-store with what is used; orphan detection is otherwise database-driven, and nothing lists the store on
-a hot path. A blob the store can't remove keeps its tombstone and holds up no other. A marker in the store would survive a
+sync's job is written, and the purge takes them before it asks whether a file is used. The nightly listings of
+`uploads/`, `raw/`, `parse/` and `stages/` (§8, §9) compare the store with what is used, for the files no row leads to;
+what a row leads to is found by the rows. Nothing lists the store on a hot path. A blob the store can't remove keeps its tombstone and holds up no other. A marker in the store would survive a
 point-in-time restore to T and purge, 35 days later, a blob the restored database still references; a row rolls back
 with the reference. Scratch (`tmp/`) and preview blobs are deleted directly.
 
@@ -955,8 +956,9 @@ per writable mount.
 paramsHash`, where `inputHash` is the hash of the stage's input (for the first stage: the raw content hash),
 `nodeVersion` the stage code version and `paramsHash` the SHA-256 of the canonical JSON of the stage's settings. The
 parse key is (content hash, parser settings hash, parser build). Two sources (of any department) that fetch the same
-bytes share the raw blob and every stage output up to the first stage whose settings differ; embeddings are shared by
-(text hash, profile).
+bytes share the raw blob and every stage output up to the first stage whose settings differ, but for a closed source's
+raw content and the parse of its web pages, which are its own (engine design §8); embeddings are shared by (text hash,
+profile).
 
 ## 10. Migrations
 

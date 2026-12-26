@@ -474,7 +474,7 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
 
 | Class | Stages | Kept |
 |---|---|---|
-| `durable` | `parse` | while a document (a soft-deleted one too) or a kept chunk set of the level has the content (*Retention*, below); `IsParseOutput = true` |
+| `durable` | `parse` | while a document (a soft-deleted one too) or a kept chunk set of the level has the content, for a closed source's web page one of that source (*Retention*, below); `IsParseOutput = true` |
 | `intermediate` | `detect`, `clean`, `chunk`, `personal-data` | the same: `detect` by the content, a later stage while an output of the stage before leads to it. A hit moves `LastUsedAt` at most once a day; nothing expires by it |
 | `none` | `fetch`, `scan` (raw blob is the document), `embed` (own `EmbeddingCache`), `index` | – |
 
@@ -499,12 +499,12 @@ crawl client with its own `SocketsHttpHandler` and the egress guard's `ConnectCa
 - **Retention**, by two steps of the nightly maintenance; both only tombstone the files, and the blob purge asks for the row once
   more when `Settings.BlobPurgeDelayDays` have passed (data-model §8, §9):
   - **`LeftLevelSweep` goes by the rows.** It deletes those of a content that no document and no kept chunk set of the level has,
-    and the later stages' that nothing leads to any more.
+    those of a closed source's web page that the source has no more, and the later stages' that nothing leads to any more.
   - **`UnusedOutputs` goes by the files** (#1735). A file whose commit never came (the execution was superseded, a later stage
     failed until the job was given up, the worker stopped and the page changed) has no row. The store is listed, one level a night
     and each once a week. There is no age limit, since the purge asks again: a file whose commit is on its way has its row by
     then, and the next listing takes its tombstone away. One that waits already keeps its day.
-  - **A parse of many pages in progress** has files below its prefix before it has a row: its prefix is tombstoned with the first
+  - **A parse by the parser, in progress,** has files below its prefix before it has a row: its prefix is tombstoned with the first
     range (`parse.unfinished`), and the tombstone goes when the output is stored.
 
 ## 9. Jobs and scheduler
