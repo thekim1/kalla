@@ -58,8 +58,8 @@ public interface IBlobStore
 
     /// <summary>
     /// The blobs under <paramref name="prefix"/> (the keys that start with <c>prefix + "/"</c>), in no particular order.
-    /// Only for the <c>tmp/</c> and <c>previews/</c> sweeps and the nightly maintenance (a source's uploaded files, a parse
-    /// output's parts), never on a hot path. Writes in progress are never listed.
+    /// Only for the <c>tmp/</c> and <c>previews/</c> sweeps and the nightly maintenance (a source's uploaded files, a level's
+    /// raw files and stage outputs, a parse output's parts), never on a hot path. Writes in progress are never listed.
     /// </summary>
     IAsyncEnumerable<BlobInfo> ListAsync(BlobKey prefix, CancellationToken cancellationToken);
 }

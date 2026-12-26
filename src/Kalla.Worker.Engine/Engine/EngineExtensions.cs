@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Kalla.Infrastructure.Jobs;
 using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Robots;
@@ -89,7 +90,8 @@ public static class EngineExtensions
         services.TryAddSingleton(sp => new ProcessingSegment(sp.GetRequiredService<StageOutputs>(), sp.GetRequiredService<Domain.Ports.IBlobStore>(),
             sp.GetRequiredService<DetectStage>(), sp.GetRequiredService<Processing.Html.HtmlExtractor>(), sp.GetRequiredService<Processing.Chunking.Chunker>(),
             sp.GetRequiredService<PersonalDataStage>(), sp.GetRequiredService<IParsePlanner>(), sp.GetRequiredService<IOptions<ParseOptions>>(),
-            sp.GetRequiredService<EngineSettings>(), sp.GetService<IParserConverter>(), sp.GetService<IParserBuild>(),
+            sp.GetRequiredService<EngineSettings>(), sp.GetRequiredService<JobDatabase>(), sp.GetRequiredService<TimeProvider>(),
+            sp.GetService<IParserConverter>(), sp.GetService<IParserBuild>(),
             sp.GetRequiredService<ParseRuleCatalog>()));
         services.TryAddSingleton<ChunkSetSwap>();
         services.TryAddSingleton<ScanWait>();

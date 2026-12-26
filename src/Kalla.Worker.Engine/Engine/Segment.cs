@@ -26,7 +26,7 @@ namespace Kalla.Worker.Engine;
 /// <c>NodeOutputs</c> row written in the segment commit. Levels never share an output: the row is found by its key and level. A hit reads the blob and extends <c>LastUsedAt</c> at most daily; a
 /// row whose blob is gone is a miss.
 /// </summary>
-public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, TimeProvider time)
+public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, TimeProvider time, JobDatabase database)
 {
     public const string ResultFile = "result.json";
 
@@ -83,6 +83,10 @@ public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, Tim
             await JsonSerializer.SerializeAsync(gzip, value, ProcessingJson.Options, cancellationToken);
         }
 
+        // The file may be there already, waiting for the purge: one whose commit never came (UnusedOutputs), or of a content that comes back. The
+        // purge asks for the row, which this segment has not written yet, so the tombstone goes first; if the purge has the file already, this
+        // waits for it and stores the file again.
+        await SourceLevels.ReclaimAsync(database, [path], cancellationToken);
         buffer.Position = 0;
         await blobs.PutAsync(new BlobKey(parse ? $"{path}/{ResultFile}" : path), buffer, buffer.Length, cancellationToken);
         var now = time.GetUtcNow();
@@ -211,11 +215,11 @@ internal sealed class ProcessingSegment(
     IParsePlanner planner,
     IOptions<ParseOptions> parseOptions,
     EngineSettings settings,
+    JobDatabase database,
+    TimeProvider time,
     IParserConverter? converter = null,
     IParserBuild? parserBuild = null,
-    ParseRuleCatalog? parseRules = null,
-    JobDatabase? database = null,
-    TimeProvider? time = null)
+    ParseRuleCatalog? parseRules = null)
 {
     /// <summary>The tombstone reason of a parse whose output is not stored yet.</summary>
     public const string UnfinishedParse = "parse.unfinished";
@@ -309,15 +313,14 @@ internal sealed class ProcessingSegment(
     }
 
     /// <summary>
-    /// The first range of a parse is stored before its output has a row, so its prefix is tombstoned with it: the row keeps the blobs
-    /// (<see cref="BlobPurgeSweep"/>) once the parse is done, and what a parse left that never was goes after the purge delay.
+    /// The first range of a parse is stored before its output has a row, so its prefix is tombstoned with it: the output takes the tombstone
+    /// when the parse is done (<see cref="StageOutputs"/>), and what a parse left that never was goes after the purge delay.
     /// </summary>
     private Task UnfinishedAsync(string prefix, CancellationToken cancellationToken) =>
-        database is null ? Task.CompletedTask
-            : SourceLevels.TombstoneAsync(database, [prefix], UnfinishedParse, (time ?? TimeProvider.System).GetUtcNow(), cancellationToken);
+        SourceLevels.TombstoneAsync(database, [prefix], UnfinishedParse, time.GetUtcNow(), cancellationToken);
 
     private Task ReclaimAsync(BlobKey key, CancellationToken cancellationToken) =>
-        database is null ? Task.CompletedTask : SourceLevels.ReclaimAsync(database, [key.Value], cancellationToken);
+        SourceLevels.ReclaimAsync(database, [key.Value], cancellationToken);
 
     /// <summary>
     /// Whether the store has the attachments of an e-mail whose parse comes from the cache: those that never became documents are removed after a

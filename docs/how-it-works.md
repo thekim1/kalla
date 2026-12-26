@@ -265,7 +265,7 @@ upload of the same source was waiting or the store failed. Copies outside the st
 | An e-mail's attachment that never became a document (infected, refused, nested too deeply) | Found within a week, whether or not the e-mail is still there; the stored file after the blob purge delay (35 days). A new processing of the e-mail reads it from the e-mail again. |
 | An upload that was started and never finished | Two to three days: 24 hours after its last file it is closed in the night, and removed the night after |
 | A deleted source's documents | Out of the search at once, removed for good after 14 days; their files after the blob purge delay (35 days, the backup retention) |
-| Parser and pipeline outputs | 30 days after their last use, then made again when needed |
+| Parser and pipeline outputs | As long as a document has the content, or a version kept for a rollback was made from it; then the stored files after the blob purge delay (35 days). What an interrupted processing left is found within a week, and goes the same way. |
 | Quarantined files | 30 days; their stored copies after the blob purge delay (35 days) |
 | Fetch reports | 13 months, and always the source's latest complete fetch; the per-document lines of a fetch 90 days |
 
