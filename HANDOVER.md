@@ -1,8 +1,8 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.15.1`** (2026-12-23, on Fors `v0.16.0`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
-knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
+release `v0.16.0`** (2026-12-27, on Fors `v0.17.1`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla.
+Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
 [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
 ## How work runs
@@ -40,30 +40,29 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **Read a pull request's newest comments right before merging it.** `thekim1` asks there for a hold while a release is
   tested on `main`: the tag must sit on the tested commit.
 
-## State (2026-12-26)
+## State (2026-12-27)
 
-- **`v0.15.1`** (2026-12-23) is the last release. **Nothing is released since:** the user says when (2026-12-23: more
-  features first). `main` is at `3a808f94`, no pull request is open, and the last audit (2026-12-25, by hand) is
-  green.
-- **On `main` for the next release:**
+- **`v0.16.0`** (2026-12-27) is the last release, on Fors `v0.17.1` (#1739). The user asked for it on 2026-12-26. It
+  holds:
   - websites that aren't open to everyone (K-60 #1707, K-61 #1722, K-62 #1723);
   - a source's new level reaches its documents (K-69, #1710);
-  - deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721), and uploaded
-    files have *Edit* (#1718);
+  - deleted and replaced files, unfinished uploads and refused attachments leave the store (#1715, #1721), with a
+    deleted closed website's parsed pages (#1734) and what an interrupted processing left (#1736); uploaded files have
+    *Edit* (#1718);
   - the events tool's deployment, off by default (K-56, #1698), and K-66 (#1677);
   - no text or default names a municipality, and nothing carries over from before the rename (#1727, #1729);
   - the logo (#1726) and a parser image without FFmpeg (#1728);
   - a restore of the Portainer stack that fetches every active source again (#1703), and a tool's definition that the
     keyboard can scroll (#1700).
-- **For its release notes and upgrade guide** (all of it is in `changes/`):
-  - an installation that relied on a default that named the municipality sets its own value, best before the upgrade
-    (#1729);
-  - closed websites wait for a platform admin's approval after the upgrade, and there is no way back to an earlier
-    release once one is approved;
-  - sources whose level was changed earlier are fetched again once;
-  - files left behind by earlier deletes are found in the first week.
+- **0.15.1's worker can't run on its schema.** K-69's migration `SourceLevelChange` replaced a key that the old worker
+  names in an `ON CONFLICT`, so every page it processed failed. The migration now stops that worker (`StopsServices`,
+  data-model §10, #1742), and **going back to 0.15.1 takes the backup**. No test had seen it: CI's rolling update runs
+  no worker, and the SQL contract tests only parse a statement, while Postgres looks for the key when it plans one. A
+  check for the next release is #1741.
+- **An installation that relied on a default that named the municipality** sets its own value, best before the update
+  (#1729; upgrade guide, *0.16.0*).
 - **Every deployment is past `0.11.0`** (user, 2026-12-22). One first installed before `0.9.0` can still hold `ume-sk-`
-  gateway keys, which Fors 0.16.0 refuses: replaced before the update (upgrade guide, *0.15.0*).
+  gateway keys, which Fors refuses since 0.16.0: replaced before the update (upgrade guide, *0.15.0*).
 - **When Open WebUI's image is bumped**, check the output filter (chat design §9.4) and its lock-down again: the filter
   relies on what that version does to the text afterwards.
 
@@ -85,14 +84,13 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 1. **The user's answer to #1717:** whether a deleted file's name and uploader go with the file (proposed: yes, about
    seven weeks after the delete).
 2. **Before the first sign-in with a credential (K-63):** point 1 of #1724.
-3. **The events tool's live check (K-58)** needs a release before the calendar ends, 2027-01-10, else it waits for the
-   next school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The new
-   package `kalla/mcp-evenemang` on ghcr.io must be public after that release: try a pull without a login. The half of
-   K-58 on the invented calendar needs no release.
-4. **At the first release after `0.15.1`:** the fourteen FFmpeg lines in `scripts/audit/image-scan-exceptions.txt` go.
-   They end on 2027-01-31 and are not renewed.
-5. **The deployments:** the VM's update to `v0.15.1` first, a crawl of the pilot's website there, then the other stacks
-   (user, 2026-12-22). Nothing here says that it is done: ask.
+3. **The events tool's live check (K-58)** can run on `v0.16.0`, before the calendar ends, 2027-01-10, else it waits for
+   the next school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The
+   new package `kalla/mcp-evenemang` on ghcr.io must be public first: try a pull without a login.
+4. **Right after `v0.16.0`:** the pin pull request that the release opens is merged, and the fourteen FFmpeg lines in
+   `scripts/audit/image-scan-exceptions.txt` go (the daily audit scans the last release's images).
+5. **The deployments:** the VM first, a crawl of the pilot's website there, then the other stacks (user, 2026-12-22).
+   Each can go straight to `v0.16.0`, with the upgrade guide's 0.15.0 section too. Nothing here says what is done: ask.
 
 ## Next
 
@@ -106,16 +104,17 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
      #1720 (small leftovers of K-69 and #1713).
    - **Deployment:** #1608 (Kubernetes backup and restore), #1643 (the vector extension's update skipped when a stopped
      update runs again), #1688 (pinned Debian packages can leave the mirror and break a release build), #1701 (after a
-     restore, a source that was paused is fetched with validators), #1704 (the architecture page).
+     restore, a source that was paused is fetched with validators).
    - **Admin UI:** #1652 (Fors's UI kit), #1661 (a linked tool says *not usable* while loading), #1680 (a link to Fors
      in the key picker), #1731 (three more boxes that scroll).
-   - **Other:** #1675 (Fors 0.16.0's stream headers), #1559 (the backend suite's memory).
+   - **Other:** #1675 (Fors's stream headers since 0.16.0), #1559 (the backend suite's memory), #1741 (the previous
+     release's SQL on the next schema).
 3. **Not built, and named to the user:** the backup's copy of uploaded files is never pruned, so a file that must be
    gone is removed there by hand (`docs/backup-and-restore.md`).
 4. **Review `thekim1`'s pull requests and issues as they come:** a fresh-context review of each against the code, the
    open ones only; the approval on `main` only on the user's word, asked by PR number.
 5. **Flaky, open:** #1200, #1409, #1455 (K-21; seen again on 2026-12-23), #1506, #1555, #1563, #1571, #1633, #1662,
-   #1681, #1730. The rule: a hand re-run, the run added to its issue, an item only when one keeps failing.
+   #1681, #1730, #1740. The rule: a hand re-run, the run added to its issue, an item only when one keeps failing.
    `RetrievalTests.Generic_plans…` (#297, not in the gate) depends on its class's order.
 6. **Fors:** its `Directory.Build.targets` pinned the aspnet build `ec3eec86…` on 2026-12-21; `sha256:d423e62c…` carries
    libc6 8.13 (#1629). Check whether Fors 0.16.0 took it, else tell its side.
