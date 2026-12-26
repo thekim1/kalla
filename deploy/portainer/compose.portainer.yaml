@@ -602,7 +602,7 @@ services:
 
   kalla-migrate:
     <<: *hardened
-    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.15.1@sha256:4bb2e2d593c8a25341329d1d8c0da54418c7e9a8321b28ce501b30ab383dc240}
+    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.16.0@sha256:ac0d77cfc401a1c8bc70b92dc1703a6b2da5f12f8da50ba361f1b56a880b1da1}
     user: "1654:1654"
     restart: "no"
     cpus: 1.0
@@ -627,7 +627,7 @@ services:
 
   kalla-api:
     <<: *hardened
-    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.15.1@sha256:053b76f0034bbb83e2586979574d2a5663843e24471a7749d6a3171a8da78cf8}
+    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.16.0@sha256:0b073b67ff5a19493fad112448d6a9498a593795ca2af85ec3902f831c38f224}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -706,7 +706,7 @@ services:
 
   kalla-admin:
     <<: *hardened
-    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.15.1@sha256:acec2786fa865ea4ccfe20b9009f08cfb39adddb4b033e823049a018a0817e37}
+    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.16.0@sha256:39a276dc27377e1452a4ac0330bef970e24f68d213588a7c490bf620d233821c}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -797,7 +797,7 @@ services:
 
   kalla-worker:
     <<: *hardened
-    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.15.1@sha256:db54281289e4c392d5cd26c8041e3014363f515187089b9e0717c3f2107f9d87}
+    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.16.0@sha256:c4ebae2ac9547fa5f7f165c90616defb09927dcc61fad1938cf40dbace296c0a}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 120s
@@ -861,7 +861,7 @@ services:
 
   kalla-parser:
     <<: *hardened
-    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.15.1@sha256:e6a9a5f836d79c9dc6ee3d1f29697c41b63dc22d548400c7d1606a0ce432fd4f}
+    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.16.0@sha256:1f94bb85dd60ffb5b535489f8f3ed6bc5465a81e88f27308c2fbcbf60a6881f8}
     user: "10001:10001"
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]
@@ -886,7 +886,7 @@ services:
   kalla-clamav:
     <<: *hardened
     profiles: [clamav]
-    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.15.1@sha256:7b180813d1404d7463214c30f3c43db9fa7e557b6dd54998db9db37fdacd882d}
+    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.16.0@sha256:4bb2cde0c3f1925f5af5af302db6a44f2c3a0de7d89318811af8fa62bb688674}
     user: "1000:1000"
     restart: unless-stopped
     cpus: 1.0
@@ -905,7 +905,7 @@ services:
   kalla-renderer:
     <<: *hardened
     profiles: [render]
-    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.15.1@sha256:6a634b575515f59e9e49277b2aefefb469d7798a4116c72879e1def94ad2d0fa}
+    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.16.0@sha256:c4d68ac7b6381a017e76f47555d9b520cedf9ff5ab36f0165f4a9db25229f45e}
     user: "10002:10002"
     restart: unless-stopped
     security_opt: [no-new-privileges:true, seccomp=unconfined]
@@ -1091,7 +1091,7 @@ services:
     profiles: [mcp]
     # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
     # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.15.1@sha256:a56537e219d68e00e429d084fee3da5fe34dbdf0fab5000805afaff56b9d148b}
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.16.0@sha256:905c341339c6446bf48b246035ad3158215a6933900fe789bf619d0e4e22b17e}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
@@ -1144,7 +1144,7 @@ services:
     profiles: [mcp-evenemang]
     # Until a release pins it here (release.yml's pull request), the default is a placeholder that pulls nothing, so set
     # KALLA_MCP_EVENEMANG_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_EVENEMANG_IMAGE:-ghcr.io/thekim1/kalla/mcp-evenemang:unreleased@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    image: ${KALLA_MCP_EVENEMANG_IMAGE:-ghcr.io/thekim1/kalla/mcp-evenemang:0.16.0@sha256:e8fefdffbe07174a51073362633254c0dfe06e81be35e56af116b79c3aa4d753}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
