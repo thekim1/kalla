@@ -3415,6 +3415,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
+                    b.Property<Guid?>("Partition")
+                        .HasColumnType("uuid");
+
                     b.HasKey("CacheKey", "Classification");
 
                     b.HasIndex("InputHash");

@@ -17,8 +17,11 @@ public interface IStageStore
     /// <summary>The value under <paramref name="key"/> with its output hash, or null on a miss.</summary>
     Task<(T Value, byte[] OutputHash)?> GetAsync<T>(string stage, byte[] key, CancellationToken cancellationToken);
 
-    /// <summary>Stores a computed value; returns its output hash (the next stage's input).</summary>
-    Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, T value, CancellationToken cancellationToken);
+    /// <summary>
+    /// Stores a computed value; returns its output hash (the next stage's input). <paramref name="partition"/> is the closed source it was
+    /// computed for alone (<see cref="ProcessingSegment.ParsedFor"/>); null: its key is shared.
+    /// </summary>
+    Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, Guid? partition, T value, CancellationToken cancellationToken);
 }
 
 /// <summary>Watches a stage run: which stages it runs (a preview's <c>untilStage</c>) and what each gave.</summary>
@@ -188,7 +191,7 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
                 Url = plan.Url, DisplayName = plan.DisplayName, HttpLastModified = plan.HttpLastModified,
             };
             state.Detected = await detect.RunAsync(raw, cancellationToken);
-            await store.PutAsync(StageNames.Detect, state.DetectKey, DetectSettings(pipeline, detectSalt), plan.ContentHash, state.Detected, cancellationToken);
+            await store.PutAsync(StageNames.Detect, state.DetectKey, DetectSettings(pipeline, detectSalt), plan.ContentHash, null, state.Detected, cancellationToken);
             hit = false;
         }
 
@@ -224,7 +227,8 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
             var limited = plan.LimitParse(detected);
             state.ParseLimited = !ReferenceEquals(limited, detected);
             state.Parsed = await ParseAsync(limited);
-            state.ParsedHash = await store.PutAsync(StageNames.Parse, parseKey, parseSettings, plan.ContentHash, state.Parsed, cancellationToken);
+            state.ParsedHash = await store.PutAsync(StageNames.Parse, parseKey, parseSettings, plan.ContentHash,
+                ProcessingSegment.ParsedFor(detected.Route, plan.Partition), state.Parsed, cancellationToken);
             hit = false;
         }
 
@@ -284,7 +288,7 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         else
         {
             (state.WithPii, _) = await personalData.RunAsync(chunks, values.PersonalData(plan.CollectionLevel), cancellationToken);
-            await store.PutAsync(StageNames.PersonalData, pdKey, pdSettings, state.ChunksHash, state.WithPii, cancellationToken);
+            await store.PutAsync(StageNames.PersonalData, pdKey, pdSettings, state.ChunksHash, null, state.WithPii, cancellationToken);
             hit = false;
         }
 
@@ -340,7 +344,7 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         }
 
         var value = run();
-        return (value, await store.PutAsync(stage, key, settingsHash, inputHash, value, cancellationToken), false);
+        return (value, await store.PutAsync(stage, key, settingsHash, inputHash, null, value, cancellationToken), false);
     }
 
     private static byte[] DetectSettings(ResolvedPipeline pipeline, string? salt) =>

@@ -461,7 +461,7 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
     }
 
     [Fact]
-    public async Task A_page_that_differs_from_another_sources_only_in_what_is_called_noise_keeps_its_own_text()
+    public async Task A_page_that_differs_from_another_sources_only_in_what_is_called_noise_keeps_its_own_text_and_takes_it_along_when_it_goes()
     {
         await using var kit = await StartAsync();
         IResult Page(string who) => EngineKit.Html(EngineKit.Page("Reseregler", $"</p><p class=\"who\">Inloggad som {who}.</p><p>"));
@@ -491,6 +491,22 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
             (await TextAsync(seeds[0], "Robot i förvaltningen")).ShouldBeGreaterThan(0);
             (await TextAsync(seeds[1], "Robot i förvaltningen")).ShouldBe(0, "the closed page's text answers for no other source");
             (await TextAsync(seeds[1], "Ingen alls")).ShouldBeGreaterThan(0);
+
+            // The closed source is deleted, and the open one goes on with the same content hash: no stage's output of the closed page stays (#1724).
+            (await StraysAsync(database, BlobRoot, [.. seeds])).ShouldBeEmpty();
+            var (closedOutputs, openOutputs) = (await OutputsAsync(seeds[0]), await OutputsAsync(seeds[1]));
+            closedOutputs.Except(openOutputs).Count().ShouldBe(4, "parse, clean, chunk and personal-data; detect is one for both");
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "DeletedAt" = now() WHERE "Id" = $1""", seeds[0].SourceId);
+            await worker.Services.GetRequiredService<DocumentPurge>().RunAsync(Ct); // queues the delete
+            await Commands.WaitUntilAsync(async () => await EngineKit.DocumentsAsync(database, seeds[0]) == 0, TimeSpan.FromSeconds(30));
+            await worker.Services.GetRequiredService<LeftLevelSweep>().RunAsync(Ct);
+            (await StoredAsync(closedOutputs)).ShouldBe(closedOutputs, ignoreOrder: true, "as long as the document can be brought back");
+
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Documents" SET "PurgeAfter" = now() - interval '1 minute' WHERE "SourceId" = $1""", seeds[0].SourceId);
+            await LevelChangeKit.SweepAsync(database, worker.Services);
+            (await StoredAsync(closedOutputs)).ShouldBe(closedOutputs.Intersect(openOutputs), ignoreOrder: true);
+            (await StoredAsync(openOutputs)).ShouldBe(openOutputs, ignoreOrder: true);
+            (await StraysAsync(database, BlobRoot, [.. seeds])).ShouldBeEmpty();
         }
         finally
         {
@@ -590,6 +606,26 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
     private Task<long> TextAsync(SourceSeed seed, string text) => Sql.ScalarAsync<long>(database.Connection(null), """
         SELECT count(*) FROM content."Chunks" c JOIN content."Documents" d ON d."LiveChunkSetId" = c."ChunkSetId" WHERE d."SourceId" = $1 AND strpos(c."Text", $2) > 0
         """, seed.SourceId, text);
+
+    /// <summary>The blobs of every stage's output that the source's documents were made from, from each document's content and its own parse on.</summary>
+    private Task<string[]> OutputsAsync(SourceSeed seed) => Sql.ScalarAsync<string[]>(database.Connection(null), """
+        WITH RECURSIVE o AS (
+            SELECT n."NodeType", n."OutputHash", n."BlobPath", n."Classification" FROM content."Documents" d
+              JOIN content."NodeOutputs" n ON n."Classification" = d."Classification" AND (n."CacheKey" = d."ParseCacheKey" OR (n."NodeType" = 'detect' AND n."InputHash" = d."ContentHash"))
+             WHERE d."SourceId" = $1
+            UNION
+            SELECT n."NodeType", n."OutputHash", n."BlobPath", n."Classification" FROM o
+              JOIN content."NodeOutputs" n ON n."Classification" = o."Classification" AND n."InputHash" = o."OutputHash"
+               AND (o."NodeType", n."NodeType") IN (('parse', 'clean'), ('clean', 'chunk'), ('chunk', 'personal-data')))
+        SELECT array_agg(DISTINCT "BlobPath") FROM o
+        """, seed.SourceId);
+
+    /// <summary>Which of the outputs are there still, as a row or as a file (a parse output's path is a directory).</summary>
+    private async Task<IReadOnlyList<string>> StoredAsync(string[] outputs)
+    {
+        var rows = await Sql.ScalarAsync<string[]>(database.Connection(null), """SELECT coalesce(array_agg("BlobPath"), '{}') FROM content."NodeOutputs" WHERE "BlobPath" = ANY($1)""", (object)outputs);
+        return [.. outputs.Where(o => rows.Contains(o) || Path.Combine(BlobRoot.FullName, o) is var path && (File.Exists(path) || (Directory.Exists(path) && Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())))];
+    }
 
     /// <summary>Waits until the source has no claim in the shared part: its sync has just ended, and removes them last.</summary>
     private Task SharedClaimsLeftAsync(SourceSeed seed) => Commands.WaitUntilAsync(async () =>

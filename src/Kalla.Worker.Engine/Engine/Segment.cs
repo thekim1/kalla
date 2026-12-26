@@ -383,7 +383,7 @@ internal sealed class ProcessingSegment(
             parseInputs["parseRule"] = parseRule;
         }
 
-        if (parseInputs is not null && route == ParseRoute.Html && partition is { } source)
+        if (parseInputs is not null && ParsedFor(route, partition) is { } source)
         {
             parseInputs["partition"] = source.ToString("D");
         }
@@ -394,6 +394,9 @@ internal sealed class ProcessingSegment(
             : StageKeys.Key(contentHash, StageNames.Parse, parseVersion, settings);
         return (key, settings);
     }
+
+    /// <summary>The closed source that content fetched for <paramref name="partition"/> is parsed for alone: a web page's; a file's parse is shared.</summary>
+    public static Guid? ParsedFor(ParseRoute route, Guid? partition) => route == ParseRoute.Html ? partition : null;
 
     private static int StageVersion(ResolvedPipeline pipeline, string stage) => StageRunner.StageVersion(pipeline, stage);
 
@@ -413,9 +416,9 @@ internal sealed class ProcessingSegment(
         public Task<(T Value, byte[] OutputHash)?> GetAsync<T>(string stage, byte[] key, CancellationToken cancellationToken) =>
             outputs.GetAsync<T>(level, key, cancellationToken);
 
-        public async Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, T value, CancellationToken cancellationToken)
+        public async Task<byte[]> PutAsync<T>(string stage, byte[] key, byte[] settingsHash, byte[] inputHash, Guid? partition, T value, CancellationToken cancellationToken)
         {
-            var row = await outputs.PutAsync(level, stage, key, settingsHash, inputHash, value, cancellationToken);
+            var row = await outputs.PutAsync(level, stage, key, settingsHash, inputHash, value, cancellationToken) with { Partition = partition };
             Written.Add(row);
             return row.OutputHash;
         }

@@ -13,7 +13,11 @@ namespace Kalla.Worker.Processing.Persistence;
 
 /// <summary><c>content."NodeOutputs"</c>: the stage output cache index (engine design §8).</summary>
 public sealed record NodeOutputRecord(byte[] CacheKey, string Classification, string NodeType, int NodeVersion, byte[] ParamsHash,
-    byte[] InputHash, byte[] OutputHash, string BlobPath, bool IsParseOutput, DateTimeOffset CreatedAt, DateTimeOffset LastUsedAt);
+    byte[] InputHash, byte[] OutputHash, string BlobPath, bool IsParseOutput, DateTimeOffset CreatedAt, DateTimeOffset LastUsedAt)
+{
+    /// <summary>The closed source whose web page was parsed for it alone; else null. Written with the row, for the sweep; a lookup goes by the key, which has it.</summary>
+    public Guid? Partition { get; init; }
+}
 
 public interface INodeOutputStore
 {

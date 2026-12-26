@@ -556,6 +556,9 @@ public sealed class NodeOutput
     /// <summary>A blob key, or a prefix for multi-blob outputs such as the parse output.</summary>
     public required string BlobPath { get; set; }
 
+    /// <summary>The closed source whose web page this is the parse output of, which is in the key too; null: any document of the level with the input uses it.</summary>
+    public Guid? Partition { get; set; }
+
     public bool IsParseOutput { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastUsedAt { get; set; }
