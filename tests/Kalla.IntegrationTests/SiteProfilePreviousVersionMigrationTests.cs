@@ -82,6 +82,8 @@ public sealed class SiteProfilePreviousVersionMigrationTests(RagDatabaseFixture 
         (await Sql.ScalarAsync<bool>(database.Connection(Admin), $"""
             SELECT "PreviousVersionId" IS NULL AND "AppliedVersionId" = '{second}' FROM content."SiteProfiles" WHERE "Id" = '{profile}'
             """)).ShouldBeTrue();
+        // The upgrade crosses SourceLevelChange, which stops the worker (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         await Sql.ExecuteAsync(database.Connection(Worker), $"""UPDATE content."SiteProfiles" SET "PreviousVersionId" = '{first}' WHERE "Id" = '{profile}'""");
 
         await migrator.MigrateAsync(Before, Ct);

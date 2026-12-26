@@ -25,11 +25,12 @@ namespace Kalla.IntegrationTests;
 public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
 {
     /// <summary>
-    /// The migration before <c>HandbookKnowledgeBase</c>, which stops the api, the admin and the worker (B-116), and is the last
-    /// migration that stops a role: the fence of all three.
+    /// The migration before <c>HandbookKnowledgeBase</c>, which stops the api, the admin and the worker (B-116). It is the last
+    /// migration that stops the api or the admin, so it is their fence; the worker's is <see cref="WorkerFence"/>.
     /// </summary>
     private const string BeforeFence = "20261201223410_PendingAdminActions";
     private const string Fence = "20261202105136_HandbookKnowledgeBase";
+    private const string WorkerFence = "20261223232616_SourceLevelChange";
     private const string ReadSettings = """SELECT count(*) FROM config."Settings" """;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -62,7 +63,7 @@ public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
         await using (var db = TestPostgres.Context(database.Connection(Migrator)))
         {
             (await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct))
-                .ShouldBe([new ServiceFence(Admin, Fence), new ServiceFence(Api, Fence), new ServiceFence(Worker, Fence)]);
+                .ShouldBe([new ServiceFence(Admin, Fence), new ServiceFence(Api, Fence), new ServiceFence(Worker, WorkerFence)]);
         }
 
         var build = CurrentBuild(database);

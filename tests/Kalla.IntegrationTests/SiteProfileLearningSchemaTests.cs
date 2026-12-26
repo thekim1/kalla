@@ -102,6 +102,8 @@ public sealed class SiteProfileLearningMigrationTests(RagDatabaseFixture contain
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        // The upgrade crosses SourceLevelChange, which stops the worker (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         // The manual version is kept, without a sample; the host has not been learned.
         (await Sql.ScalarAsync<string>(database.Connection(Worker), $"""
             SELECT v."Origin" || ':' || v."State" || ':' || (v."Sample" IS NULL)::text || ':' || (p."LastLearnedAt" IS NULL)::text
