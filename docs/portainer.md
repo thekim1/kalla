@@ -1,4 +1,4 @@
-# Deploying and upgrading with Portainer (0.15.x)
+# Deploying and upgrading with Portainer (0.16.x)
 
 How to run Källa with Fors `v0.17.1` as one Portainer stack: a first deploy on a new VM, and each upgrade.
 
@@ -15,12 +15,12 @@ as [optional components](optional-components.md) says; sign-in for every provide
 
 ## Which file
 
-Use the **`compose.portainer.yaml` asset of the `v0.15.1` release** (or later), not the repository's copy,
+Use the **`compose.portainer.yaml` asset of the `v0.16.0` release** (or later), not the repository's copy,
 `deploy/portainer/compose.portainer.yaml`. That one gets a release's image pins only after its tag, so at the tag itself
 it still names the release before, and between releases it can need a newer database than its images create: then
 `kalla-migrate` fails and Källa does not start (*When something fails*, below).
 
-The asset pins the gateway's images (`v0.17.1` in the assets after `v0.15.1`; `v0.16.0` in the `v0.15.1` and `v0.15.0`
+The asset pins the gateway's images (`v0.17.1` in the `v0.16.0` asset; `v0.16.0` in the `v0.15.1` and `v0.15.0`
 assets; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in
 the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in the `v0.9.2` and `v0.9.1` assets) and Källa's by digest, so no image
 variable is needed, and has Open WebUI as the profile `openwebui`.

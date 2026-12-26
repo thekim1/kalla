@@ -26,7 +26,7 @@ for what it asks of you, and do the update once.
 
 Contents: *Upgrade procedure (Compose host)* (with *Your host differs from the bundle*) · *Image pins* · *Superuser
 steps* · *Change types* · *Rolling back* · then a section per release, newest first: *Unreleased* (what the next
-release brings so far), and *0.15.1* down to *0.9.1*. The release sections are kept as written: where an older one
+release brings so far), and *0.16.0* down to *0.9.1*. The release sections are kept as written: where an older one
 says the procedure is "below", it means the procedure at the top of this page.
 
 ## Upgrade procedure (Compose host)
@@ -223,6 +223,92 @@ and warns in its log (*ragdb has … and this database server offers the earlier
 section says whether the earlier image serves the updated database.
 
 ## Unreleased
+
+## 0.16.0
+
+- **Rolling update: yes** from 0.15.1 for kalla-api and kalla-admin, **not for the worker**, and **the database keeps
+  running** (the same image). Six migrations (`ClosedSources`, `SourceLevelChange`, `ChunkSetsByContent`,
+  `SourceApprovals`, `ClosedSourcePartition`, `ParseOutputPartition`); no variable is required. `SourceLevelChange`
+  changes a key that the worker of 0.15.1 writes with, so `kalla-migrate` keeps that worker out of the database until
+  the new one starts, in every deployment form: nothing has to be stopped by hand. Crawling and document processing
+  pause for that time and then go on by themselves. The migrations rebuild three indexes and add four, some seconds
+  with half a million documents and a million chunk sets; questions are answered meanwhile.
+- **Update the stack once** with the release's `compose.portainer.yaml` asset. A Compose host follows *Upgrade procedure
+  (Compose host)*; a two-slot host runs `deploy/rolling-update.sh` (no `--with-postgres`). From 0.14.1 or earlier, go
+  straight to 0.16.0 with the 0.15.0 section below too, its old gateway keys first: from there the database restarts
+  once, with its new image.
+- **Take a backup before the update: going back to 0.15.1 needs it**, because its worker does not start on the new
+  schema (*Rolling back*). On a Compose host that is step 4 of the procedure; for a Portainer stack
+  `deploy/backup-stack.sh` ([backup and restore](portainer.md#backup-and-restore)) or a snapshot of the server.
+
+**Before the update**
+
+- **Enter your own values where the installation relied on a default.** The defaults named one municipality and now name
+  none. What you have saved stays as it is: settings, templates, assistants with their instructions. These change:
+  - **Whom the assistants work for:** *Settings → Prompt texts*, *First line*. The default now says *en assistent för
+    kommunen*; write your organisation's name there.
+  - **Links in answers:** *Settings → Chat*, *Hosts answers may link to*. An empty list meant `umea.se` and
+    `*.umea.se`, and now means none: an answer links to the documents it was given, and other links are removed. Add
+    the hosts of your own websites.
+  - **The crawler's name** was `UmeaKommunBot/1.0` and is `KallaBot/1.0`, in robots.txt too. If a website lets the old
+    name in, in its robots.txt or its firewall, keep it with `Crawl__UserAgent="UmeaKommunBot/1.0"` on
+    `kalla-worker`.
+  - **Open WebUI's sign-in button** says *SSO* unless you have set `KALLA_OPENWEBUI_OIDC_PROVIDER_NAME` or the
+    provider name in *Settings*.
+- **Look at *Settings → Personal data*, *Our own e-mail domains*:** every installation so far began with `umea.se`
+  there. Remove it if it is not yours, or a page with such an address is not flagged.
+- **If you run `kalla-mcp-kommun`:** the descriptions of its two tools have changed. Upload its new
+  `Contracts/tools.golden.json` as a planned change before the update
+  ([tools](tools.md#planned-changes-and-drift)), or the hub turns the tools off until they are approved again.
+- **Programs that read `owned_by`** in `GET /v1/models` now get `kalla`. MCP clients see kalla-api's server as
+  `kalla-kunskap`, *Kommunens kunskapsbanker*. On Entra ID the registrations get names without the municipality the
+  next time you apply `infra/entra`.
+
+**The gateway**
+
+- **The stack moves to Fors 0.17.1** (from 0.16.0: a rolling update, no variable to change; Fors's upgrade guide,
+  *0.17.0* and *0.17.1*). The stack file pins its images: if you set `GATEWAY_IMAGE`, `ADMINAPI_IMAGE`,
+  `MIGRATIONS_IMAGE` or `DATAAPI_IMAGE` to run a version of your own, remove them, or the gateway stays on that one. A
+  gateway key with a personal data policy finds more than before, so one with *Block* can refuse a request it let
+  through. A request policy's `reasoning_effort` works in more places, which can change costs and answers.
+- **Amazon Bedrock, Google Vertex AI and the Gemini API** are new provider types in the gateway. They need outbound
+  HTTPS from the gateway and its admin API to the provider (Fors's *Network and ports*). Delete such providers before
+  you go back to an earlier gateway: it can't read them and answers every request with an error.
+
+**After the update, by itself**
+
+- **Sources whose information class was changed earlier are fetched again** (#1708), once, within a minute of the
+  worker's start (a website with a night window at night, a paused source when it is resumed). It takes about as long
+  as the source's first fetch and uses the embedding model as much. Nothing is fetched for a source whose documents
+  have its class.
+- **What nothing uses any more leaves the store** (#1708, #1712, #1716, #1735), also what was left there before the
+  update: files that were deleted or replaced, attachments that never became a document, processed copies of old page
+  versions and of deleted documents, and what an interrupted processing left. The nightly maintenance finds them within
+  about a week, so its first runs can take longer, and they are removed after *Deleted files kept (days)* (35 unless
+  changed): the store gets smaller five to six weeks after the update. Uploads that were never finished go in the second
+  night. A file deleted in the last 14 days can still be restored. The upload copy of the backup is not changed: files
+  that are gone from the store stay there until you prune it (*Upload copy* in the backup guide).
+
+**When you want to**
+
+- **A website that isn't open to everyone** (#1658), such as an intranet, can be added now. A platform administrator
+  approves it before anything is fetched: ask its owner first, since the approval records who agreed and when.
+- **A second hosted tool server, off by default** (#1655): `kalla-mcp-evenemang`, over the municipality's holiday
+  calendar. Nothing changes until you turn on its profile `mcp-evenemang` (on Kubernetes its component): no service,
+  network, port or firewall opening is added, also where the profile `mcp` is on. It is the only hosted server that
+  fetches something from the web: one page, every hour. Only `--hardened` restricts where it can go (the page, the
+  sign-in provider and the OTLP endpoint). To turn it on, an existing realm first needs this release's
+  `rag-additions.tools.json`: copy it over the old one in the gateway's additions directory and run the gateway's
+  Keycloak `up` again. The secret stays the same and nothing is deleted. On Entra ID, apply `infra/entra` again and
+  assign `Tools.Invoke` on the new registration to `kalla-tools`. Then follow
+  [tools](tools.md#the-holiday-calendars-server): the profile, the firewall and the registration. With `ca.key` kept
+  offline, put it back in `kalla-certs` for the first start with the profile, since the server gets a certificate of its
+  own.
+- **Portainer: remove five old volumes** that are no longer used: `<stack>_rag-certs`, `<stack>_rag-secrets`,
+  `<stack>_rag-blobs`, `<stack>_rag-openwebui-data` and `<stack>_rag-postgres-data`. In a stack first installed with
+  0.9.0 or later they are empty. In one that began before, they still hold its data from the day it was updated to
+  Källa: uploads, chats and the database, so personal data. Nothing has read them since. When the stack runs on this
+  release, remove them under *Volumes*.
 
 ## 0.15.1
 

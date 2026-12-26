@@ -1,1 +1,0 @@
-- **Design:** the rules of websites that aren't open to everyone stand in the design documents (#1658).
