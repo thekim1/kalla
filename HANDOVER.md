@@ -83,11 +83,10 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 
 1. **The user's answer to #1717:** whether a deleted file's name and uploader go with the file (proposed: yes, about
    seven weeks after the delete).
-2. **Before the first sign-in with a credential (K-63):** point 1 of #1724.
-3. **The events tool's live check (K-58)** can run on `v0.16.0`, before the calendar ends, 2027-01-10, else it waits for
+2. **The events tool's live check (K-58)** can run on `v0.16.0`, before the calendar ends, 2027-01-10, else it waits for
    the next school holiday. The user approves as platform admin, `ume-nichlas` as system owner (user, 2026-12-23). The
    image `kalla/mcp-evenemang` can be pulled without a login (tried 2026-12-26).
-4. **The deployments:** the VM first, a crawl of the pilot's website there, then the other stacks (user, 2026-12-22).
+3. **The deployments:** the VM first, a crawl of the pilot's website there, then the other stacks (user, 2026-12-22).
    Each can go straight to `v0.16.0`, with the upgrade guide's 0.15.0 section too. Nothing here says what is done: ask.
 
 ## Next
@@ -99,7 +98,7 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
 2. **Open issues without an item,** for a design session with the user:
    - **Crawl and sources:** #1678 (a listed address that redirects to an unlisted page), #1682 (pages below a page
      that keeps answering 5xx), #1702 (a cancelled run's open claims and the next run's removal checks), #1714 and
-     #1720 (small leftovers of K-69 and #1713).
+     #1720 (small leftovers of K-69 and #1713), points 2 and 3 of #1724, #1737 (two small leftovers of the stage outputs).
    - **Deployment:** #1608 (Kubernetes backup and restore), #1643 (the vector extension's update skipped when a stopped
      update runs again), #1688 (pinned Debian packages can leave the mirror and break a release build), #1701 (after a
      restore, a source that was paused is fetched with validators).
@@ -123,6 +122,8 @@ branches**, from `main` of 2026-12-23. Found on the way and filed: #1701, #1702,
      that the first review's fix left a run's first job running.
    - **Check an item's premise against the code before it is taken.** K-60 as written would have crawled sources that no
      assistant could use. #1668's own proposal, *cancel the queued jobs*, would have lost a scheduled sync's place.
+   - **An optional constructor parameter hides a missing one:** two guards of K-69 did nothing in the worker, because the
+     only factory left out the database (#1736). What production needs is required.
    - **"Designed" isn't "built":** `source.reclassified`, the tombstone of a replaced upload and the 24 hours of an
      unfinished one stood in the design documents and nowhere in the code.
    - **A fault that depends on a tool's version is measured with each version:** CI's Aspire CLI is older than the one
