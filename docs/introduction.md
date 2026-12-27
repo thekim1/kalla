@@ -76,7 +76,7 @@ A **profile** is a group of services a deployment switches on or leaves out
 
 ## Where the project stands
 
-The pilot is built and released: the latest release is 0.15.1 (2026-12-23), on Fors 0.16.0. The releases
+The pilot is built and released: the latest release is 0.16.0 (2026-12-26), on Fors 0.17.1. The releases
 before it brought skills and tools, `/mcp`, the admin assistant and Help, e-mail ingestion and site-profile
 learning. Running the pilot against the real gateway, the shared sign-in, the crawl of the pilot's website and its test
 questions is ahead. Every release is in the changelog (CHANGELOG.md in the repository, *Changelog* on the website), and

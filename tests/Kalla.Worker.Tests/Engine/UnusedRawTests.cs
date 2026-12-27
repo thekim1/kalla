@@ -594,13 +594,17 @@ public sealed class UnusedRawTests(RagDatabaseFixture database, FakeGatewayFacto
         return new BlobPurgeSweep(db, blobs, new EngineSettings(db, TimeProvider.System, NullLogger<EngineSettings>.Instance), NullLogger<BlobPurgeSweep>.Instance);
     }
 
-    private Task<WorkerHost> StartAsync(TestSite site) => EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: LevelChangeKit.QuietScheduler, services: s =>
+    private async Task<WorkerHost> StartAsync(TestSite site)
     {
-        s.AddSingleton<IParserConverter>(_parser);
-        s.AddSingleton<IParserBuild>(new FixedBuild("sha256:" + _tag));
-        s.AddHttpClient(EmbeddingClient.HttpClientName).SetHandlerLifetime(Timeout.InfiniteTimeSpan).AddHttpMessageHandler(() => _refuse.Handler());
-        s.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
-    });
+        await EngineKit.ForgetPortAsync(database, site);
+        return await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: LevelChangeKit.QuietScheduler, services: s =>
+        {
+            s.AddSingleton<IParserConverter>(_parser);
+            s.AddSingleton<IParserBuild>(new FixedBuild("sha256:" + _tag));
+            s.AddHttpClient(EmbeddingClient.HttpClientName).SetHandlerLifetime(Timeout.InfiniteTimeSpan).AddHttpMessageHandler(() => _refuse.Handler());
+            s.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
+        });
+    }
 
     private byte[] Pdf(string name) => Named(name, Encoding.ASCII.GetBytes($"%PDF-1.7\n% {name} {_tag}\n%%EOF\n"));
 

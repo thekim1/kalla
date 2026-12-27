@@ -556,14 +556,11 @@ public sealed class ClosedPartitionEngineTests(RagDatabaseFixture database, Fake
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>A site at a port that no earlier test's rows of the frontier have: they would answer for this one's addresses.</summary>
+    /// <summary>A site at a port that no earlier test's rows of the frontier have.</summary>
     private async Task<ClosedKit> StartAsync()
     {
         var kit = await ClosedKit.StartAsync();
-        await Sql.ExecuteAsync(database.Connection(null), """
-            WITH rows AS (DELETE FROM content."CrawlFrontier" WHERE "Host" LIKE '%:' || $1::text RETURNING "Classification", "UrlHash")
-            DELETE FROM content."CrawlClaims" c USING rows WHERE c."Classification" = rows."Classification" AND c."UrlHash" = rows."UrlHash"
-            """, kit.Site.Port);
+        await EngineKit.ForgetPortAsync(database, kit.Site);
         return kit;
     }
 

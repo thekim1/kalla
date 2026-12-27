@@ -5,7 +5,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// The level in the keys of the stage outputs and the chunk sets, so a source's documents can be written again at a new level. The
+    /// previous release's kalla-worker names the old key of <c>NodeOutputs</c> in an <c>ON CONFLICT</c>, so Postgres refuses every stage
+    /// output it writes: the migration stops the worker until its new version starts (data-model §10). That release's kalla-api and
+    /// kalla-admin run on beside the new schema.
+    /// </summary>
+    [StopsServices(ServiceRoles.Worker)]
     public partial class SourceLevelChange : Migration
     {
         /// <inheritdoc />

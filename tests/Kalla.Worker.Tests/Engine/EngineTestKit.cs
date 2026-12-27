@@ -92,6 +92,15 @@ internal static class EngineKit
     public static async Task<TestSite> SiteAsync(Func<string, HttpContext, Task<IResult>> page) =>
         await TestSite.StartAsync(app => app.MapGet("/p/{name}", (string name, HttpContext context) => page(name, context)));
 
+    /// <summary>
+    /// Clears what earlier tests' sites left in the frontier at <paramref name="site"/>'s port: a port can come again, the rows stay
+    /// across tests, and they would answer for this one's addresses.
+    /// </summary>
+    public static Task ForgetPortAsync(RagDatabaseFixture database, TestSite site) => Sql.ExecuteAsync(database.Connection(null), """
+        WITH rows AS (DELETE FROM content."CrawlFrontier" WHERE "Host" LIKE '%:' || $1::text RETURNING "Classification", "UrlHash")
+        DELETE FROM content."CrawlClaims" c USING rows WHERE c."Classification" = rows."Classification" AND c."UrlHash" = rows."UrlHash"
+        """, site.Port);
+
     public static IResult Html(string body) => Results.Content(body, "text/html; charset=utf-8");
 
     public static Task<SourceSeed> SeedUrlListAsync(RagDatabaseFixture database, IEnumerable<Uri> urls, string collectionClassification = Classification.Internal) =>

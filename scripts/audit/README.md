@@ -70,12 +70,12 @@ python3 -I ../../scripts/audit/audit.py pip /tmp/pip.json --status $status
 `image-scan-exceptions.txt` holds the image scan's dated exceptions, one line each: `<vulnerability id> <image>
 <package> <last day, YYYY-MM-DD> <reason>`, matched on all three of id, image (`parser`, `renderer`, …) and package
 name as Grype reports it. Only for a High or Critical finding with a fix that no release can take yet and whose
-vulnerable code the image cannot reach (#818: FFmpeg inside the opencv wheel, which nothing calls; the parser images
-built after 0.15.1 have no FFmpeg). An excepted finding is still counted in the summary. After its last day the
+vulnerable code the image cannot reach (as #818's were: FFmpeg inside the opencv wheel, which nothing called, until
+0.16.0's parser image left it out). An excepted finding is still counted in the summary. After its last day the
 exception no longer applies; an expired one, and one that matched no finding in its image, are printed as workflow
 warnings. A malformed line fails the check.
 
 ```bash
-grype registry:ghcr.io/thekim1/kalla/parser:0.15.1 -o json --file /tmp/parser.json -q
+grype registry:ghcr.io/thekim1/kalla/parser:0.16.0 -o json --file /tmp/parser.json -q
 python3 -I scripts/audit/audit.py grype parser=/tmp/parser.json
 ```

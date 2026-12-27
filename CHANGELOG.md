@@ -7,6 +7,175 @@ of releases before 0.9.0 are on the [releases page](https://github.com/thekim1/k
 
 ## Unreleased
 
+## 0.16.0 (2026-12-26)
+
+**Websites that aren't open to everyone, a source's information class that reaches what it already has, and Fors
+0.17.1.** Källa can now read an intranet that everyone who works in the organisation can read: a department
+administrator marks the website, a platform administrator approves it for 12 months with its owner's agreement, and what
+is fetched is kept apart from every other source. When a source's information class is changed, its documents are
+processed again and stored with the new one. What nothing uses any more now leaves the store: deleted and replaced
+files, uploads that were never finished, copies of old page versions. The parser image no longer contains FFmpeg, Källa
+has a logo, and its own texts name no municipality. The gateway is Fors 0.17.1, with Amazon Bedrock, Google Vertex AI
+and the Gemini API as providers. The handbook search's recall@5 on this release's handbook is **81.0%** (Swedish 76.2%,
+English 85.7%). **Rolling update: yes** from 0.15.1 for kalla-api and kalla-admin, **not for the worker**, which stops
+when the migration runs and goes on with its new version; the database keeps running. Six migrations; no variable is
+required. **Before the update, enter your own values** where the installation relied on a default, since the defaults no
+longer name a municipality, and **take a backup**: going back to 0.15.1 needs it ([upgrade
+guide](docs/upgrade-guide.md#0160)).
+
+### Security
+
+- **The parser image no longer contains FFmpeg** (#818, CVE-2026-154752). OpenCV's Python package bundles it for video,
+  which the parser never reads, and no package with the fix has been released. The image build now puts empty libraries
+  in FFmpeg's place. That takes away the fourteen known vulnerabilities in the image that are rated high or critical and
+  have a fix, and all others in FFmpeg. Documents are read as before.
+
+### Added
+
+- **Websites that aren't open to everyone** (#1658): when adding a website or an address list, a department
+  administrator can say that it isn't open to everyone, for example an intranet that lets Källa's server in. Källa
+  asks who can read the pages today; only *Everyone who works here* is accepted, and the other two answers say why
+  they are refused. Two confirmations are given once and saved with who and when: everyone who can use the knowledge
+  base gets answers from every page the server can open, and the website's owner has agreed. An existing website or
+  address list is marked from its ⋯ menu. The mark can't be taken back.
+- **What follows from the mark** (#1658): the source and its knowledge base are never `public`, and their information
+  class can only be raised, until the source is deleted and its pages have been purged. MCP clients and other callers
+  with a token or key of their own can't search the knowledge base, whatever *Access over MCP* lists, until a platform
+  administrator chooses *Allow MCP clients* on the *Sharing* tab. Another such website, also in the same source, turns
+  it off again, and only an administrator can add one. Sharing works as before, with a line that names the website,
+  also where an app with one key for all its users gets an assistant that answers from it.
+- **A website that isn't open to everyone is approved by a platform administrator** (#1658), for 12 months, before
+  anything is fetched from it: its hosts, how Källa gets in, who can read it and the owner's agreement. Another host
+  needs a new approval; taking one out doesn't. The source's page has an *Approval* card, and *Home* says what waits
+  and reminds 30 days before an approval ends. A platform administrator can end it at once.
+- **When an approval ends** (#1658) the crawl stops, also a run that is going, and nothing is deleted. After 90 more
+  days the website's content is out of every search, answer, MCP call, document and download link. It is kept, and a
+  renewal brings it back at once without a crawl. The same happens 90 days after a website was marked, if nobody has
+  approved it. The admin UI shows no text of such content either, nor test questions and test answers made from it.
+- **The pages can be taken out of the answers at once** (#1658), for an owner who no longer agrees: a platform
+  administrator chooses it when ending an approval, or afterwards. Only a new approval brings them back.
+- **An approved website's hosts are reserved** (#1658): no other source in any department fetches them, checks them,
+  previews them, follows a redirect to them or loads parts of a page from them. The approval shows the sources that
+  fetch a host today, those in a public knowledge base first. They then skip it, keep what they have, and say so on
+  their page and on *Home*. An editor can no longer add such a website as an open one.
+- **Previews of such a website** (#1658) are for administrators of its department, also those stored earlier, and each
+  is in the audit log.
+- **What is fetched for a website that isn't open to everyone is its own** (#1658): its pages and files, their links,
+  its list of addresses and its requests are kept apart from every other source's, also from another such source of the
+  same website. Open sources of one information class still share a page: one request, one stored copy.
+- **A source that is marked as not open to everyone** (#1658) keeps what it has, which goes on answering. When the
+  website is approved, every page is fetched once more into the source's own part of the store, and the old copies are
+  removed after the blob purge delay (35 days), unless another source uses the same content.
+- **When a website that isn't open to everyone gets its page layout learned** (#1658), only pages that the source itself
+  takes in are read: what its administrator left out, such as personal pages, is not part of the sample.
+- **A website fetched as `public` can be marked as not open to everyone** (#1708) without deleting it first: raise its
+  information class, and mark it when no page is left with the old one.
+- **A source with uploaded files can be edited** (#1713): *Edit* beside *Upload files* on the source's page changes its
+  name, its information class and, in a public knowledge base, what happens to a file that may contain personal data.
+  Until now only websites and address lists had *Edit*, so an administrator who raised the class of a knowledge base
+  could not raise that of its files in the admin UI. Before it is saved, the page says that every file is processed
+  again and which assistants use it, and afterwards how many documents are left with the old class.
+- **The holiday calendar's tool server in every deployment form, off by default** (#1655): `kalla-mcp-evenemang` runs
+  with the new profile `mcp-evenemang` (Compose and the Portainer stack) or the component `components/mcp-evenemang`
+  (Kubernetes), with or without `kalla-mcp-kommun`. It has a certificate, a sign-in client, a role and a scope of its
+  own and sits on the internal network `mcp`. It calls the calendar's page, the sign-in provider and the OTLP endpoint;
+  with `--hardened` the host firewall holds it to those three. New variables, each with a default: `KALLA_EVENTS_URL`,
+  `KALLA_MCP_EVENEMANG_AUDIENCE` and `KALLA_MCP_EVENEMANG_IMAGE`. Its image is built, scanned and pinned with the others
+  from this release on. How to turn it on, the values to register it with and its alarm:
+  [tools](docs/tools.md#the-holiday-calendars-server).
+- **Platform → Health shows both hosted tool servers** (#1655), each while it is registered: `kalla-mcp-evenemang`
+  beside `kalla-mcp-kommun`.
+- **The handbook says when a removed or replaced file is gone for good** (#1712), on the page about a knowledge base's
+  content.
+- **Källa has a logo**: a stone cut by a spring, where the water forms a K. The admin UI shows it in the menu and on
+  the sign-in page, in the text colour of each theme, unless the organisation has set its own logo in Fors. The browser
+  tab, a phone's home screen and the website have it too.
+
+### Changed
+
+- **On Fors 0.17.1**: the Portainer stack pins the gateway's 0.17.1 images. The gateway gets Amazon Bedrock, Google
+  Vertex AI and the Gemini API as providers and can send email notifications, no longer loses a budget's warning when
+  several requests run at once, and leaves out a setting that a model does not have instead of refusing the request.
+  Its integration contract is unchanged.
+- **The Portainer stack file says where to take it from**: a release, not the repository. Between releases the
+  repository's copy can need a newer database than its images create; `kalla-migrate` then fails and Källa does not
+  start until the release's file is applied.
+- **Källa's own texts and default values name no municipality any more.** Assistants, the MCP servers and the notice
+  above an answer from general knowledge say *kommunen*, the crawler presents itself as `KallaBot/1.0`, and Open WebUI's
+  sign-in button says *SSO* until you name it. A new installation begins without any e-mail domains of its own and
+  without hosts that answers may link to besides their own documents: the setup guides say where to enter yours. What
+  you have saved stays as it is. The holiday calendar's server (`kalla-mcp-evenemang`) still names the municipality
+  whose calendar it reads.
+- **The documentation names no municipality as the platform's owner or as the example:** addresses are under
+  `example.se`, and the website's pictures show *Exempelkommun*. The admin API's text about general knowledge on a
+  public assistant says *your organisation*, as the admin UI's does.
+- **Nothing carries an installation over from before the rename to Källa any more:** every deployment runs a later
+  release. The script for Compose hosts (`deploy/upgrade/`), the Portainer stack's copy of the old volumes and the
+  renaming of the database roles at every start are gone, with their tests, the guides' steps and this file's releases
+  before 0.9.0. `kalla-roles` now only updates the database's vector extension. What was encrypted before the rename
+  and the keys issued then work as before.
+- **An uploaded file is removed only when an administrator deletes it** (#1708). Until now a file that could not be read
+  or scanned in four runs in a row was removed as a page that no longer answers is, if it was more than 14 days old.
+
+### Fixed
+
+- **A source's new information class reaches the documents it has** (#1708): when the class of a website, an address
+  list or a source with files is raised or lowered, all its documents are fetched or processed again and stored with
+  the new class, within a minute and without anybody asking for it. Until now they kept the class they were first
+  fetched with, so new text of a source raised from `public` to `internal` was still stored as `public`, without
+  encryption. Answers use a document's old copy until the new one is ready, and what was stored with the old class is
+  then removed. The *Edit source* drawer says what it takes before it is saved, and the source's page how many
+  documents are left with the old class. Files that were refused or quarantined are stored with the new class too,
+  without a new virus scan of a file whose scan is done, and a file that fails on the way to the new class is tried
+  again once a night. The admin API asks for the impact token for such a change, as for a change of the addresses.
+- **A second personal-data decision is no longer lost** (#1617, #1667): when a document is approved or marked as a false
+  positive while an earlier such decision on it is still being applied, or rejected while an earlier reject is, the
+  admin now says so and asks to try again, and nothing is saved. Until now the second decision was written to the audit
+  log but never applied, and a document rejected again after an approval could stay approved.
+- **A deleted or replaced uploaded file is removed from the store** (#1712). Until now only deleting the whole source
+  removed its files: a file that was deleted on its own, and the earlier version of a replaced one, stayed in the store
+  for good. Now a deleted file can be restored for 14 days as before, and the stored file is removed after the delay for
+  deleted content, about seven weeks after the delete. The earlier version of a replaced file is kept while it still
+  answers and for 14 days more, and goes after the same delay. Refused and infected files, a file uploaded twice and the
+  copies made by a change of the information class go too, and so do the lists of the uploads of a deleted source.
+- **A deleted file can always be restored within its 14 days** (#1712), also when *Deleted files
+  kept (days)* is shorter, and an earlier version that is uploaded again is not lost if the nightly clean-up runs at the
+  same moment.
+- **Text in the store that nothing uses any more is removed** (#1708): the processed copies of a page's earlier
+  versions and of deleted documents, which stayed until now, go with the nightly maintenance and the delay for deleted
+  content.
+- **An upload that is never finished is removed from the store** (#1716). The files of an upload that was started and
+  neither saved nor cancelled, for example because the browser was closed, stayed in the store for good. The nightly
+  maintenance now removes them two to three days after the last file was sent.
+- **An e-mail's attachment that never became a document is removed from the store** (#1716). An infected, refused or too
+  deeply nested attachment stayed there for good, also when the e-mail was deleted. It is now removed about six weeks
+  after the e-mail was processed; an infected one stays in quarantine for its own time. When the e-mail is processed
+  again, such an attachment is read from the e-mail again.
+- **What an interrupted processing left in the store is removed** (#1735): a page or a file is stored step by step while
+  it is processed. When the processing was overtaken or given up and the content then changed or was deleted, what the
+  steps had stored could stay for good. The nightly maintenance finds such files within a week now, those from before
+  the update too, and they are removed after the blob purge delay (35 days).
+- **A restored Portainer stack fetches every source again** (#1668): when the backup held a sync job of a source, or
+  the worker had queued one, `restore-stack.sh` skipped its forced sync without saying so, and an unchanged page could
+  stay without its stored original. A waiting sync is made the forced one now, and a run that had begun is cancelled for
+  it.
+- **A tool's definition can be read with the keyboard alone** (#1676): the boxes with the input schema, the annotations,
+  the changes since the approved definition and a tool server's instructions take the focus, so a long text scrolls with
+  the arrow keys, and a screen reader says what each box holds.
+- **A space after a comma in `COMPOSE_PROFILES`** (`clamav, openwebui`), which Compose accepts, no longer hides the
+  profile from `kalla-bootstrap`, the host firewall, `init-deployment.sh` and `doctor.sh` (#1655).
+
+### Plans
+
+- **Handover of 2026-12-23**, K-66 ticked in the roadmap, and the browser tests' start without the real gateway in the
+  main handbook (#1695).
+- **Plan:** the first closed sources are sites that everyone who works here can read; pages for some departments follow
+  when an assistant can be offered to departments (#1658).
+- **Design:** the rules of websites that aren't open to everyone stand in the design documents (#1658).
+- **Design:** what a changed information class moves, and when an uploaded file is gone for good (#1708, #1712).
+- **Design:** the approval, the reserved hosts and the own part of websites that aren't open to everyone, and how long
+  raw content is kept, stand in the design documents (#1658, #1716).
+
 ## 0.15.1 (2026-12-23)
 
 **A security release: what an answer may link to, load and run.** An answer is text, whatever a document or a model

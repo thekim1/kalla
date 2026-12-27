@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql;
+using Kalla.Infrastructure.Persistence;
 using Kalla.TestKit;
 using static Kalla.TestKit.RagDatabase;
 
@@ -29,6 +31,34 @@ public sealed class SourceLevelChangeMigrationTests(RagDatabaseFixture container
         {
             script.IndexOf(locking, StringComparison.Ordinal).ShouldBeGreaterThan(built, locking);
         }
+    }
+
+    [Fact]
+    public async Task The_worker_of_the_release_before_it_is_held_out_and_the_api_and_the_admin_run_on()
+    {
+        await using var database = new RagDatabase(container);
+        await database.StartWithoutMigrationsAsync();
+        await using var db = TestPostgres.Context(database.Connection(Migrator));
+        await db.GetService<IMigrator>().MigrateAsync(Before, Ct);
+
+        (await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct)).ShouldBe([new ServiceFence(Worker, Change)]);
+        foreach (var role in new[] { Api, Admin })
+        {
+            await Sql.ExecuteAsync(database.Connection(role), """SELECT count(*) FROM config."Settings" """);
+        }
+
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
+        // Why: the worker of 0.15.1 stores a stage output naming the key this migration replaces, and Postgres refuses the statement.
+        var refused = await Should.ThrowAsync<PostgresException>(() => StoreOutputAsync("""("CacheKey")"""));
+        refused.SqlState.ShouldBe(PostgresErrorCodes.InvalidColumnReference);
+        await StoreOutputAsync("""("CacheKey", "Classification")""");
+
+        Task StoreOutputAsync(string key) => Sql.ExecuteAsync(database.Connection(Worker), $"""
+            INSERT INTO content."NodeOutputs" ("CacheKey", "Classification", "NodeType", "NodeVersion", "ParamsHash", "InputHash", "OutputHash",
+                                              "BlobPath", "IsParseOutput", "CreatedAt", "LastUsedAt")
+            VALUES (sha256('key'), 'internal', 'chunk', '1', sha256('params'), sha256('input'), sha256('output'), 'nodes/output', false, now(), now())
+            ON CONFLICT {key} DO NOTHING
+            """);
     }
 
     [Fact]

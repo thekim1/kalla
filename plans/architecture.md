@@ -1,6 +1,6 @@
 # Architecture diagrams
 
-Mermaid views of Källa **as built at v0.15.1**. They summarise; [`decisions.md`](decisions.md) and the design
+Mermaid views of Källa **as built at v0.16.0**. They summarise; [`decisions.md`](decisions.md) and the design
 documents bind, and where a diagram differs from them, they win and the diagram is a bug to report. Sources: services,
 networks and profiles [`platform/repo-and-deployment.md`](platform/repo-and-deployment.md) §3, §6 and
 [`../deploy/compose.rag.yaml`](../deploy/compose.rag.yaml); data ownership
@@ -17,7 +17,8 @@ and [`knowledge-api/design.md`](knowledge-api/design.md) §6; ingestion
 One host runs every zone from one Compose file. The long-running containers are `kalla-postgres`, `kalla-api`,
 `kalla-admin`, `kalla-worker` and `kalla-parser`; the profiles add `kalla-clamav` (`clamav`, the malware scan),
 `kalla-renderer` (`render`, JavaScript pages), `kalla-openwebui` and its one-shot setup (`openwebui`), `kalla-proxy`
-(`proxy`, the stack's own TLS proxy) and the hosted MCP server `kalla-mcp-kommun` (`mcp`). The one-shots
+(`proxy`, the stack's own TLS proxy) and the hosted MCP servers `kalla-mcp-kommun` (`mcp`) and `kalla-mcp-evenemang`
+(`mcp-evenemang`, a profile of its own, so a stack with `mcp` gets no new way out by an update). The one-shots
 `kalla-bootstrap` (certificates, secrets, static configuration), `kalla-roles` and `kalla-migrate` run before the
 services. Dashed boxes are later (P2 or P3, [`roadmap.md`](roadmap.md)); dashed edges are notifications
 (`LISTEN/NOTIFY`) or later paths, as their labels say.
@@ -49,8 +50,9 @@ flowchart LR
         clamav["kalla-clamav (profile clamav)"]
     end
 
-    subgraph tools_zone["Tools-hosted zone (profile mcp)"]
-        mcpsrv["kalla-mcp-kommun<br/>mock fee calculator, sample data"]
+    subgraph tools_zone["Tools-hosted zone"]
+        mcpsrv["kalla-mcp-kommun (profile mcp)<br/>mock fee calculator, sample data"]
+        eventsrv["kalla-mcp-evenemang (profile mcp-evenemang)<br/>search_events: the municipality's holiday calendar,<br/>the last good copy in memory"]
     end
 
     subgraph data_zone["Data zone"]
@@ -99,6 +101,8 @@ flowchart LR
 
     api -- "network mcp: tools/call (tool identity token)" --> mcpsrv
     admin -- "network mcp: discovery, connection test,<br/>drift polling, skill-gate calls" --> mcpsrv
+    api -- "network mcp: tools/call (tool identity token)" --> eventsrv
+    admin -- "network mcp: as for kalla-mcp-kommun" --> eventsrv
 
     api -- "feedback import" --> owui
     owui -- "sign-in settings at start" --> api
@@ -107,14 +111,18 @@ flowchart LR
     api -- "JWKS for /mcp tokens, tool identity token" --> idp
     admin -- "tool identity token" --> idp
     mcpsrv -- "mcp-kommun-egress: JWKS" --> idp
+    eventsrv -- "mcp-evenemang-egress: JWKS" --> idp
+    eventsrv -- "mcp-evenemang-egress: the calendar's page,<br/>at start and every hour, never for a tool call" --> web
 
     style redis stroke-dasharray: 5 5
     style widget stroke-dasharray: 5 5
 ```
 
-The networks are `compose.rag.yaml`'s (repo-and-deployment §6.1): `kalla-edge` (inbound), `kalla-data` (internal),
-`llm` (the gateway for api, admin and the worker, and the sign-in provider for api and admin), `mcp` (internal, fixed
-subnet, api, admin and the hosted servers, never the worker), one `mcp-<name>-egress` per hosted server, and the
+The networks are `compose.rag.yaml`'s (repo-and-deployment §6.1): `kalla-edge` (inbound), `kalla-data` (internal), `llm`
+(the gateway for api, admin and the worker, and the sign-in provider for api and admin), `mcp` (internal, fixed subnet,
+api, admin and the hosted servers, never the worker), one `mcp-<name>-egress` per hosted server (`mcp-kommun-egress`,
+`mcp-evenemang-egress`; with `compose.hardened.yaml` each has a fixed subnet that the host firewall holds to the
+server's own destinations: the sign-in provider, the OTLP endpoint and, for the calendar's server, its page), and the
 ingestion networks `kalla-ingestion`, `kalla-parser`, `kalla-render` (internal), `kalla-crawl` (the worker's default
 route) and `kalla-mirror` (freshclam). The worker is one container whose code is split into five libraries
 (`Kalla.Worker.Core`, `Processing`, `Connectors`, `Engine`, `Evaluation`; repo-and-deployment §3); `Worker:Classes` can
@@ -196,6 +204,7 @@ a stricter general-knowledge level (chat design §3.8). Stored chat content wait
 flowchart TD
     subgraph admin_side["Admin (kalla-admin)"]
         form["Source form + template parameters<br/>preflight, stage preview with site profile before/after"]
+        approve["A website that isn't open to everyone:<br/>a platform admin approves it for 12 months,<br/>its hosts are reserved"]
         plan["Publish: plan from effect tags<br/>(documents grouped by first affected stage, shown as a table)"]
         decide{"Owner: keep or roll back<br/>(previous chunk sets kept 14 days)"}
         cfg[("config tables<br/>+ outbox, version bump")]
@@ -224,6 +233,8 @@ flowchart TD
     gw["Fors gateway"]
 
     form --> cfg
+    form -- "marked as not open to everyone" --> approve
+    approve -- "nothing is fetched before it" --> cfg
     cfg --> sched
     plan -- "confirm: reprocess sync per source" --> jobs
     hb --> jobs
@@ -249,6 +260,12 @@ and Help's search read it (admin design §19.1). Crawling is built as in connect
 same pages share one frontier, and one releaser in `kalla-worker` (each second one worker instance runs it) releases each host's
 fetches at its rate, one `fetch` job per URL for every source's claim of it. Site-profile re-learning with proposals and
 the adaptive embedding concurrency are built too (`v0.14.0`).
+
+**A website that isn't open to everyone** (`v0.16.0`; engine design, *Source marked closed*) shares nothing: its part of
+the frontier and its raw content are its own (data-model §9), and no other source fetches its hosts. When its approval
+ends the crawl stops, and 90 days later its content is out of every answer until it is approved again. **A source's new
+information class** reaches what it already has: every document is fetched or processed again at the new class, and the
+old copy answers until the new one is ready (engine design, *A source's level changes*).
 
 ## 4. Tool call from an agent assistant
 
