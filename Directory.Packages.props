@@ -54,9 +54,9 @@
   <ItemGroup Label="Worker">
     <PackageVersion Include="Cronos" Version="0.13.0" />
     <!-- HTML DOM for change detection and link discovery (connectors design §12.2); 1.8.6 (2026-10-25) as repo-and-deployment §2 lists it. -->
-    <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <PackageVersion Include="AngleSharp" Version="1.11.2" />
     <!-- Markdown blocks for the plain-text parser (processing design §3.7); BSD-2-Clause, 1.5.1 of 2026-10-28 (7-day rule suspended, P1 README §1a). -->
-    <PackageVersion Include="Markdig" Version="1.6.0" />
+    <PackageVersion Include="Markdig" Version="1.8.0" />
     <!-- The renderer's client (connectors design §8.3): exactly the version of images/renderer's launch-server (playwright-core 1.66.1); 1.66.1 of 2026-12-18 (7-day rule suspended), whose driver has Node 26.15.1 (the image scan of 0.14.1: CVE-2026-143941, -143942, -143943 and -143948 in 1.65.1's Node 26.13.1, fixed in 26.15.0; #1594). -->
     <PackageVersion Include="Microsoft.Playwright" Version="[1.66.1]" />
   </ItemGroup>
@@ -83,8 +83,8 @@
   </ItemGroup>
   <ItemGroup Label="Tools">
     <!-- MCP C# SDK (B-84, to-verify #53): Apache-2.0, 2026-11-07. -->
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
-    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>
 </Project>
